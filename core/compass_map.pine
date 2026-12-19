@@ -80,6 +80,7 @@ int   bar_ms      = math.max(cur_sec * 1000, 60000)
 float atr_val     = nz(ta.atr(14), syminfo.mintick * 10)
 bool  is_kz_tf    = cur_sec <= 3600
 bool  is_intraday = cur_sec <= 14400
+var int first_bar_t = time
 
 // ============================================================================
 // 2. DATA HTF BIAS (NON-REPAINTING LOOKAHEAD_ON + TF GUARD), ADR & W/D ERL
@@ -115,9 +116,9 @@ int bias_d_raw  = request.security(syminfo.tickerid, "D",   f_htf_bias(), lookah
 int bias_4h_raw = request.security(syminfo.tickerid, "240", f_htf_bias(), lookahead=barmerge.lookahead_on)
 int bias_1h_raw = request.security(syminfo.tickerid, "60",  f_htf_bias(), lookahead=barmerge.lookahead_on)
 
-int bias_d  = cur_sec > 86400 ? 0 : bias_d_raw
-int bias_4h = cur_sec > 14400 ? 0 : bias_4h_raw
-int bias_1h = cur_sec > 3600  ? 0 : bias_1h_raw
+int bias_d  = cur_sec > 86400 ? 0 : nz(bias_d_raw, 0)
+int bias_4h = cur_sec > 14400 ? 0 : nz(bias_4h_raw, 0)
+int bias_1h = cur_sec > 3600  ? 0 : nz(bias_1h_raw, 0)
 
 // ============================================================================
 // 3. WAKTU NEW YORK, KILL ZONES, SILVER BULLET, ICT MACROS & SESSION OPENS
@@ -171,7 +172,7 @@ if show_kz_bg and is_kz_tf
         kz_bg_col := color.new(col_asia, 94)
     else if in_ldnc
         kz_bg_col := color.new(col_ldnc, 95)
-    else if in_sb_nypm
+    else if in_sb
         kz_bg_col := color.new(col_warn, 95)
 
 bgcolor(kz_bg_col, title="Kill Zone & Macro Background")
@@ -217,14 +218,14 @@ if new_ny_cal
     o930_p := na
     o930_t := na
 
-if is_kz_tf
-    if na(o820_p) and ny_min_day >= 500 and ny_min_day <= 570
+if cur_sec <= 1800
+    if cur_sec <= 900 and na(o820_p) and ny_min_day >= 500 and ny_min_day < 515
         o820_p := open
         o820_t := time
-    if na(o830_p) and ny_min_day >= 510 and ny_min_day <= 570
+    if na(o830_p) and ny_min_day >= 510 and ny_min_day < 540
         o830_p := open
         o830_t := time
-    if na(o930_p) and ny_min_day >= 570 and ny_min_day <= 630
+    if na(o930_p) and ny_min_day >= 570 and ny_min_day < 600
         o930_p := open
         o930_t := time
 
@@ -412,7 +413,7 @@ else if is_adr_caut
 else if is_post_exp
     daily_caut   := true
     daily_reason := "CAUTION: POST-EXP (" + str.tostring(prev_exp_val, "0") + "%)"
-else if d_prev_in
+else if nz(d_prev_in, false)
     daily_caut   := true
     daily_reason := "CAUTION: PREV INSIDE DAY"
 else if d4_conflict
@@ -450,11 +451,12 @@ f_stagger_x(float price, int base_ext, float min_v_gap) =>
 f_draw_erl(bool show_flag, float price, int x1_t, string lbl_txt, bool is_swept, color base_col, string line_sty, float min_v_gap) =>
     bool can_draw = show_flag and not na(price) and not na(x1_t) and (not active_only or not is_swept)
     if can_draw
+        int    x1_cl = math.max(x1_t, first_bar_t)
         int    x2_t  = time + f_stagger_x(price, ext_erl_base, min_v_gap) * bar_ms
         color  c_use = is_swept ? color.new(col_neut, 35) : base_col
         string s_use = is_swept ? line.style_dotted : line_sty
         string t_use = is_swept ? ("x " + lbl_txt) : lbl_txt
-        line   ln    = line.new(x1_t, price, x2_t, price, xloc=xloc.bar_time, color=c_use, width=1, style=s_use)
+        line   ln    = line.new(x1_cl, price, x2_t, price, xloc=xloc.bar_time, color=c_use, width=1, style=s_use)
         label  lb    = label.new(x2_t, price, t_use, xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=c_use, size=font_sz)
         array.push(erl_lines, ln)
         array.push(erl_lbls, lb)
