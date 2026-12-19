@@ -11,9 +11,9 @@ adr_avoid_pct   = input.float(85.0,    "Ambang ADR Exhausted (%)", minval=50.0, 
 adr_mode        = input.string("AVOID",   "Mode Filter ADR Exhausted", options=["AVOID", "CAUTION", "Off"], group=grp_avd) // @preset:adr_mode
 sd_pd_mode      = input.string("AVOID",   "Mode S&D Prev Day (Sweep PDH + PDL)", options=["AVOID", "CAUTION", "Off"], group=grp_avd) // @preset:sd_pd_mode
 sd_asia_mode    = input.string("CAUTION", "Mode S&D Asia (Sweep Asia H + Asia L)", options=["AVOID", "CAUTION", "Off"], group=grp_avd) // @preset:sd_asia_mode
-sd_asia_min_adr = input.float(15.0,    "Min Range Asia untuk S&D (% ADR)", minval=0.0, maxval=60.0, step=5.0, group=grp_avd) // @preset:sd_asia_min_adr
+sd_asia_min_adr = input.float(15.0,    "Min Range Asia untuk S&D (% ADR)", minval=0.0, maxval=60.0, step=2.5, group=grp_avd) // @preset:sd_asia_min_adr
 avoid_fri_pm    = input.bool(true,     "AVOID Jumat Sore", group=grp_avd) // @preset:avoid_fri_pm
-fri_pm_hour     = input.int(11,        "Jam Mulai AVOID Jumat Sore (NY)", minval=9, maxval=16, group=grp_avd) // @preset:fri_pm_hour
+fri_pm_hour     = input.int(11,        "Jam Mulai AVOID Jumat Sore (NY)", minval=8, maxval=16, group=grp_avd) // @preset:fri_pm_hour
 warn_post_exp   = input.bool(true,     "Peringatan CAUTION jika Kemarin Ekspansi (> Ambang ADR)", group=grp_avd)
 post_exp_pct    = input.float(150.0,   "Ambang Ekspansi Kemarin (% ADR)", minval=110.0, maxval=250.0, step=10.0, group=grp_avd)
 
@@ -110,15 +110,25 @@ f_htf_bias() =>
             bias := -1
     bias
 
-[w_ph, w_pl, w_open] = request.security(syminfo.tickerid, "W", [high[1], low[1], open], lookahead=barmerge.lookahead_on)
-[d_ph, d_pl, d_adr, d_prev_rng, d_prev_in, d_open] = request.security(syminfo.tickerid, "D", [high[1], low[1], ta.sma(high - low, adr_len)[1], high[1] - low[1], bar_index >= 2 and high[1] < high[2] and low[1] > low[2], open], lookahead=barmerge.lookahead_on)
-int bias_d_raw  = request.security(syminfo.tickerid, "D",   f_htf_bias(), lookahead=barmerge.lookahead_on)
-int bias_4h_raw = request.security(syminfo.tickerid, "240", f_htf_bias(), lookahead=barmerge.lookahead_on)
-int bias_1h_raw = request.security(syminfo.tickerid, "60",  f_htf_bias(), lookahead=barmerge.lookahead_on)
+string safe_d_tf  = timeframe.in_seconds("D")   >= cur_sec ? "D"   : timeframe.period
+string safe_4h_tf = timeframe.in_seconds("240") >= cur_sec ? "240" : timeframe.period
+string safe_1h_tf = timeframe.in_seconds("60")  >= cur_sec ? "60"  : timeframe.period
 
-int bias_d  = cur_sec > 86400 ? 0 : nz(bias_d_raw, 0)
-int bias_4h = cur_sec > 14400 ? 0 : nz(bias_4h_raw, 0)
-int bias_1h = cur_sec > 3600  ? 0 : nz(bias_1h_raw, 0)
+[w_ph, w_pl, w_open] = request.security(syminfo.tickerid, "W", [high[1], low[1], open], lookahead=barmerge.lookahead_on)
+[d_ph_r, d_pl_r, d_adr_r, d_prev_rng_r, d_prev_in_r, d_open_r] = request.security(syminfo.tickerid, safe_d_tf, [high[1], low[1], ta.sma(high - low, adr_len)[1], high[1] - low[1], bar_index >= 2 and high[1] < high[2] and low[1] > low[2], open], lookahead=barmerge.lookahead_on)
+int bias_d_raw  = request.security(syminfo.tickerid, safe_d_tf,  f_htf_bias(), lookahead=barmerge.lookahead_on)
+int bias_4h_raw = request.security(syminfo.tickerid, safe_4h_tf, f_htf_bias(), lookahead=barmerge.lookahead_on)
+int bias_1h_raw = request.security(syminfo.tickerid, safe_1h_tf, f_htf_bias(), lookahead=barmerge.lookahead_on)
+
+float d_ph       = cur_sec > 86400 ? na : d_ph_r
+float d_pl       = cur_sec > 86400 ? na : d_pl_r
+float d_adr      = cur_sec > 86400 ? na : d_adr_r
+float d_prev_rng = cur_sec > 86400 ? na : d_prev_rng_r
+bool  d_prev_in  = cur_sec > 86400 ? false : nz(d_prev_in_r, false)
+float d_open     = cur_sec > 86400 ? na : d_open_r
+int   bias_d     = cur_sec > 86400 ? 0 : nz(bias_d_raw, 0)
+int   bias_4h    = cur_sec > 14400 ? 0 : nz(bias_4h_raw, 0)
+int   bias_1h    = cur_sec > 3600  ? 0 : nz(bias_1h_raw, 0)
 
 // ============================================================================
 // 3. WAKTU NEW YORK, KILL ZONES, SILVER BULLET, ICT MACROS & SESSION OPENS
@@ -219,7 +229,7 @@ if new_ny_cal
     o930_t := na
 
 if cur_sec <= 1800
-    if cur_sec <= 900 and na(o820_p) and ny_min_day >= 500 and ny_min_day < 515
+    if cur_sec <= 600 and na(o820_p) and ny_min_day >= 500 and ny_min_day < 510
         o820_p := open
         o820_t := time
     if na(o830_p) and ny_min_day >= 510 and ny_min_day < 540
@@ -553,6 +563,12 @@ if barstate.islast
         else if in_nypm
             kz_txt := (in_sb_nypm ? "NY PM + SB" : "NY PM KZ") + mac_sfx
             kz_col := col_nypm
+        else if in_sb_ldn
+            kz_txt := "LDN SB" + mac_sfx
+            kz_col := col_warn
+        else if in_sb_nyam
+            kz_txt := "NY AM SB" + mac_sfx
+            kz_col := col_warn
         else if in_sb_nypm
             kz_txt := "NY PM SB" + mac_sfx
             kz_col := col_warn

@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+"""Build TradingView-ready Pine Script v6 pair bundles from core templates and YAML presets."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+from pathlib import Path
+import re
+from typing import Any
+
+import yaml
+
+LOGGER = logging.getLogger("build_pairs")
+
+PRESET_TAG_RE = re.compile(r"\s*//\s*@preset:([A-Za-z0-9_]+)\s*$")
+INPUT_CALL_RE = re.compile(r"\b(input\.[A-Za-z0-9_]+)\s*\(")
+INDICATOR_DECL_RE = re.compile(r"^(\s*)indicator\s*\(.*\)\s*$")
+
+DEFAULT_PAIRS: tuple[str, ...] = ("xauusd", "nasdaq")
+
+COMPONENT_SPECS: tuple[tuple[str, Path, str, str], ...] = (
+    ("compass", Path("core/compass_map.pine"), "01_compass_{pair}.pine", "1.Compass"),
+    ("trigger", Path("core/trigger_position.pine"), "02_trigger_{pair}.pine", "2.Trigger"),
+)
+
+
+def format_pine_literal(value: Any) -> str:
+    """Format a Python scalar into a Pine Script v6 literal.
+
+    Args:
+        value: Scalar value loaded from YAML (`bool`, `int`, `float`, or `str`).
+
+    Returns:
+        Pine Script literal string (`true`/`false`, numeric literal, or double-quoted string).
+
+    Raises:
+        TypeError: If `value` is not a supported scalar type.
+    """
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        return f"{value}"
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    raise TypeError(f"Unsupported preset value type {type(value).__name__}: {value!r}")
+
+
+def find_first_arg_span(line: str) -> tuple[int, int]:
+    """Locate the character span `[start, end)` of the first argument in `input.*(...)`.
+
+    Handles nested parentheses/brackets and single/double-quoted string literals.
+
+    Args:
+        line: Source line containing an `input.<type>(...)` call (without `@preset:` tag).
+
+    Returns:
+        Tuple of `(start_idx, end_idx)` covering the first argument expression.
+
+    Raises:
+        ValueError: If no `input.*(` call or valid first argument boundary is found.
+    """
+    match = INPUT_CALL_RE.search(line)
+    if match is None:
+        raise ValueError(f"Expected input.*(...) call in line: {line!r}")
+
+    open_paren_idx = match.end() - 1
+    idx = open_paren_idx + 1
+    length = len(line)
+    while idx < length and line[idx].isspace():
+        idx += 1
+    arg_start = idx
+
+    depth = 0
+    in_quote: str | None = None
+    escaped = False
+
+    while idx < length:
+        ch = line[idx]
+        if in_quote is not None:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == in_quote:
+                in_quote = None
+        else:
+            if ch in ('"', "'"):
+                in_quote = ch
+            elif ch in ("(", "["):
+                depth += 1
+            elif ch in (")", "]"):
+                if depth == 0:
+                    return arg_start, idx
+                depth -= 1
+            elif ch == "," and depth == 0:
+                return arg_start, idx
+        idx += 1
+
+    raise ValueError(f"Unterminated input.*(...) call in line: {line!r}")
+
+
+def render_preset_line(line: str, key: str, value: Any) -> str:
+    """Apply a preset value to a single `@preset:<key>` line and strip the marker.
+
+    Args:
+        line: Raw line from the core Pine Script file.
+        key: Preset key extracted from `// @preset:<key>`.
+        value: Target preset value from `preset.yaml`.
+
+    Returns:
+        Transformed Pine Script line without the `// @preset:<key>` comment.
+
+    Raises:
+        ValueError: If the line structure does not match `indicator(...)` or `input.*(...)`.
+    """
+    clean_line = PRESET_TAG_RE.sub("", line).rstrip()
+
+    if key == "indicator_decl":
+        if not isinstance(value, str) or not value.strip().startswith("indicator("):
+            raise ValueError(
+                f"Preset 'indicator_decl' must be an indicator(...) string, got: {value!r}"
+            )
+        decl_match = INDICATOR_DECL_RE.match(clean_line)
+        if decl_match is None:
+            raise ValueError(f"Expected indicator(...) declaration in line: {clean_line!r}")
+        indent = decl_match.group(1)
+        return f"{indent}{value.strip()}"
+
+    arg_start, arg_end = find_first_arg_span(clean_line)
+    literal = format_pine_literal(value)
+    return f"{clean_line[:arg_start]}{literal}{clean_line[arg_end:]}"
+
+
+def build_component(
+    core_path: Path,
+    preset_section: dict[str, Any],
+    pair: str,
+    component_label: str,
+    core_rel_path: str,
+) -> str:
+    """Compile one Pine Script bundle from a core template and preset dictionary.
+
+    Args:
+        core_path: Path to the canonical core `.pine` file.
+        preset_section: Dictionary mapping `@preset:` keys to preset values.
+        pair: Pair slug (e.g., `"xauusd"`, `"nasdaq"`).
+        component_label: Human-readable component label (e.g., `"1.Compass"`).
+        core_rel_path: Relative path string shown in the generated file header.
+
+    Returns:
+        Complete generated Pine Script source text ending with a newline.
+
+    Raises:
+        ValueError: On missing `//@version=6`, duplicate tags, or key mismatches.
+    """
+    raw_lines = core_path.read_text(encoding="utf-8").splitlines()
+    if not raw_lines or raw_lines[0].strip() != "//@version=6":
+        raise ValueError(f"{core_path} line 1 must be '//@version=6'")
+
+    seen_keys: set[str] = set()
+    output_lines: list[str] = [
+        raw_lines[0],
+        f"// AUTO-GENERATED PAIR BUNDLE: {pair.upper()} ({component_label})",
+        f"// Source: {core_rel_path} + pairs/{pair}/preset.yaml — DO NOT EDIT MANUALLY",
+        f"// Rebuild: python3 scripts/build_pairs.py --pairs {pair}",
+    ]
+
+    for line_no, line in enumerate(raw_lines[1:], start=2):
+        tag_match = PRESET_TAG_RE.search(line)
+        if tag_match is None:
+            output_lines.append(line)
+            continue
+
+        key = tag_match.group(1)
+        if key in seen_keys:
+            raise ValueError(f"Duplicate @preset:{key} in {core_path}:{line_no}")
+        if key not in preset_section:
+            raise ValueError(
+                f"Missing key {key!r} in pairs/{pair}/preset.yaml for {core_path}:{line_no}"
+            )
+        seen_keys.add(key)
+        output_lines.append(render_preset_line(line, key, preset_section[key]))
+
+    extra_keys = sorted(set(preset_section.keys()) - seen_keys)
+    if extra_keys:
+        raise ValueError(
+            f"Unused keys in pairs/{pair}/preset.yaml for {core_path.name}: {extra_keys}"
+        )
+
+    return "\n".join(output_lines) + "\n"
+
+
+def load_preset(preset_path: Path) -> dict[str, Any]:
+    """Load and validate the top-level structure of a pair `preset.yaml`.
+
+    Args:
+        preset_path: Path to `pairs/<pair>/preset.yaml`.
+
+    Returns:
+        Parsed YAML mapping.
+
+    Raises:
+        ValueError: If YAML is malformed or missing `compass`/`trigger` mappings.
+    """
+    data = yaml.safe_load(preset_path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"Preset file must contain a YAML mapping: {preset_path}")
+    for section in ("compass", "trigger"):
+        if not isinstance(data.get(section), dict):
+            raise ValueError(f"Missing '{section}' mapping in {preset_path}")
+    return data
+
+
+def build_pair(repo_root: Path, pair: str) -> list[Path]:
+    """Generate both Compass and Trigger Pine Script bundles for a single pair.
+
+    Args:
+        repo_root: Repository root directory.
+        pair: Pair directory name under `pairs/` (e.g., `"xauusd"`).
+
+    Returns:
+        List of generated output file paths.
+    """
+    pair_dir = repo_root / "pairs" / pair
+    preset_path = pair_dir / "preset.yaml"
+    if not preset_path.is_file():
+        raise FileNotFoundError(f"Preset file not found: {preset_path}")
+
+    preset = load_preset(preset_path)
+    written: list[Path] = []
+
+    for section_key, core_rel, out_pattern, comp_label in COMPONENT_SPECS:
+        core_path = repo_root / core_rel
+        compiled = build_component(
+            core_path=core_path,
+            preset_section=preset[section_key],
+            pair=pair,
+            component_label=comp_label,
+            core_rel_path=core_rel.as_posix(),
+        )
+        out_path = pair_dir / out_pattern.format(pair=pair)
+        out_path.write_text(compiled, encoding="utf-8")
+        written.append(out_path)
+        LOGGER.info(
+            "Built %s (%d preset keys)",
+            out_path.relative_to(repo_root),
+            len(preset[section_key]),
+        )
+
+    return written
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse command-line arguments."""
+    parser = argparse.ArgumentParser(
+        description="Build TradingView Pine Script v6 pair bundles from core/ + preset.yaml."
+    )
+    parser.add_argument(
+        "--pairs",
+        nargs="+",
+        default=list(DEFAULT_PAIRS),
+        help="Pair folders under pairs/ to build (default: xauusd nasdaq).",
+    )
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=Path(__file__).resolve().parent.parent,
+        help="Repository root directory.",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """CLI entrypoint for building pair bundles."""
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+    args = parse_args(argv)
+    repo_root: Path = args.root.resolve()
+
+    for pair in args.pairs:
+        build_pair(repo_root, pair)
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

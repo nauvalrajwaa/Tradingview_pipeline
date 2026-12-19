@@ -1,41 +1,56 @@
 //@version=6
-indicator("Funded Compass v2: Asia+LDN+NY KZ + Daily AVOID + ERL & PO3", shorttitle="1.Compass", overlay=true, max_lines_count=400, max_labels_count=400)
+// AUTO-GENERATED PAIR BUNDLE: XAUUSD (1.Compass)
+// Source: core/compass_map.pine + pairs/xauusd/preset.yaml — DO NOT EDIT MANUALLY
+// Rebuild: python3 scripts/build_pairs.py --pairs xauusd
+indicator("[XAU] Funded Compass v3: ICT Gold + Gatekeeper + ERL & PO3", shorttitle="[XAU] 1.Compass", overlay=true, max_lines_count=400, max_labels_count=400)
 
 // ============================================================================
 // 1. INPUT PENGATURAN
 // ============================================================================
 grp_avd   = "1. Daily AVOID Filter (Proteksi Akun Funded)"
-manual_news_avd = input.bool(false, "Mode Red Folder News (Kunci AVOID: CPI / NFP / FOMC)", group=grp_avd)
-adr_len         = input.int(14,     "Periode Rata-Rata ADR (Hari)", minval=3, maxval=30, group=grp_avd)
-adr_avoid_pct   = input.float(85.0, "Batas AVOID ADR Exhausted (%)", minval=50.0, maxval=130.0, step=5.0, group=grp_avd)
-avoid_sd_pd     = input.bool(true,  "AVOID jika Seek & Destroy (Sweep PDH + PDL)", group=grp_avd)
-avoid_sd_asia   = input.bool(true,  "AVOID jika Seek & Destroy (Sweep Asia H + Asia L)", group=grp_avd)
-avoid_fri_pm    = input.bool(true,  "AVOID Jumat Sore (Setelah 11:00 NY)", group=grp_avd)
-warn_post_exp   = input.bool(true,  "Peringatan CAUTION jika Kemarin Ekspansi (> 150% ADR)", group=grp_avd)
-post_exp_pct    = input.float(150.0,"Ambang Ekspansi Kemarin (% ADR)", minval=110.0, maxval=250.0, step=10.0, group=grp_avd)
+manual_news_avd = input.bool(false,    "Mode Red Folder News (Kunci AVOID: CPI / NFP / FOMC)", group=grp_avd)
+adr_len         = input.int(14,        "Periode Rata-Rata ADR (Hari)", minval=3, maxval=30, group=grp_avd)
+adr_avoid_pct   = input.float(85.0,    "Ambang ADR Exhausted (%)", minval=50.0, maxval=150.0, step=5.0, group=grp_avd)
+adr_mode        = input.string("AVOID",   "Mode Filter ADR Exhausted", options=["AVOID", "CAUTION", "Off"], group=grp_avd)
+sd_pd_mode      = input.string("AVOID",   "Mode S&D Prev Day (Sweep PDH + PDL)", options=["AVOID", "CAUTION", "Off"], group=grp_avd)
+sd_asia_mode    = input.string("CAUTION", "Mode S&D Asia (Sweep Asia H + Asia L)", options=["AVOID", "CAUTION", "Off"], group=grp_avd)
+sd_asia_min_adr = input.float(15.0,    "Min Range Asia untuk S&D (% ADR)", minval=0.0, maxval=60.0, step=2.5, group=grp_avd)
+avoid_fri_pm    = input.bool(true,     "AVOID Jumat Sore", group=grp_avd)
+fri_pm_hour     = input.int(11,        "Jam Mulai AVOID Jumat Sore (NY)", minval=8, maxval=16, group=grp_avd)
+warn_post_exp   = input.bool(true,     "Peringatan CAUTION jika Kemarin Ekspansi (> Ambang ADR)", group=grp_avd)
+post_exp_pct    = input.float(150.0,   "Ambang Ekspansi Kemarin (% ADR)", minval=110.0, maxval=250.0, step=10.0, group=grp_avd)
 
-grp_kz    = "2. Kill Zones & Silver Bullet (Waktu New York / Auto EST-EDT)"
-show_kz_bg      = input.bool(true,  "Tampilkan Shading Background Kill Zone", group=grp_kz)
-show_kz_lbl     = input.bool(true,  "Tandai Label Awal Kill Zone di Chart", group=grp_kz)
-en_asia_kz      = input.bool(true,  "Aktifkan Asia Kill Zone (20:00 - 00:00 NY)", group=grp_kz)
+grp_kz    = "2. Kill Zones, Silver Bullet & ICT Macros (Waktu New York)"
+show_kz_bg      = input.bool(true,      "Tampilkan Shading Background Kill Zone", group=grp_kz)
+show_kz_lbl     = input.bool(true,      "Tandai Label Awal Kill Zone di Chart", group=grp_kz)
+en_asia_kz      = input.bool(true,      "Aktifkan Asia Kill Zone", group=grp_kz)
 sess_asia       = input.session("2000-0000", "Jam Asia KZ (NY)", group=grp_kz)
-en_ldn_kz       = input.bool(true,  "Aktifkan London Kill Zone (02:00 - 05:00 NY)", group=grp_kz)
+en_ldn_kz       = input.bool(true,      "Aktifkan London Kill Zone", group=grp_kz)
 sess_ldn        = input.session("0200-0500", "Jam London KZ (NY)", group=grp_kz)
-en_ny_kz        = input.bool(true,  "Aktifkan NY AM Kill Zone (07:00 - 10:00 NY)", group=grp_kz)
+en_ny_kz        = input.bool(true,      "Aktifkan NY AM Kill Zone", group=grp_kz)
 sess_ny         = input.session("0700-1000", "Jam NY AM KZ (NY)", group=grp_kz)
-en_ldnc_kz      = input.bool(true,  "Aktifkan London Close KZ (10:00 - 12:00 NY)", group=grp_kz)
+en_ldnc_kz      = input.bool(true,      "Aktifkan London Close KZ", group=grp_kz)
 sess_ldnc       = input.session("1000-1200", "Jam London Close KZ (NY)", group=grp_kz)
-en_sb           = input.bool(true,  "Deteksi Silver Bullet (03-04, 10-11, 14-15 NY)", group=grp_kz)
+en_nypm_kz      = input.bool(false,     "Aktifkan NY PM Kill Zone (Index 13:30-16:00 NY)", group=grp_kz)
+sess_nypm       = input.session("1330-1600", "Jam NY PM KZ (NY)", group=grp_kz)
+en_sb           = input.bool(true,      "Deteksi Silver Bullet (03-04, 10-11, 14-15 NY)", group=grp_kz)
+en_macros       = input.bool(false,     "Deteksi ICT Macros (09:50, 10:50, 13:50, 15:15 NY)", group=grp_kz)
 
-grp_erl   = "3. External Liquidity (ERL) & True Day Open (PO3)"
+grp_erl   = "3. External Liquidity (ERL), Session Open & PO3"
 active_only     = input.bool(true,  "Active Only (Hapus Garis ERL Jika Sudah Tersapu)", group=grp_erl)
 show_tdo        = input.bool(true,  "Tampilkan True Day Open (TDO 00:00 NY)", group=grp_erl)
+show_open_0820  = input.bool(true,  "Tampilkan 08:20 NY Open (COMEX Gold)", group=grp_erl)
+show_open_0830  = input.bool(true,  "Tampilkan 08:30 NY Open (US Macro / News)", group=grp_erl)
+show_open_0930  = input.bool(false, "Tampilkan 09:30 NY Open (Equity Cash Open)", group=grp_erl)
+show_nwog_ndog  = input.bool(false, "Tampilkan NWOG (Weekly Open) & NDOG (Daily Open)", group=grp_erl)
 show_pw         = input.bool(true,  "Tampilkan PWH / PWL (Prev Week)", group=grp_erl)
 show_pd         = input.bool(true,  "Tampilkan PDH / PDL (Prev Day)", group=grp_erl)
 show_asia_hl    = input.bool(true,  "Tampilkan Asia High / Low", group=grp_erl)
 show_ldn_hl     = input.bool(true,  "Tampilkan London High / Low", group=grp_erl)
 show_ny_hl      = input.bool(true,  "Tampilkan NY AM High / Low", group=grp_erl)
-ext_erl_base    = input.int(30,     "Jarak Label ERL ke Kanan (Bar, Anti-Tumpuk Indikator 2)", minval=4, maxval=80, group=grp_erl)
+show_nypm_hl    = input.bool(false, "Tampilkan NY PM High / Low", group=grp_erl)
+show_prev_rth   = input.bool(false, "Tampilkan Prev RTH High / Low (09:30-16:00 NY)", group=grp_erl)
+ext_erl_base    = input.int(48,     "Jarak Label ERL ke Kanan (Bar, Anti-Tumpuk Indikator 2)", minval=4, maxval=120, group=grp_erl)
 auto_stagger    = input.bool(true,  "Auto Geser Kanan Anti-Tumpuk Label ERL", group=grp_erl)
 stagger_step    = input.int(7,      "Jarak Geser Anti-Tumpuk (Bar)", minval=3, maxval=25, group=grp_erl)
 
@@ -47,23 +62,31 @@ col_bull        = input.color(#089981, "Warna OK / Bullish", group=grp_vis)
 col_bear        = input.color(#f23645, "Warna AVOID / Bearish", group=grp_vis)
 col_warn        = input.color(#ffb300, "Warna Caution / Wait", group=grp_vis)
 col_tdo         = input.color(#b2b5be, "Warna Garis TDO (PO3)", group=grp_vis)
+col_open        = input.color(#ffd54f, "Warna Garis 08:20 / 08:30 / 09:30 Open", group=grp_vis)
+col_gap         = input.color(#9575cd, "Warna Garis NWOG / NDOG", group=grp_vis)
 col_pw          = input.color(#ab47bc, "Warna Garis PWH / PWL", group=grp_vis)
 col_pd          = input.color(#2962ff, "Warna Garis PDH / PDL", group=grp_vis)
 col_asia        = input.color(#26c6da, "Warna Asia KZ & H/L", group=grp_vis)
 col_ldn         = input.color(#42a5f5, "Warna London KZ & H/L", group=grp_vis)
 col_ny          = input.color(#ff9800, "Warna NY AM KZ & H/L", group=grp_vis)
 col_ldnc        = input.color(#ec407a, "Warna London Close KZ", group=grp_vis)
+col_nypm        = input.color(#ab47bc, "Warna NY PM KZ & H/L", group=grp_vis)
+col_rth         = input.color(#66bb6a, "Warna Prev RTH H/L", group=grp_vis)
+col_macro       = input.color(#00bcd4, "Warna ICT Macro Highlight", group=grp_vis)
 col_neut        = input.color(#787b86, "Warna Neutral / Swept", group=grp_vis)
 col_bg          = input.color(color.new(#131722, 12), "Background Panel", group=grp_vis)
 col_hdr         = input.color(color.new(#1e222d, 5),  "Background Header", group=grp_vis)
 col_brd         = input.color(color.new(#363a45, 30), "Warna Border", group=grp_vis)
 
-int   bar_ms      = math.max(timeframe.in_seconds() * 1000, 60000)
+int   cur_sec     = timeframe.in_seconds()
+int   bar_ms      = math.max(cur_sec * 1000, 60000)
 float atr_val     = nz(ta.atr(14), syminfo.mintick * 10)
-bool  is_intraday = timeframe.in_seconds() <= 14400
+bool  is_kz_tf    = cur_sec <= 3600
+bool  is_intraday = cur_sec <= 14400
+var int first_bar_t = time
 
 // ============================================================================
-// 2. DATA HTF BIAS (SINKRON 100% DENGAN INDIKATOR 2), ADR & WEEKLY/DAILY ERL
+// 2. DATA HTF BIAS (NON-REPAINTING LOOKAHEAD_ON + TF GUARD), ADR & W/D ERL
 // ============================================================================
 f_htf_bias() =>
     var int bias = 0
@@ -90,19 +113,35 @@ f_htf_bias() =>
             bias := -1
     bias
 
-[w_ph, w_pl] = request.security(syminfo.tickerid, "W", [high[1], low[1]], lookahead=barmerge.lookahead_on)
-[d_ph, d_pl, d_adr, d_prev_rng, d_prev_in] = request.security(syminfo.tickerid, "D", [high[1], low[1], ta.sma(high - low, adr_len)[1], high[1] - low[1], high[1] < high[2] and low[1] > low[2]], lookahead=barmerge.lookahead_on)
-int bias_d  = request.security(syminfo.tickerid, "D",   f_htf_bias(), lookahead=barmerge.lookahead_off)
-int bias_4h = request.security(syminfo.tickerid, "240", f_htf_bias(), lookahead=barmerge.lookahead_off)
-int bias_1h = request.security(syminfo.tickerid, "60",  f_htf_bias(), lookahead=barmerge.lookahead_off)
+string safe_d_tf  = timeframe.in_seconds("D")   >= cur_sec ? "D"   : timeframe.period
+string safe_4h_tf = timeframe.in_seconds("240") >= cur_sec ? "240" : timeframe.period
+string safe_1h_tf = timeframe.in_seconds("60")  >= cur_sec ? "60"  : timeframe.period
+
+[w_ph, w_pl, w_open] = request.security(syminfo.tickerid, "W", [high[1], low[1], open], lookahead=barmerge.lookahead_on)
+[d_ph_r, d_pl_r, d_adr_r, d_prev_rng_r, d_prev_in_r, d_open_r] = request.security(syminfo.tickerid, safe_d_tf, [high[1], low[1], ta.sma(high - low, adr_len)[1], high[1] - low[1], bar_index >= 2 and high[1] < high[2] and low[1] > low[2], open], lookahead=barmerge.lookahead_on)
+int bias_d_raw  = request.security(syminfo.tickerid, safe_d_tf,  f_htf_bias(), lookahead=barmerge.lookahead_on)
+int bias_4h_raw = request.security(syminfo.tickerid, safe_4h_tf, f_htf_bias(), lookahead=barmerge.lookahead_on)
+int bias_1h_raw = request.security(syminfo.tickerid, safe_1h_tf, f_htf_bias(), lookahead=barmerge.lookahead_on)
+
+float d_ph       = cur_sec > 86400 ? na : d_ph_r
+float d_pl       = cur_sec > 86400 ? na : d_pl_r
+float d_adr      = cur_sec > 86400 ? na : d_adr_r
+float d_prev_rng = cur_sec > 86400 ? na : d_prev_rng_r
+bool  d_prev_in  = cur_sec > 86400 ? false : nz(d_prev_in_r, false)
+float d_open     = cur_sec > 86400 ? na : d_open_r
+int   bias_d     = cur_sec > 86400 ? 0 : nz(bias_d_raw, 0)
+int   bias_4h    = cur_sec > 14400 ? 0 : nz(bias_4h_raw, 0)
+int   bias_1h    = cur_sec > 3600  ? 0 : nz(bias_1h_raw, 0)
 
 // ============================================================================
-// 3. WAKTU NEW YORK, KILL ZONES (ASIA, LDN, NY AM, LDN CLOSE, SB) & TDO
+// 3. WAKTU NEW YORK, KILL ZONES, SILVER BULLET, ICT MACROS & SESSION OPENS
 // ============================================================================
 int ny_y       = year(time, "America/New_York")
 int ny_m       = month(time, "America/New_York")
 int ny_d       = dayofmonth(time, "America/New_York")
 int ny_hr      = hour(time, "America/New_York")
+int ny_min     = minute(time, "America/New_York")
+int ny_min_day = ny_hr * 60 + ny_min
 int ny_dow     = dayofweek(time, "America/New_York")
 int ny_cal_key = (ny_y - 2000) * 10000 + ny_m * 100 + ny_d
 
@@ -110,44 +149,56 @@ int ny_cal_key = (ny_y - 2000) * 10000 + ny_m * 100 + ny_d
 int td_t   = time + 21600000
 int td_key = (year(td_t, "America/New_York") - 2000) * 10000 + month(td_t, "America/New_York") * 100 + dayofmonth(td_t, "America/New_York")
 
-bool in_asia = is_intraday and en_asia_kz and not na(time(timeframe.period, sess_asia, "America/New_York"))
-bool in_ldn  = is_intraday and en_ldn_kz  and not na(time(timeframe.period, sess_ldn,  "America/New_York"))
-bool in_ny   = is_intraday and en_ny_kz   and not na(time(timeframe.period, sess_ny,   "America/New_York"))
-bool in_ldnc = is_intraday and en_ldnc_kz and not na(time(timeframe.period, sess_ldnc, "America/New_York"))
+bool in_asia = is_kz_tf and en_asia_kz and not na(time(timeframe.period, sess_asia, "America/New_York"))
+bool in_ldn  = is_kz_tf and en_ldn_kz  and not na(time(timeframe.period, sess_ldn,  "America/New_York"))
+bool in_ny   = is_kz_tf and en_ny_kz   and not na(time(timeframe.period, sess_ny,   "America/New_York"))
+bool in_ldnc = is_kz_tf and en_ldnc_kz and not na(time(timeframe.period, sess_ldnc, "America/New_York"))
+bool in_nypm = is_kz_tf and en_nypm_kz and not na(time(timeframe.period, sess_nypm, "America/New_York"))
 
-bool in_sb_ldn  = is_intraday and en_sb and not na(time(timeframe.period, "0300-0400", "America/New_York"))
-bool in_sb_nyam = is_intraday and en_sb and not na(time(timeframe.period, "1000-1100", "America/New_York"))
-bool in_sb_nypm = is_intraday and en_sb and not na(time(timeframe.period, "1400-1500", "America/New_York"))
+bool in_sb_ldn  = is_kz_tf and en_sb and not na(time(timeframe.period, "0300-0400", "America/New_York"))
+bool in_sb_nyam = is_kz_tf and en_sb and not na(time(timeframe.period, "1000-1100", "America/New_York"))
+bool in_sb_nypm = is_kz_tf and en_sb and not na(time(timeframe.period, "1400-1500", "America/New_York"))
 bool in_sb      = in_sb_ldn or in_sb_nyam or in_sb_nypm
 
-bool in_lunch    = is_intraday and not na(time(timeframe.period, "1200-1330", "America/New_York"))
-bool in_rollover = is_intraday and not na(time(timeframe.period, "1600-1800", "America/New_York"))
-bool in_any_kz   = in_asia or in_ldn or in_ny or in_ldnc or in_sb
+bool in_m1     = is_kz_tf and en_macros and not na(time(timeframe.period, "0950-1010", "America/New_York"))
+bool in_m2     = is_kz_tf and en_macros and not na(time(timeframe.period, "1050-1110", "America/New_York"))
+bool in_m3     = is_kz_tf and en_macros and not na(time(timeframe.period, "1350-1410", "America/New_York"))
+bool in_m4     = is_kz_tf and en_macros and not na(time(timeframe.period, "1515-1545", "America/New_York"))
+bool in_macros = in_m1 or in_m2 or in_m3 or in_m4
 
-// Shading background Kill Zone tipis
+bool in_lunch    = is_kz_tf and not na(time(timeframe.period, "1200-1330", "America/New_York"))
+bool in_rollover = is_kz_tf and not na(time(timeframe.period, "1600-1800", "America/New_York"))
+bool in_any_kz   = in_asia or in_ldn or in_ny or in_ldnc or in_nypm or in_sb or in_macros
+
+// Shading background Kill Zone & Macros
 color kz_bg_col = na
-if show_kz_bg and is_intraday
-    if in_ny
+if show_kz_bg and is_kz_tf
+    if in_macros
+        kz_bg_col := color.new(col_macro, 90)
+    else if in_ny
         kz_bg_col := color.new(col_ny, 94)
+    else if in_nypm
+        kz_bg_col := color.new(col_nypm, 94)
     else if in_ldn
         kz_bg_col := color.new(col_ldn, 94)
     else if in_asia
         kz_bg_col := color.new(col_asia, 94)
     else if in_ldnc
         kz_bg_col := color.new(col_ldnc, 95)
-    else if in_sb_nypm
+    else if in_sb
         kz_bg_col := color.new(col_warn, 95)
 
-bgcolor(kz_bg_col, title="Kill Zone Background")
+bgcolor(kz_bg_col, title="Kill Zone & Macro Background")
 
 // Label awal sesi Kill Zone di atas chart (opsional)
 bool start_asia = in_asia and (bar_index == 0 or not in_asia[1])
 bool start_ldn  = in_ldn  and (bar_index == 0 or not in_ldn[1])
 bool start_ny   = in_ny   and (bar_index == 0 or not in_ny[1])
 bool start_ldnc = in_ldnc and (bar_index == 0 or not in_ldnc[1])
+bool start_nypm = in_nypm and (bar_index == 0 or not in_nypm[1])
 
 bool in_vis_win = last_bar_index - bar_index <= 1500
-if show_kz_lbl and in_vis_win and is_intraday
+if show_kz_lbl and in_vis_win and is_kz_tf
     if start_asia
         label.new(time, high + atr_val * 0.6, "ASIA KZ", xloc=xloc.bar_time, style=label.style_label_down, color=color.new(color.black, 100), textcolor=col_asia, size=font_sz)
     if start_ldn
@@ -156,19 +207,45 @@ if show_kz_lbl and in_vis_win and is_intraday
         label.new(time, high + atr_val * 0.6, "NY AM",   xloc=xloc.bar_time, style=label.style_label_down, color=color.new(color.black, 100), textcolor=col_ny,   size=font_sz)
     if start_ldnc
         label.new(time, high + atr_val * 0.6, "LDN CLS", xloc=xloc.bar_time, style=label.style_label_down, color=color.new(color.black, 100), textcolor=col_ldnc, size=font_sz)
+    if start_nypm
+        label.new(time, high + atr_val * 0.6, "NY PM",   xloc=xloc.bar_time, style=label.style_label_down, color=color.new(color.black, 100), textcolor=col_nypm, size=font_sz)
 
-// True Day Open (00:00 NY)
-var float tdo_p = na
-var int   tdo_t = na
+// True Day Open (00:00 NY) & Key NY Session Opens (08:20, 08:30, 09:30 NY)
+var float tdo_p  = na
+var int   tdo_t  = na
+var float o820_p = na
+var int   o820_t = na
+var float o830_p = na
+var int   o830_t = na
+var float o930_p = na
+var int   o930_t = na
+
 bool new_ny_cal = bar_index == 0 or ny_cal_key != ny_cal_key[1]
 if new_ny_cal
-    tdo_p := open
-    tdo_t := time
+    tdo_p  := open
+    tdo_t  := time
+    o820_p := na
+    o820_t := na
+    o830_p := na
+    o830_t := na
+    o930_p := na
+    o930_t := na
+
+if cur_sec <= 1800
+    if cur_sec <= 600 and na(o820_p) and ny_min_day >= 500 and ny_min_day < 510
+        o820_p := open
+        o820_t := time
+    if na(o830_p) and ny_min_day >= 510 and ny_min_day < 540
+        o830_p := open
+        o830_t := time
+    if na(o930_p) and ny_min_day >= 570 and ny_min_day < 600
+        o930_p := open
+        o930_t := time
 
 // ============================================================================
 // 4. PELACAKAN RANGE HARIAN (ADR), PWH/L, PDH/L & SESSION H/L
 // ============================================================================
-bool new_week = timeframe.change("W")
+bool new_week  = timeframe.change("W")
 var int  w_start_t = time
 var bool pwh_sw    = false
 var bool pwl_sw    = false
@@ -179,6 +256,7 @@ if new_week
     pwl_sw    := false
 
 bool new_day = timeframe.change("D")
+var int   d_start_t = time
 var float cur_d_h   = na
 var int   cur_d_ht  = na
 var float cur_d_l   = na
@@ -191,6 +269,8 @@ var bool  pdh_sw    = false
 var bool  pdl_sw    = false
 
 if bar_index == 0 or new_day
+    if new_day
+        d_start_t := time
     if new_day and not na(cur_d_h)
         prev_d_h  := cur_d_h
         prev_d_ht := cur_d_ht
@@ -215,16 +295,18 @@ int   act_pdh_t = na(prev_d_ht) ? time[math.min(bar_index, 40)] : prev_d_ht
 float act_pdl   = na(prev_d_l)  ? d_pl : prev_d_l
 int   act_pdl_t = na(prev_d_lt) ? time[math.min(bar_index, 40)] : prev_d_lt
 
-if not pwh_sw and not na(w_ph) and high > w_ph
-    pwh_sw := true
-if not pwl_sw and not na(w_pl) and low < w_pl
-    pwl_sw := true
-if not pdh_sw and not na(act_pdh) and high > act_pdh
-    pdh_sw := true
-if not pdl_sw and not na(act_pdl) and low < act_pdl
-    pdl_sw := true
+// Sweep confirmation parity dengan 2.Trigger (strictly barstate.isconfirmed)
+if barstate.isconfirmed
+    if not pwh_sw and not na(w_ph) and high > w_ph
+        pwh_sw := true
+    if not pwl_sw and not na(w_pl) and low < w_pl
+        pwl_sw := true
+    if not pdh_sw and not na(act_pdh) and high > act_pdh
+        pdh_sw := true
+    if not pdl_sw and not na(act_pdl) and low < act_pdl
+        pdl_sw := true
 
-// Pelacak Session H/L (dengan Trading Day Key untuk cek Seek & Destroy Asia akurat)
+// Pelacak Session H/L (dengan Trading Day Key & sweep konfirmasi saat bar close)
 f_track_sess(string sess_str, int cur_td) =>
     bool in_s  = not na(time(timeframe.period, sess_str, "America/New_York"))
     bool was_s = bar_index > 0 and in_s[1]
@@ -264,7 +346,7 @@ f_track_sess(string sess_str, int cur_td) =>
         cur_h   := na
         cur_l   := na
 
-    if not in_s and not na(done_h)
+    if barstate.isconfirmed and not in_s and not na(done_h)
         if not h_sw and high > done_h
             h_sw := true
         if not l_sw and low < done_l
@@ -272,27 +354,46 @@ f_track_sess(string sess_str, int cur_td) =>
 
     [done_h, done_ht, done_l, done_lt, h_sw, l_sw, done_td, in_s]
 
-[asia_h, asia_ht, asia_l, asia_lt, asia_h_sw, asia_l_sw, asia_td, asia_live] = f_track_sess(sess_asia, td_key)
-[ldn_h,  ldn_ht,  ldn_l,  ldn_lt,  ldn_h_sw,  ldn_l_sw,  ldn_td,  ldn_live]  = f_track_sess(sess_ldn,  td_key)
-[ny_h,   ny_ht,   ny_l,   ny_lt,   ny_h_sw,   ny_l_sw,   ny_td,   ny_live]   = f_track_sess(sess_ny,   td_key)
+[asia_h, asia_ht, asia_l, asia_lt, asia_h_sw, asia_l_sw, asia_td, asia_live] = f_track_sess(sess_asia,   td_key)
+[ldn_h,  ldn_ht,  ldn_l,  ldn_lt,  ldn_h_sw,  ldn_l_sw,  ldn_td,  ldn_live]  = f_track_sess(sess_ldn,    td_key)
+[ny_h,   ny_ht,   ny_l,   ny_lt,   ny_h_sw,   ny_l_sw,   ny_td,   ny_live]   = f_track_sess(sess_ny,     td_key)
+[nypm_h, nypm_ht, nypm_l, nypm_lt, nypm_h_sw, nypm_l_sw, nypm_td, nypm_live] = f_track_sess(sess_nypm,   td_key)
+[rth_h,  rth_ht,  rth_l,  rth_lt,  rth_h_sw,  rth_l_sw,  rth_td,  rth_live]  = f_track_sess("0930-1600", td_key)
 
 // ============================================================================
-// 5. MESIN EVALUASI DAILY AVOID & CAUTION
+// 5. MESIN EVALUASI DAILY AVOID & CAUTION (FLEXIBLE GOLD / INDEX MODES)
 // ============================================================================
 float today_rng    = nz(cur_d_h - cur_d_l, 0.0)
 float adr_pct      = (not na(d_adr) and d_adr > 0) ? (today_rng / d_adr) * 100.0 : 0.0
 float prev_exp_val = (not na(d_adr) and d_adr > 0 and not na(d_prev_rng)) ? (d_prev_rng / d_adr) * 100.0 : 0.0
 
-bool is_adr_avd   = adr_pct >= adr_avoid_pct
-bool is_sd_pd     = avoid_sd_pd   and pdh_sw and pdl_sw
-bool is_sd_asia   = avoid_sd_asia and not asia_live and asia_td == td_key and asia_h_sw and asia_l_sw
-bool is_fri_avd   = avoid_fri_pm  and ny_dow == dayofweek.friday and ny_hr >= 11
-bool is_post_exp  = warn_post_exp and prev_exp_val >= post_exp_pct
+float asia_rng     = (not na(asia_h) and not na(asia_l)) ? (asia_h - asia_l) : 0.0
+float asia_adr_pct = (not na(d_adr) and d_adr > 0) ? (asia_rng / d_adr) * 100.0 : 100.0
+bool  asia_rng_ok  = asia_adr_pct >= sd_asia_min_adr
+
+bool cond_adr      = adr_pct >= adr_avoid_pct
+bool is_adr_avd    = adr_mode == "AVOID"   and cond_adr
+bool is_adr_caut   = adr_mode == "CAUTION" and cond_adr
+
+bool cond_sd_pd    = pdh_sw and pdl_sw
+bool is_sd_pd_avd  = sd_pd_mode == "AVOID"   and cond_sd_pd
+bool is_sd_pd_caut = sd_pd_mode == "CAUTION" and cond_sd_pd
+
+bool asia_swept_2  = not asia_live and asia_td == td_key and asia_h_sw and asia_l_sw
+bool cond_sd_asia  = asia_swept_2 and asia_rng_ok
+bool is_sd_asia_avd  = sd_asia_mode == "AVOID"   and cond_sd_asia
+bool is_sd_asia_caut = sd_asia_mode == "CAUTION" and cond_sd_asia
+
+bool is_fri_avd    = avoid_fri_pm  and ny_dow == dayofweek.friday and ny_hr >= fri_pm_hour
+bool is_post_exp   = warn_post_exp and prev_exp_val >= post_exp_pct
 
 bool all_htf_bull = bias_d == 1  and bias_4h == 1  and bias_1h == 1
 bool all_htf_bear = bias_d == -1 and bias_4h == -1 and bias_1h == -1
-bool htf_aligned  = all_htf_bull or all_htf_bear
-bool htf_conflict = (bias_d == 1 and bias_4h == -1) or (bias_d == -1 and bias_4h == 1) or bias_d == 0
+bool d4_aligned   = bias_d != 0  and bias_4h != 0  and bias_d == bias_4h
+bool d4_conflict  = (bias_d != 0 and bias_4h != 0 and bias_d != bias_4h) or (bias_d == 0 and cur_sec <= 86400)
+bool h1_mismatch  = not d4_conflict and cur_sec <= 3600 and ((bias_4h != 0 and bias_1h != 0 and bias_4h != bias_1h) or (bias_d != 0 and bias_1h != 0 and bias_d != bias_1h))
+bool htf_aligned  = cur_sec <= 3600 ? (all_htf_bull or all_htf_bear) : d4_aligned
+bool htf_conflict = d4_conflict
 
 bool   daily_avoid  = false
 bool   daily_caut   = false
@@ -301,10 +402,10 @@ string daily_reason = "CLEAN"
 if manual_news_avd
     daily_avoid  := true
     daily_reason := "AVOID: NEWS (MANUAL)"
-else if is_sd_pd
+else if is_sd_pd_avd
     daily_avoid  := true
     daily_reason := "AVOID: S&D (PDH+PDL)"
-else if is_sd_asia
+else if is_sd_asia_avd
     daily_avoid  := true
     daily_reason := "AVOID: S&D (ASIA H+L)"
 else if is_adr_avd
@@ -312,19 +413,31 @@ else if is_adr_avd
     daily_reason := "AVOID: ADR >= " + str.tostring(adr_avoid_pct, "0") + "%"
 else if is_fri_avd
     daily_avoid  := true
-    daily_reason := "AVOID: FRI PM"
+    daily_reason := "AVOID: FRI >= " + str.tostring(fri_pm_hour) + ":00 NY"
+else if is_sd_pd_caut
+    daily_caut   := true
+    daily_reason := "CAUTION: S&D (PDH+PDL)"
+else if is_sd_asia_caut
+    daily_caut   := true
+    daily_reason := "CAUTION: S&D (ASIA H+L)"
+else if is_adr_caut
+    daily_caut   := true
+    daily_reason := "CAUTION: ADR >= " + str.tostring(adr_avoid_pct, "0") + "%"
 else if is_post_exp
     daily_caut   := true
     daily_reason := "CAUTION: POST-EXP (" + str.tostring(prev_exp_val, "0") + "%)"
-else if d_prev_in
+else if nz(d_prev_in, false)
     daily_caut   := true
     daily_reason := "CAUTION: PREV INSIDE DAY"
-else if htf_conflict
+else if d4_conflict
     daily_caut   := true
-    daily_reason := "CAUTION: BIAS KONFLIK"
+    daily_reason := "CAUTION: KONFLIK D/4H"
+else if h1_mismatch
+    daily_caut   := true
+    daily_reason := "CAUTION: 1H BEDA ARAH"
 
 // ============================================================================
-// 6. RENDER GARIS ERL & TDO (1px, FULL ANNOTATED, AUTO-STAGGER ANTI-TUMPUK)
+// 6. RENDER GARIS ERL, OPEN ANCHORS & NWOG/NDOG (1px, AUTO-STAGGER)
 // ============================================================================
 var array<line>  erl_lines = array.new<line>()
 var array<label> erl_lbls  = array.new<label>()
@@ -351,11 +464,12 @@ f_stagger_x(float price, int base_ext, float min_v_gap) =>
 f_draw_erl(bool show_flag, float price, int x1_t, string lbl_txt, bool is_swept, color base_col, string line_sty, float min_v_gap) =>
     bool can_draw = show_flag and not na(price) and not na(x1_t) and (not active_only or not is_swept)
     if can_draw
+        int    x1_cl = math.max(x1_t, first_bar_t)
         int    x2_t  = time + f_stagger_x(price, ext_erl_base, min_v_gap) * bar_ms
         color  c_use = is_swept ? color.new(col_neut, 35) : base_col
         string s_use = is_swept ? line.style_dotted : line_sty
         string t_use = is_swept ? ("x " + lbl_txt) : lbl_txt
-        line   ln    = line.new(x1_t, price, x2_t, price, xloc=xloc.bar_time, color=c_use, width=1, style=s_use)
+        line   ln    = line.new(x1_cl, price, x2_t, price, xloc=xloc.bar_time, color=c_use, width=1, style=s_use)
         label  lb    = label.new(x2_t, price, t_use, xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=c_use, size=font_sz)
         array.push(erl_lines, ln)
         array.push(erl_lbls, lb)
@@ -371,20 +485,29 @@ if barstate.islast
 
     float min_v_gap = atr_val * 0.45
 
-    f_draw_erl(show_tdo and is_intraday, tdo_p,   tdo_t,     "TDO",    false,     col_tdo,  line.style_dashed, min_v_gap)
-    f_draw_erl(show_pw,                  w_ph,    w_start_t, "PWH",    pwh_sw,    col_pw,   line.style_solid,  min_v_gap)
-    f_draw_erl(show_pw,                  w_pl,    w_start_t, "PWL",    pwl_sw,    col_pw,   line.style_solid,  min_v_gap)
-    f_draw_erl(show_pd,                  act_pdh, act_pdh_t, "PDH",    pdh_sw,    col_pd,   line.style_solid,  min_v_gap)
-    f_draw_erl(show_pd,                  act_pdl, act_pdl_t, "PDL",    pdl_sw,    col_pd,   line.style_solid,  min_v_gap)
-    f_draw_erl(show_asia_hl and is_intraday and not asia_live, asia_h, asia_ht, "Asia H", asia_h_sw, col_asia, line.style_dashed, min_v_gap)
-    f_draw_erl(show_asia_hl and is_intraday and not asia_live, asia_l, asia_lt, "Asia L", asia_l_sw, col_asia, line.style_dashed, min_v_gap)
-    f_draw_erl(show_ldn_hl  and is_intraday and not ldn_live,  ldn_h,  ldn_ht,  "LDN H",  ldn_h_sw,  col_ldn,  line.style_dashed, min_v_gap)
-    f_draw_erl(show_ldn_hl  and is_intraday and not ldn_live,  ldn_l,  ldn_lt,  "LDN L",  ldn_l_sw,  col_ldn,  line.style_dashed, min_v_gap)
-    f_draw_erl(show_ny_hl   and is_intraday and not ny_live,   ny_h,   ny_ht,   "NY H",   ny_h_sw,   col_ny,   line.style_dashed, min_v_gap)
-    f_draw_erl(show_ny_hl   and is_intraday and not ny_live,   ny_l,   ny_lt,   "NY L",   ny_l_sw,   col_ny,   line.style_dashed, min_v_gap)
+    f_draw_erl(show_tdo and is_intraday,       tdo_p,     tdo_t,     "TDO",     false,     col_tdo,  line.style_dashed, min_v_gap)
+    f_draw_erl(show_open_0820 and is_kz_tf,    o820_p,    o820_t,    "08:20 O", false,     col_open, line.style_dotted, min_v_gap)
+    f_draw_erl(show_open_0830 and is_kz_tf,    o830_p,    o830_t,    "08:30 O", false,     col_open, line.style_dotted, min_v_gap)
+    f_draw_erl(show_open_0930 and is_kz_tf,    o930_p,    o930_t,    "09:30 O", false,     col_open, line.style_dashed, min_v_gap)
+    f_draw_erl(show_nwog_ndog and cur_sec <= 86400, w_open, w_start_t, "NWOG",  false,     col_gap,  line.style_dotted, min_v_gap)
+    f_draw_erl(show_nwog_ndog and is_intraday,      d_open, d_start_t, "NDOG",  false,     col_gap,  line.style_dotted, min_v_gap)
+    f_draw_erl(show_pw,                        w_ph,      w_start_t, "PWH",     pwh_sw,    col_pw,   line.style_solid,  min_v_gap)
+    f_draw_erl(show_pw,                        w_pl,      w_start_t, "PWL",     pwl_sw,    col_pw,   line.style_solid,  min_v_gap)
+    f_draw_erl(show_pd,                        act_pdh,   act_pdh_t, "PDH",     pdh_sw,    col_pd,   line.style_solid,  min_v_gap)
+    f_draw_erl(show_pd,                        act_pdl,   act_pdl_t, "PDL",     pdl_sw,    col_pd,   line.style_solid,  min_v_gap)
+    f_draw_erl(show_asia_hl and is_intraday and not asia_live, asia_h, asia_ht, "Asia H",  asia_h_sw, col_asia, line.style_dashed, min_v_gap)
+    f_draw_erl(show_asia_hl and is_intraday and not asia_live, asia_l, asia_lt, "Asia L",  asia_l_sw, col_asia, line.style_dashed, min_v_gap)
+    f_draw_erl(show_ldn_hl  and is_intraday and not ldn_live,  ldn_h,  ldn_ht,  "LDN H",   ldn_h_sw,  col_ldn,  line.style_dashed, min_v_gap)
+    f_draw_erl(show_ldn_hl  and is_intraday and not ldn_live,  ldn_l,  ldn_lt,  "LDN L",   ldn_l_sw,  col_ldn,  line.style_dashed, min_v_gap)
+    f_draw_erl(show_ny_hl   and is_intraday and not ny_live,   ny_h,   ny_ht,   "NY H",    ny_h_sw,   col_ny,   line.style_dashed, min_v_gap)
+    f_draw_erl(show_ny_hl   and is_intraday and not ny_live,   ny_l,   ny_lt,   "NY L",    ny_l_sw,   col_ny,   line.style_dashed, min_v_gap)
+    f_draw_erl(show_nypm_hl and is_intraday and not nypm_live, nypm_h, nypm_ht, "NY PM H", nypm_h_sw, col_nypm, line.style_dashed, min_v_gap)
+    f_draw_erl(show_nypm_hl and is_intraday and not nypm_live, nypm_l, nypm_lt, "NY PM L", nypm_l_sw, col_nypm, line.style_dashed, min_v_gap)
+    f_draw_erl(show_prev_rth and is_intraday and not rth_live, rth_h,  rth_ht,  "RTH H",   rth_h_sw,  col_rth,  line.style_solid,  min_v_gap)
+    f_draw_erl(show_prev_rth and is_intraday and not rth_live, rth_l,  rth_lt,  "RTH L",   rth_l_sw,  col_rth,  line.style_solid,  min_v_gap)
 
 // ============================================================================
-// 7. PANEL FUNDED COMPASS (TOP RIGHT)
+// 7. PANEL FUNDED COMPASS (TOP RIGHT, <= 10 BARIS)
 // ============================================================================
 f_bias_arrow(int b) =>
     b == 1 ? "▲" : (b == -1 ? "▼" : "—")
@@ -413,33 +536,48 @@ if barstate.islast
         else if in_rollover
             hdr_st := "AVOID (ROLLOVER)"
             hdr_c  := col_bear
+        else if not is_kz_tf
+            hdr_st := daily_caut ? "HTF (CAUTION)" : "HTF VIEW"
+            hdr_c  := daily_caut ? col_warn : col_bull
         else if in_any_kz
             hdr_st := daily_caut ? "TRADE (CAUTION)" : "TRADE OK"
             hdr_c  := daily_caut ? col_warn : col_bull
-        else if not is_intraday
-            hdr_st := daily_caut ? "HTF (CAUTION)" : "HTF VIEW"
-            hdr_c  := daily_caut ? col_warn : col_bull
 
         // Teks Kill Zone Aktif
-        string kz_txt = "OUTSIDE KZ"
-        color  kz_col = col_neut
+        string kz_txt  = "OUTSIDE KZ"
+        color  kz_col  = col_neut
+        string mac_sfx = in_macros ? " + MAC" : ""
         if not is_intraday
             kz_txt := "TF > 4H"
+        else if not is_kz_tf
+            kz_txt := "TF > 1H"
         else if in_asia
-            kz_txt := "ASIA KZ"
+            kz_txt := "ASIA KZ" + mac_sfx
             kz_col := col_asia
         else if in_ldn
-            kz_txt := in_sb_ldn ? "LDN KZ + SB" : "LONDON KZ"
+            kz_txt := (in_sb_ldn ? "LDN KZ + SB" : "LONDON KZ") + mac_sfx
             kz_col := col_ldn
         else if in_ny
-            kz_txt := "NY AM KZ"
+            kz_txt := (in_sb_nyam ? "NY AM + SB" : "NY AM KZ") + mac_sfx
             kz_col := col_ny
         else if in_ldnc
-            kz_txt := in_sb_nyam ? "LDN CLS + SB" : "LDN CLOSE"
+            kz_txt := (in_sb_nyam ? "LDN CLS + SB" : "LDN CLOSE") + mac_sfx
             kz_col := col_ldnc
-        else if in_sb_nypm
-            kz_txt := "NY PM SB"
+        else if in_nypm
+            kz_txt := (in_sb_nypm ? "NY PM + SB" : "NY PM KZ") + mac_sfx
+            kz_col := col_nypm
+        else if in_sb_ldn
+            kz_txt := "LDN SB" + mac_sfx
             kz_col := col_warn
+        else if in_sb_nyam
+            kz_txt := "NY AM SB" + mac_sfx
+            kz_col := col_warn
+        else if in_sb_nypm
+            kz_txt := "NY PM SB" + mac_sfx
+            kz_col := col_warn
+        else if in_macros
+            kz_txt := "ICT MACRO"
+            kz_col := col_macro
         else if in_lunch
             kz_txt := "NY LUNCH"
             kz_col := col_bear
@@ -449,15 +587,28 @@ if barstate.islast
 
         // Status ADR
         string adr_s = str.tostring(adr_pct, "0.0") + "% (" + str.tostring(today_rng, format.mintick) + "/" + str.tostring(nz(d_adr, 0.0), format.mintick) + ")"
-        color  adr_c = adr_pct >= adr_avoid_pct ? col_bear : (adr_pct >= (adr_avoid_pct - 15.0) ? col_warn : col_bull)
+        color  adr_c = cond_adr ? (adr_mode == "AVOID" ? col_bear : (adr_mode == "CAUTION" ? col_warn : col_neut)) : (adr_pct >= (adr_avoid_pct - 15.0) ? col_warn : col_bull)
 
-        // Status PO3 (TDO)
-        string po3_s = na(tdo_p) ? "-" : (close < tdo_p ? "BELOW TDO (Buy PO3)" : (close > tdo_p ? "ABOVE TDO (Sell PO3)" : "AT TDO"))
-        color  po3_c = na(tdo_p) ? col_neut : (close < tdo_p ? col_bull : (close > tdo_p ? col_bear : col_neut))
+        // Status PO3 (TDO) dengan konteks bias Daily
+        string po3_s = "-"
+        color  po3_c = col_neut
+        if not na(tdo_p) and is_intraday
+            if close < tdo_p
+                string sfx = bias_d == 1 ? " ✓" : (bias_d == -1 ? " (vs D)" : "")
+                po3_s := "BELOW TDO (Disc)" + sfx
+                po3_c := bias_d == 1 ? col_bull : (bias_d == -1 ? col_warn : col_neut)
+            else if close > tdo_p
+                string sfx = bias_d == -1 ? " ✓" : (bias_d == 1 ? " (vs D)" : "")
+                po3_s := "ABOVE TDO (Prem)" + sfx
+                po3_c := bias_d == -1 ? col_bear : (bias_d == 1 ? col_warn : col_neut)
+            else
+                po3_s := "AT TDO"
+                po3_c := col_neut
 
-        // HTF Bias Alignment
-        string htf_s = "D:" + f_bias_arrow(bias_d) + "  4H:" + f_bias_arrow(bias_4h) + "  1H:" + f_bias_arrow(bias_1h)
-        color  htf_c = all_htf_bull ? col_bull : (all_htf_bear ? col_bear : col_warn)
+        // HTF Bias Alignment (termasuk status D/4H konflik vs 4H/1H partial)
+        string htf_tag = d4_conflict ? " [D≠4H]" : (h1_mismatch ? " [4H≠1H]" : (htf_aligned ? " ✓" : ""))
+        string htf_s   = "D:" + f_bias_arrow(bias_d) + " 4H:" + f_bias_arrow(bias_4h) + " 1H:" + f_bias_arrow(bias_1h) + htf_tag
+        color  htf_c   = htf_aligned ? (bias_d == 1 ? col_bull : col_bear) : (d4_conflict ? col_bear : col_warn)
 
         // Status Daily Filter
         color d_col = daily_avoid ? col_bear : (daily_caut ? col_warn : col_bull)
@@ -465,9 +616,19 @@ if barstate.islast
         // Status Seek & Destroy
         string sd_s = "CLEAN (0/2)"
         color  sd_c = col_bull
-        if is_sd_pd or is_sd_asia
-            sd_s := "S&D 2 SISI (AVOID)"
-            sd_c := col_bear
+        if cond_sd_pd or cond_sd_asia
+            if is_sd_pd_avd or is_sd_asia_avd
+                sd_s := "S&D 2 SISI (AVOID)"
+                sd_c := col_bear
+            else if is_sd_pd_caut or is_sd_asia_caut
+                sd_s := "S&D 2 SISI (CAUT)"
+                sd_c := col_warn
+            else
+                sd_s := "S&D 2 SISI (OFF)"
+                sd_c := col_neut
+        else if asia_swept_2 and not asia_rng_ok
+            sd_s := "Asia Kecil (<" + str.tostring(sd_asia_min_adr, "0") + "%)"
+            sd_c := col_neut
         else if pdh_sw or pdl_sw or (not asia_live and asia_td == td_key and (asia_h_sw or asia_l_sw))
             sd_s := "1 Sisi Swept (OK)"
             sd_c := col_warn
@@ -484,6 +645,12 @@ if barstate.islast
         if not ny_live and not ny_h_sw and not na(ny_h) and ny_h > close and (na(up_p) or ny_h < up_p)
             up_p := ny_h
             up_t := "NY H"
+        if show_nypm_hl and not nypm_live and not nypm_h_sw and not na(nypm_h) and nypm_h > close and (na(up_p) or nypm_h < up_p)
+            up_p := nypm_h
+            up_t := "NY PM H"
+        if show_prev_rth and not rth_live and not rth_h_sw and not na(rth_h) and rth_h > close and (na(up_p) or rth_h < up_p)
+            up_p := rth_h
+            up_t := "RTH H"
         if not pdh_sw and not na(act_pdh) and act_pdh > close and (na(up_p) or act_pdh < up_p)
             up_p := act_pdh
             up_t := "PDH"
@@ -502,6 +669,12 @@ if barstate.islast
         if not ny_live and not ny_l_sw and not na(ny_l) and ny_l < close and (na(dn_p) or ny_l > dn_p)
             dn_p := ny_l
             dn_t := "NY L"
+        if show_nypm_hl and not nypm_live and not nypm_l_sw and not na(nypm_l) and nypm_l < close and (na(dn_p) or nypm_l > dn_p)
+            dn_p := nypm_l
+            dn_t := "NY PM L"
+        if show_prev_rth and not rth_live and not rth_l_sw and not na(rth_l) and rth_l < close and (na(dn_p) or rth_l > dn_p)
+            dn_p := rth_l
+            dn_t := "RTH L"
         if not pdl_sw and not na(act_pdl) and act_pdl < close and (na(dn_p) or act_pdl > dn_p)
             dn_p := act_pdl
             dn_t := "PDL"
@@ -513,7 +686,7 @@ if barstate.islast
         string dn_s = not na(dn_p) ? (dn_t + " @ " + str.tostring(dn_p, format.mintick)) : dn_t
 
         // Render Tabel (9 Baris)
-        table.cell(comp_tbl, 0, 0, "COMPASS",      text_color=color.silver, bgcolor=col_hdr,            text_size=font_sz, text_halign=text.align_left)
+        table.cell(comp_tbl, 0, 0, "COMPASS v3",   text_color=color.silver, bgcolor=col_hdr,            text_size=font_sz, text_halign=text.align_left)
         table.cell(comp_tbl, 1, 0, hdr_st,         text_color=hdr_c,        bgcolor=color.new(hdr_c,84), text_size=font_sz, text_halign=text.align_center)
 
         table.cell(comp_tbl, 0, 1, "Daily Filter", text_color=color.silver, bgcolor=col_bg,             text_size=font_sz, text_halign=text.align_left)
@@ -543,7 +716,10 @@ if barstate.islast
 // ============================================================================
 // 8. ALERT CONDITIONS
 // ============================================================================
-alertcondition(start_asia,  title="Asia Kill Zone Start",        message="Asia Kill Zone (20:00 NY) dimulai pada {{ticker}}")
-alertcondition(start_ldn,   title="London Kill Zone Start",      message="London Kill Zone (02:00 NY) dimulai pada {{ticker}}")
-alertcondition(start_ny,    title="NY AM Kill Zone Start",       message="NY AM Kill Zone (07:00 NY) dimulai pada {{ticker}}")
-alertcondition(daily_avoid, title="Daily AVOID Condition Active", message="Peringatan AVOID harian aktif pada {{ticker}} - hentikan entri")
+bool daily_avoid_rise = bar_index > 0 ? (daily_avoid and not daily_avoid[1]) : daily_avoid
+
+alertcondition(start_asia,       title="Asia Kill Zone Start",        message="Asia Kill Zone dimulai pada {{ticker}}")
+alertcondition(start_ldn,        title="London Kill Zone Start",      message="London Kill Zone dimulai pada {{ticker}}")
+alertcondition(start_ny,         title="NY AM Kill Zone Start",       message="NY AM Kill Zone dimulai pada {{ticker}}")
+alertcondition(start_nypm,       title="NY PM Kill Zone Start",       message="NY PM Kill Zone dimulai pada {{ticker}}")
+alertcondition(daily_avoid_rise, title="Daily AVOID Condition Active", message="Peringatan AVOID harian aktif pada {{ticker}} - hentikan entri")

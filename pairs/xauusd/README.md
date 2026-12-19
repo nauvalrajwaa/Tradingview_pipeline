@@ -1,24 +1,19 @@
-# Pair 1 — XAUUSD (Gold)
+# Pair 1 — XAUUSD (Gold) — v3 / v6.0
 
-Folder ini berisi 2 indikator untuk chart **XAUUSD** (Slot 1 & Slot 2 pada akun TradingView Free):
+Folder ini berisi 2 indikator siap copy-paste untuk chart **XAUUSD** (Slot 1 & Slot 2 TradingView Free), dibangun otomatis dari `core/` + `pairs/xauusd/preset.yaml`:
 
-- `01_compass_xauusd.pine` — **Funded Compass** (Gatekeeper harian, Kill Zone, ADR, PO3/TDO, HTF Bias, ERL)
-- `02_trigger_xauusd.pine` — **Funded Trigger** (HTF IRL FVG, Sweep/TS/IRL Tap, Anti-Run, tCISD/iFVG, MSS, SMT, Trade Plan)
-- `preset.yaml` — Spesifikasi parameter baseline vs rekomendasi kalibrasi XAUUSD
+- `01_compass_xauusd.pine` — `[XAU] 1.Compass` (v3)
+- `02_trigger_xauusd.pine` — `[XAU] 2.Trigger` (v6.0)
+- `preset.yaml` — Seluruh parameter default khusus XAUUSD
 
-## Status Saat Ini
-Kedua file `.pine` masih **baseline asli (`v2` & `v5.3`)** yang belum diubah logikanya. Default skrip saat ini memang paling dekat dengan karakter **XAUUSD** (sesi Forex/Metal dan SMT default `OANDA:XAGUSD`).
+## Ringkasan Preset Default XAUUSD
+- **Kill Zones (NY)**: Asia (`20:00–00:00`), London (`02:00–05:00`), NY AM (`07:00–10:00`), London Close (`10:00–12:00`), Silver Bullet (`03–04`, `10–11`, `14–15`).
+- **Session Opens**: `TDO (00:00 NY)`, `08:20 NY (COMEX Gold)`, `08:30 NY (US Macro/News)`.
+- **Daily Gatekeeper**: `Hard Block` (bisa diubah ke `Soft Warning` atau `Off`), `ADR AVOID >= 85%`, `S&D PD = AVOID`, `S&D Asia = CAUTION` (min lebar Asia `15% ADR`), `Fri PM >= 11:00 NY`.
+- **Bias & Entry/SL/TP**: `4H + 1H Aligned`, Limit `FVG 50% CE` (bisa diubah ke `Outer Edge` / `OTE 0.65`), `SL Buffer = 0.15×ATR`, `Max SL = 3.5×ATR`, **True Break-Even** (`+0.02×ATR` saat hit TP1), `DOL Obstacle = Warn Only`.
+- **SMT**: Default **`Pair (2 Aset)`** (`OANDA:XAGUSD`), dengan `Comp2 = TVC:DXY` (`inv_comp2 = true`) siap aktif kapan saja jika Anda ubah `Mode Mesin SMT` ke `Triad (GxT: 3 Aset)`.
 
-## Checklist Pemasangan di Chart XAUUSD (TradingView Free)
-1. Pilih feed broker utama Anda (mis. `OANDA:XAUUSD`, `FX:XAUUSD`, atau broker Funded yang sinkron dengan MT5 Anda).
-2. Pasang `01_compass_xauusd.pine` (Panel di **Top Right**).
-3. Pasang `02_trigger_xauusd.pine` (Panel di **Bottom Right**).
-4. **Pastikan simbol SMT satu keluarga feed** dengan chart utama:
-   - Chart `OANDA:XAUUSD` → SMT `OANDA:XAGUSD` (`inv_comp = false`, default).
-   - Alternatif DXY (`TVC:DXY`, `inv_comp = true`): waspada gap sesi DXY yang bisa memicu phantom SMT (akan diproteksi di perbaikan P0).
-5. Gunakan timeframe eksekusi **M5 atau M15** (wajib `<= M30` sesuai aturan `max_ltf_in`).
-
-## Catatan Kalibrasi Utama XAUUSD (Untuk Fase P0–P1)
-- **SL Buffer**: Default `sl_buf_ticks = 0` terlalu ketat untuk spread + wick Gold (`$0.15–$0.35`). Di fase P0 akan diganti buffer berbasis fraksi ATR / poin agar broker-agnostik (`0.01` vs `0.001` tick).
-- **Seek & Destroy Asia**: `avoid_sd_asia = true` kadang terlalu agresif jika London hanya melakukan *Judas Swing* tipis ke dua sisi Asia range yang sempit; sebaiknya jadi `CAUTION` atau diberi filter lebar Asia range minimum.
-- **Anchor Tambahan Gold**: Pertimbangkan marker **08:20 NY (COMEX Open)** dan **08:30 NY (US Macro News)** yang sangat sering menjadi titik sweep utama XAUUSD.
+## Rebuild Jika Mengubah `preset.yaml`
+```bash
+python3 scripts/build_pairs.py --pairs xauusd && python3 scripts/lint_pine.py
+```

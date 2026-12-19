@@ -1,0 +1,484 @@
+#!/usr/bin/env python3
+"""Static linter for Pine Script v6 core, pair bundles, and strategy mirror."""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+import logging
+from pathlib import Path
+import re
+from typing import Any
+
+import yaml
+
+LOGGER = logging.getLogger("lint_pine")
+
+MAX_SECURITY_CALLS = 40
+ALLOWED_TA_FUNCS: frozenset[str] = frozenset(
+    {"f_htf_bias", "f_htf_irl_fvg", "f_track_sess", "f_track_sess_erl"}
+)
+SHARED_SESSION_AND_GATE_KEYS: tuple[str, ...] = (
+    "adr_mode",
+    "adr_avoid_pct",
+    "sd_pd_mode",
+    "sd_asia_mode",
+    "sd_asia_min_adr",
+    "avoid_fri_pm",
+    "fri_pm_hour",
+    "en_asia_kz",
+    "sess_asia",
+    "en_ldn_kz",
+    "sess_ldn",
+    "en_ny_kz",
+    "sess_ny",
+    "en_ldnc_kz",
+    "sess_ldnc",
+    "en_nypm_kz",
+    "sess_nypm",
+    "en_macros",
+)
+
+DEPRECATED_V5_RE = re.compile(r"(?<![.\w])(study|security|iff|tostring)\s*\(")
+SECURITY_CALL_RE = re.compile(r"\brequest\.security\s*\(")
+SERIES_SENSITIVE_RE = re.compile(r"\b(ta\.[A-Za-z0-9_]+|request\.security|timeframe\.change)\s*\(")
+FUNC_DECL_RE = re.compile(r"^(?:export\s+)?(?:method\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(.*\)\s*=>")
+COND_START_RE = re.compile(r"^(?:if|else\s+if|else|for|while)\b")
+INPUT_ASSIGN_RE = re.compile(
+    r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(input\.[A-Za-z0-9_]+)\s*\("
+)
+INDICATOR_LINE_RE = re.compile(r"^\s*(indicator\s*\(.*\))\s*$")
+
+
+@dataclass(frozen=True)
+class LintIssue:
+    """Represents a single lint error in a Pine Script file."""
+
+    path: Path
+    line: int | None
+    message: str
+
+    def format(self, repo_root: Path) -> str:
+        """Render the issue as a concise `file:line: message` string."""
+        try:
+            rel = self.path.relative_to(repo_root).as_posix()
+        except ValueError:
+            rel = self.path.as_posix()
+        loc = f"{rel}:{self.line}" if self.line is not None else rel
+        return f"{loc}: {self.message}"
+
+
+def strip_comments_and_strings(line: str, preserve_strings: bool = False) -> str:
+    """Strip `//` comments and optionally replace string literal contents.
+
+    Args:
+        line: Single source line.
+        preserve_strings: When True, keep string contents intact while removing `//` comments.
+
+    Returns:
+        Sanitized line text.
+    """
+    out: list[str] = []
+    idx = 0
+    length = len(line)
+    in_quote: str | None = None
+    escaped = False
+
+    while idx < length:
+        ch = line[idx]
+        if in_quote is not None:
+            out.append(ch if preserve_strings else " ")
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == in_quote:
+                in_quote = None
+            idx += 1
+            continue
+
+        if ch == "/" and idx + 1 < length and line[idx + 1] == "/":
+            break
+        if ch in ('"', "'"):
+            in_quote = ch
+            out.append(ch)
+            idx += 1
+            continue
+        out.append(ch)
+        idx += 1
+
+    return "".join(out)
+
+
+def extract_first_arg(line: str) -> str:
+    """Extract the raw first argument expression from an `input.*(...)` line."""
+    match = re.search(r"\binput\.[A-Za-z0-9_]+\s*\(", line)
+    if match is None:
+        raise ValueError(f"Missing input.*(...) in line: {line!r}")
+    idx = match.end()
+    length = len(line)
+    while idx < length and line[idx].isspace():
+        idx += 1
+    start = idx
+    depth = 0
+    in_quote: str | None = None
+    escaped = False
+
+    while idx < length:
+        ch = line[idx]
+        if in_quote is not None:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == in_quote:
+                in_quote = None
+        else:
+            if ch in ('"', "'"):
+                in_quote = ch
+            elif ch in ("(", "["):
+                depth += 1
+            elif ch in (")", "]"):
+                if depth == 0:
+                    return line[start:idx].strip()
+                depth -= 1
+            elif ch == "," and depth == 0:
+                return line[start:idx].strip()
+        idx += 1
+
+    raise ValueError(f"Unterminated input.*(...) in line: {line!r}")
+
+
+def parse_pine_literal(raw: str) -> Any:
+    """Parse a Pine scalar literal (`true`/`false`, number, or quoted string)."""
+    if raw == "true":
+        return True
+    if raw == "false":
+        return False
+    if (raw.startswith('"') and raw.endswith('"')) or (
+        raw.startswith("'") and raw.endswith("'")
+    ):
+        return bytes(raw[1:-1], "utf-8").decode("unicode_escape")
+    try:
+        return float(raw) if "." in raw else int(raw)
+    except ValueError:
+        return raw
+
+
+def check_balanced_delimiters(lines: list[str], path: Path) -> list[LintIssue]:
+    """Verify balanced `()` and `[]` across a Pine Script file."""
+    issues: list[LintIssue] = []
+    stack: list[tuple[str, int]] = []
+    pairs = {")": "(", "]": "["}
+
+    for line_no, raw_line in enumerate(lines, start=1):
+        code = strip_comments_and_strings(raw_line, preserve_strings=False)
+        for ch in code:
+            if ch in ("(", "["):
+                stack.append((ch, line_no))
+            elif ch in (")", "]"):
+                if not stack or stack[-1][0] != pairs[ch]:
+                    issues.append(
+                        LintIssue(path, line_no, f"Unmatched closing delimiter {ch!r}")
+                    )
+                    return issues
+                stack.pop()
+
+    if stack:
+        ch, open_line = stack[-1]
+        issues.append(LintIssue(path, open_line, f"Unclosed delimiter {ch!r}"))
+    return issues
+
+
+def check_series_and_blocks(lines: list[str], path: Path) -> list[LintIssue]:
+    """Check for `ta.*`, `request.security()`, or `timeframe.change()` inside conditionals."""
+    issues: list[LintIssue] = []
+    # Stack entries: (indent, kind, name) where kind in {"func", "cond"}
+    block_stack: list[tuple[int, str, str]] = []
+    paren_depth = 0
+
+    for line_no, raw_line in enumerate(lines, start=1):
+        code = strip_comments_and_strings(raw_line, preserve_strings=False)
+        stripped = code.strip()
+        if not stripped:
+            continue
+
+        if paren_depth == 0:
+            indent = len(code) - len(code.lstrip(" "))
+            while block_stack and block_stack[-1][0] >= indent:
+                block_stack.pop()
+
+            func_match = FUNC_DECL_RE.match(stripped)
+            if func_match is not None:
+                block_stack.append((indent, "func", func_match.group(1)))
+            elif COND_START_RE.match(stripped):
+                block_stack.append((indent, "cond", "cond"))
+
+        for match in SERIES_SENSITIVE_RE.finditer(code):
+            call_name = match.group(1)
+            in_cond = any(kind == "cond" for _, kind, _ in block_stack)
+            if in_cond:
+                issues.append(
+                    LintIssue(
+                        path,
+                        line_no,
+                        f"Series-sensitive call '{call_name}()' inside conditional/loop block",
+                    )
+                )
+                continue
+
+            if paren_depth == 0 and block_stack:
+                top_kind, top_name = block_stack[-1][1], block_stack[-1][2]
+                if top_kind == "func" and top_name not in ALLOWED_TA_FUNCS:
+                    issues.append(
+                        LintIssue(
+                            path,
+                            line_no,
+                            f"Series-sensitive call '{call_name}()' inside helper '{top_name}()'",
+                        )
+                    )
+
+        paren_depth += code.count("(") - code.count(")")
+        if paren_depth < 0:
+            paren_depth = 0
+
+    return issues
+
+
+def check_security_calls(lines: list[str], path: Path) -> list[LintIssue]:
+    """Verify `request.security()` count <= 40 and no `lookahead_off` on HTF bias/IRL."""
+    issues: list[LintIssue] = []
+    sec_count = 0
+
+    for line_no, raw_line in enumerate(lines, start=1):
+        code = strip_comments_and_strings(raw_line, preserve_strings=True)
+        matches = list(SECURITY_CALL_RE.finditer(code))
+        if not matches:
+            continue
+        sec_count += len(matches)
+
+        if ("f_htf_bias(" in code or "f_htf_irl_fvg(" in code) and (
+            "barmerge.lookahead_off" in code
+        ):
+            issues.append(
+                LintIssue(
+                    path,
+                    line_no,
+                    "Forbidden lookahead=barmerge.lookahead_off on f_htf_bias()/f_htf_irl_fvg()",
+                )
+            )
+
+    if sec_count > MAX_SECURITY_CALLS:
+        issues.append(
+            LintIssue(
+                path,
+                None,
+                f"request.security() count {sec_count} exceeds TV Free limit "
+                f"({MAX_SECURITY_CALLS})",
+            )
+        )
+    return issues
+
+
+def lint_pine_file(path: Path) -> list[LintIssue]:
+    """Run all file-level static checks on a single `.pine` file."""
+    issues: list[LintIssue] = []
+    raw_text = path.read_text(encoding="utf-8")
+    if not raw_text.endswith("\n"):
+        issues.append(LintIssue(path, None, "Missing trailing newline"))
+
+    lines = raw_text.splitlines()
+    if not lines or lines[0].strip() != "//@version=6":
+        issues.append(LintIssue(path, 1, "Line 1 MUST be '//@version=6'"))
+
+    issues.extend(check_balanced_delimiters(lines, path))
+    issues.extend(check_security_calls(lines, path))
+    issues.extend(check_series_and_blocks(lines, path))
+
+    for line_no, raw_line in enumerate(lines, start=1):
+        code_no_str = strip_comments_and_strings(raw_line, preserve_strings=False)
+        dep_match = DEPRECATED_V5_RE.search(code_no_str)
+        if dep_match is not None:
+            issues.append(
+                LintIssue(
+                    path,
+                    line_no,
+                    f"Deprecated Pine v4/v5 function '{dep_match.group(1)}()' found",
+                )
+            )
+
+    return issues
+
+
+def extract_inputs_and_indicator(path: Path) -> tuple[str | None, dict[str, Any]]:
+    """Extract `indicator(...)` line and `var = input.*(defval, ...)` mappings."""
+    indicator_decl: str | None = None
+    inputs: dict[str, Any] = {}
+
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        code = strip_comments_and_strings(raw_line, preserve_strings=True).strip()
+        if not code:
+            continue
+        if indicator_decl is None:
+            ind_match = INDICATOR_LINE_RE.match(code)
+            if ind_match is not None:
+                indicator_decl = ind_match.group(1)
+                continue
+        inp_match = INPUT_ASSIGN_RE.match(code)
+        if inp_match is not None:
+            var_name = inp_match.group(1)
+            inputs[var_name] = parse_pine_literal(extract_first_arg(code))
+
+    return indicator_decl, inputs
+
+
+def values_equal(pine_val: Any, yaml_val: Any) -> bool:
+    """Compare a parsed Pine literal against a YAML value (int/float tolerant)."""
+    if isinstance(pine_val, bool) or isinstance(yaml_val, bool):
+        return type(pine_val) is type(yaml_val) and pine_val == yaml_val
+    if isinstance(pine_val, (int, float)) and isinstance(yaml_val, (int, float)):
+        return abs(float(pine_val) - float(yaml_val)) < 1e-9
+    return pine_val == yaml_val
+
+
+def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
+    """Run pair-specific NASDAQ safety checks and preset/session parity checks."""
+    issues: list[LintIssue] = []
+    pair = pair_dir.name
+    preset_path = pair_dir / "preset.yaml"
+    compass_path = pair_dir / f"01_compass_{pair}.pine"
+    trigger_path = pair_dir / f"02_trigger_{pair}.pine"
+
+    if pair == "nasdaq":
+        for pine_path in sorted(pair_dir.glob("*.pine")):
+            for line_no, raw_line in enumerate(
+                pine_path.read_text(encoding="utf-8").splitlines(), start=1
+            ):
+                code = strip_comments_and_strings(raw_line, preserve_strings=True)
+                if "XAGUSD" in code:
+                    issues.append(
+                        LintIssue(
+                            pine_path,
+                            line_no,
+                            "NASDAQ bundle MUST NOT reference XAGUSD",
+                        )
+                    )
+                if "CME_MINI:" in code:
+                    issues.append(
+                        LintIssue(
+                            pine_path,
+                            line_no,
+                            "NASDAQ bundle MUST NOT default to 10m-delayed CME_MINI: futures",
+                        )
+                    )
+
+    if not preset_path.is_file():
+        issues.append(LintIssue(preset_path, None, "Missing preset.yaml for pair"))
+        return issues
+
+    preset = yaml.safe_load(preset_path.read_text(encoding="utf-8"))
+    if not isinstance(preset, dict):
+        issues.append(LintIssue(preset_path, None, "Invalid YAML mapping in preset.yaml"))
+        return issues
+
+    compass_decl, compass_inputs = extract_inputs_and_indicator(compass_path)
+    trigger_decl, trigger_inputs = extract_inputs_and_indicator(trigger_path)
+
+    for label, pine_path, decl, inputs, section in (
+        ("compass", compass_path, compass_decl, compass_inputs, preset.get("compass", {})),
+        ("trigger", trigger_path, trigger_decl, trigger_inputs, preset.get("trigger", {})),
+    ):
+        if not isinstance(section, dict):
+            issues.append(LintIssue(preset_path, None, f"Missing '{label}' mapping"))
+            continue
+        expected_decl = section.get("indicator_decl")
+        if expected_decl is not None and decl != expected_decl:
+            issues.append(
+                LintIssue(
+                    pine_path,
+                    None,
+                    f"indicator() declaration does not match preset.yaml {label}.indicator_decl",
+                )
+            )
+        for key, expected_val in section.items():
+            if key == "indicator_decl":
+                continue
+            if key not in inputs:
+                issues.append(
+                    LintIssue(pine_path, None, f"Missing input '{key}' required by preset.yaml")
+                )
+            elif not values_equal(inputs[key], expected_val):
+                issues.append(
+                    LintIssue(
+                        pine_path,
+                        None,
+                        f"Input '{key}'={inputs[key]!r} mismatches preset.yaml ({expected_val!r})",
+                    )
+                )
+
+    for key in SHARED_SESSION_AND_GATE_KEYS:
+        if key in compass_inputs and key in trigger_inputs:
+            if not values_equal(compass_inputs[key], trigger_inputs[key]):
+                issues.append(
+                    LintIssue(
+                        trigger_path,
+                        None,
+                        f"Compass vs Trigger mismatch on '{key}': "
+                        f"{compass_inputs[key]!r} vs {trigger_inputs[key]!r}",
+                    )
+                )
+
+    return issues
+
+
+def discover_pine_files(repo_root: Path) -> list[Path]:
+    """Return sorted list of `.pine` files under `core/`, `pairs/*/`, and `backtest/`."""
+    files: list[Path] = []
+    for pattern in ("core/*.pine", "pairs/*/*.pine", "backtest/*.pine"):
+        files.extend(repo_root.glob(pattern))
+    return sorted(set(files))
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse CLI arguments."""
+    parser = argparse.ArgumentParser(description="Static linter for Pine Script v6 files.")
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=Path(__file__).resolve().parent.parent,
+        help="Repository root directory.",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """CLI entrypoint; returns 0 when all checks pass and 1 on any lint error."""
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+    args = parse_args(argv)
+    repo_root: Path = args.root.resolve()
+
+    pine_files = discover_pine_files(repo_root)
+    if not pine_files:
+        LOGGER.error("No .pine files found under %s", repo_root)
+        return 1
+
+    issues: list[LintIssue] = []
+    for pine_path in pine_files:
+        issues.extend(lint_pine_file(pine_path))
+
+    for pair_dir in sorted((repo_root / "pairs").iterdir()):
+        if pair_dir.is_dir():
+            issues.extend(lint_pair_consistency(repo_root, pair_dir))
+
+    if issues:
+        for issue in issues:
+            LOGGER.error("%s", issue.format(repo_root))
+        LOGGER.error("Lint FAILED: %d issue(s) across %d file(s).", len(issues), len(pine_files))
+        return 1
+
+    LOGGER.info("Lint PASSED: %d Pine Script file(s) clean.", len(pine_files))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

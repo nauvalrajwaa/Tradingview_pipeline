@@ -1,12 +1,8 @@
-# `backtest/` — Rencana Validasi Kuantitatif (`strategy()` Mirror)
+# `backtest/` — Mirror `strategy()` untuk Validasi Kuantitatif
 
-Saat ini `trigger_position.pine` memiliki `keep_hist` (*Mode Backtest visual*), tetapi terbatas oleh kuota gambar TradingView (`max_lines_count=500`, `max_labels_count=500`) sehingga riwayat visual mulai terhapus setelah ~20–26 setup.
+- **`strategy_mirror.pine`**: Mirror non-repainting berbasis Pine Script v6 `strategy()` yang menyalin mesin sinyal `core/trigger_position.pine` v6.0 (Gatekeeper, Multi-TF Bias, ERL/Int/HTF-IRL trigger, Anti-Run, `tCISD`/`iFVG`, LTF MSS, **GxT Triad SMT**, 5-pilar scoring, Limit/Market entry, ATR SL buffer, `max_sl_atr`, Hybrid DOL+StdDev TP1/TP2, partial exit `50%` di TP1 + **True Break-Even** untuk sisa `50%` ke TP2, serta pembatalan limit saat Lunch/Rollover).
 
-## Rencana Pengembangan (Fase P2)
-
-1. Membuat mirror berbasis `strategy()` (terpisah dari indikator eksekusi live) yang menyalin logika inti `trigger_position` + gatekeeper `compass_map`.
-2. Memodelkan biaya transaksi realistis (spread & komisi XAUUSD vs NAS100/US100), partial exit di `TP1`, serta **true Break-Even** (menggeser SL ke harga entry setelah `TP1`).
-3. Menguji hipotesis strategi secara empiris (In-Sample & Out-of-Sample terpisah per pair):
-   - Performa per Rank (`S` vs `A` vs `B` vs `C`),
-   - Efektivitas trigger `ERL Sweep` vs `Int Sweep` vs `HTF IRL Tap`,
-   - Dampak filter `Asia KZ`, `S&D Asia`, `ADR >= 85%`, dan `FVG outer edge` vs `50% CE / OTE`.
+## Cara Pakai di TradingView Strategy Tester
+1. Salin `backtest/strategy_mirror.pine` ke TradingView Pine Editor → **Add to chart** (hanya saat backtest, bukan di chart eksekusi live).
+2. Sesuaikan input sesuai pair yang diuji (**XAUUSD** vs **NASDAQ**, termasuk `Mode Mesin SMT`, simbol `Comp1`/`Comp2` CFD real-time, sesi NY AM/PM, dan `Smooth ATR`).
+3. Evaluasi **Net Profit, Profit Factor, Win Rate, Max Drawdown, dan Avg Trade** pada panel ringkasan & tab Strategy Tester untuk membandingkan performa antar-preset (`Rank S` vs `A`, `FVG Edge` vs `50% CE` vs `OTE`, `Strict Close Proximity` on/off).

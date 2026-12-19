@@ -1,12 +1,13 @@
 # `core/` — Single Source of Truth (Pine Script v6)
 
-Folder ini menyimpan sumber kanonik kedua indikator utama:
+Folder ini menyimpan sumber kanonik kedua indikator utama (100% valid Pine Script v6 standalone):
 
-- `compass_map.pine` — **Funded Compass v2** (`549` baris, baseline asli belum diubah).
-- `trigger_position.pine` — **Funded Trigger v5.3** (`2.374` baris, baseline asli belum diubah).
+- `compass_map.pine` — **Funded Compass v3** (`26` penanda `// @preset:<key>`, `5` `request.security()` non-repainting).
+- `trigger_position.pine` — **Funded Trigger v6.0** (`48` penanda `// @preset:<key>`, `8` `request.security()` non-repainting, 5 UDT, Gatekeeper terpadu, True BE, & GxT Triad SMT).
 
-## Prinsip Pengembangan (Pipeline)
-
-1. **Edit logika inti hanya di `core/`** agar perbaikan bug (mis. fix repainting, true Break-Even, anti-phantom SMT) tidak perlu disalin manual ke 4 file berbeda.
-2. **Parameter spesifik pair** (Kill Zones, simbol SMT, ambang ADR, SL buffer, filter hari Jumat) didokumentasikan di `pairs/<pair>/preset.yaml`.
-3. Pada fase P2 (`scripts/build_pairs.py`), file di `pairs/xauusd/*.pine` dan `pairs/nasdaq/*.pine` akan di-generate otomatis dari `core/*.pine` + `pairs/<pair>/preset.yaml` sehingga selalu siap copy-paste ke TradingView tanpa drift.
+## Aturan Perubahan
+1. Lakukan semua perubahan logika **hanya di `core/`** (jangan mengedit file hasil generate di `pairs/*/*.pine` secara manual).
+2. Setelah mengedit `core/*.pine` atau `pairs/*/preset.yaml`, jalankan:
+   ```bash
+   python3 scripts/build_pairs.py && python3 scripts/lint_pine.py
+   ```

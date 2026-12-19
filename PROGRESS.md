@@ -1,15 +1,15 @@
 # PROGRESS.md — Tradingview_pipeline
 
 ## Status
-Full phased revision plan (`docs/04_revision_plan.md`, R0–R4) drafted incorporating P0 fixes, TP/SL optimization (external sizing), GxT Triad SMT (`SSMT` + `SMT Break Reversal` + `Strength Switch / SS PSP`), and XAUUSD/NASDAQ calibration; awaiting user approval to begin implementation.
+Completed full R0–R4 implementation (`Compass v3`, `Trigger v6.0` w/ GxT Triad SMT & True BE, `pairs/*/preset.yaml`, `scripts/build_pairs.py`, `scripts/lint_pine.py`, `backtest/strategy_mirror.pine`, and Pine v6 audit fixes); ready for TradingView Pine Editor compile & Bar Replay smoke test.
 
 ## Log (newest first)
+- 2026-12-19 Executed full R0–R4 revision: upgraded `core/compass_map.pine` (v3) and `core/trigger_position.pine` (v6.0, 5 UDTs, GxT Triad SMT, True BE, Gatekeeper), built `scripts/build_pairs.py` + `scripts/lint_pine.py` + `backtest/strategy_mirror.pine`, passed hostile Pine v6 audit & applied all 11 audit fixes, rebuilt all 4 XAUUSD/NASDAQ bundles.
 - 2026-12-19 Downloaded and studied `@utccommunity` (`#gxt`) videos (`SMT Break Reversal` + `Strength Switch / SS PSP`); authored full R0–R4 revision plan in `docs/04_revision_plan.md`.
 - 2026-12-19 User scope decision: keep position sizing external (Pine scripts focus strictly on rule validation, Entry, TP, SL, and lifecycle); prioritize NASDAQ-specific calibration and TP/SL optimization.
-- 2026-12-19 Completed full line-by-line audit of `compass_map.pine` (549 lines) and `trigger_position.pine` (2,374 lines), structured repo for XAUUSD & NASDAQ, wrote `docs/01..03`, initialized Git and synced to `nauvalrajwaa/Tradingview_pipeline`.
-- 2026-12-19 Initialized PROJECT.md, PROGRESS.md, TODO.md and registered project in `~/.agents/PROJECTS.md`.
+- 2026-12-19 Completed initial audit (`v2`/`v5.3`), structured repo for XAUUSD & NASDAQ, wrote `docs/01..03`, initialized Git and synced to `nauvalrajwaa/Tradingview_pipeline`.
 
 ## Decisions
+- Use `// @preset:<key>` inline markers in `core/*.pine` + `scripts/build_pairs.py` — keeps `core/*.pine` 100% valid standalone Pine v6 while deterministically generating 4 paste-ready bundles with zero drift (rejected: non-valid Jinja templates or manual 4-file editing).
+- Default Free-tier-safe CFD Triad for NASDAQ (`OANDA:NAS100USD` + `OANDA:SPX500USD` + `OANDA:US30USD`) and Pair/optional-Triad for XAUUSD (`OANDA:XAGUSD` + optional `TVC:DXY` invert), plus `Hard Block`/`Soft Warning`/`Off` Gatekeeper — avoids 10m CME futures delay on TradingView Free while keeping every setting user-configurable.
 - Exclude position sizing from Pine Script indicators — user manages lot/risk sizing externally; scripts focus strictly on rule enforcement, Entry, TP, SL, and trade lifecycle (rejected: embedding lot/DD calculator inside `2.Trigger`).
-- Keep `core/` as Single Source of Truth + `pairs/<pair>/` ready-to-paste bundles + `preset.yaml` — avoids long-term drift across 4 TV Free files while staying 100% paste-ready for TradingView (rejected: 2 isolated manual forks without a shared core, or merging into 1 monolithic indicator that hits 500 drawing limits faster).
-- Preserve baseline Pine v6 files byte-identical on initial commit before P0 fixes — ensures clean Git diff and lets user approve P0/P1 changes first (rejected: silently modifying live strategy logic during initial structuring).

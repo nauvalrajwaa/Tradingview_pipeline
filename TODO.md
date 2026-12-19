@@ -1,17 +1,16 @@
 # TODO.md — Tradingview_pipeline
 
 ## In Progress
-- [ ] Await user approval on `docs/04_revision_plan.md` (R0–R4) + broker ticker & XAUUSD Triad / Gatekeeper preferences
+- [ ] User compile & Bar Replay verification in TradingView Pine Editor (Pine v6) on XAUUSD and NASDAQ charts
 
 ## To Do
-- [ ] **R0 (P0)**: Fix `f_htf_bias()` double-lag (`lookahead_on`), `f_htf_irl_fvg()` closed-bar non-repainting, True BE (`lp_sl := lp_entry`), SMT invalid reset + `time` parity guard, Narrative/tCISD/ERL/`not in_s`/rising-edge alert fixes
-- [ ] **R1 (Entry/SL/TP)**: ATR/point SL buffer, `max_sl_atr` + anti-09:30 ATR distortion, `min_fvg_atr` + unmitigated FVG + `50% CE`/`OTE` options, DOL obstacle guard `< min_rr`, protect active `FILLED` plan, session-aware limit expiry
-- [ ] **R2 (GxT Triad SMT)**: Implement 3-asset Triad (`Leading`/`Middle`/`Lagging`), `Close Proximity` filter, `Manipulation` vs `Deep Manipulation`, `SMT Break Reversal` (2-vs-1), `Strength Switch (SS PSP)`, and 20-item SMT drawing ring-buffer
-- [ ] **R3 (XAUUSD vs NASDAQ + Sync)**: Mirror lightweight gatekeeper + multi-TF bias in `2.Trigger`, sync session inputs & right-side label lanes, add NASDAQ Index KZs (`08:30–11:00`, `13:30–16:00`), `08:30`/`09:30` Open, Prev RTH H/L, NWOG/NDOG, ICT Macros, and XAUUSD `08:20` COMEX marker
-- [ ] **R4 (P2)**: Refactor `trigger_position.pine` with Pine v6 UDTs/methods, build `scripts/build_pairs.py` + `scripts/lint_pine.py`, and create `backtest/strategy_mirror.pine`
+- [ ] Run TradingView Strategy Tester with `backtest/strategy_mirror.pine` on XAUUSD and NASDAQ (compare `Rank S` vs `A`, `FVG Edge` vs `50% CE` vs `OTE`, `Strict Close Proximity` on/off)
+- [ ] Adjust `broker_family` / `sym_comp1` / `sym_comp2` in `pairs/*/preset.yaml` if user prefers a broker feed other than OANDA, then run `python3 scripts/build_pairs.py && python3 scripts/lint_pine.py`
 
 ## Done
-- [x] 2026-12-19 Studied `@utccommunity` `#gxt` videos (`SMT Break Reversal` & `Strength Switch / SS PSP`) and drafted `docs/04_revision_plan.md`
-- [x] 2026-12-19 Registered `Tradingview_pipeline` in `~/.agents/PROJECTS.md`
-- [x] 2026-12-19 Audited `compass_map.pine` & `trigger_position.pine` and documented ICT playbook + evaluation (`docs/01..03`)
-- [x] 2026-12-19 Created structured folder layout (`core/`, `pairs/xauusd/`, `pairs/nasdaq/`, `docs/`, `backtest/`, `scripts/`) and synced to GitHub
+- [x] 2026-12-19 Executed **R0 (P0)**: Fixed `f_htf_bias()` double-lag (`lookahead_on`), `f_htf_irl_fvg()` closed-bar non-repainting, True BE (`plan.sl` move on TP1), SMT invalid reset + `time` parity, Narrative/tCISD/ERL/`not in_s`/rising-edge alerts
+- [x] 2026-12-19 Executed **R1 (Entry/SL/TP)**: Added ATR/Points/Ticks SL buffer, `max_sl_atr` + Smooth ATR anti-09:30 NY, `min_fvg_atr` + unmitigated FVG + `Outer Edge`/`50% CE`/`OTE 0.65`, close DOL obstacle guard (`< min_rr`), `protect_active`, `sess_exp_limit`
+- [x] 2026-12-19 Executed **R2 (GxT Triad SMT)**: Implemented 3-asset Triad (`Leading`/`Middle`/`Lagging`), `Close Proximity`, `Manipulation` vs latched `Deep Manipulation`, `SMT Break Reversal` (2-vs-1), 2-bar `Strength Switch (SS PSP)`, cross-cycle status preservation, and 20-pair drawing ring-buffer
+- [x] 2026-12-19 Executed **R3 (XAUUSD vs NASDAQ + Sync)**: Mirrored Gatekeeper (`Hard Block`/`Soft Warning`/`Off`) + Multi-TF bias + `ICT Macros` in `2.Trigger`, synced sessions & right-side label lanes (`6..40` vs `48+`), calibrated NASDAQ (`08:30–11:00`, `13:30–16:00`, `09:30` Open, `Prev RTH H/L`, `NWOG/NDOG`, Triad CFDs) and XAUUSD (`08:20` COMEX, `ADR 85%`)
+- [x] 2026-12-19 Executed **R4 (P2)**: Refactored `core/trigger_position.pine` with 5 Pine v6 UDTs + 9 methods, created `scripts/build_pairs.py`, `scripts/lint_pine.py`, and `backtest/strategy_mirror.pine`, passed hostile Pine v6 audit & applied all 11 fixes
+- [x] 2026-12-19 Registered `Tradingview_pipeline` in `~/.agents/PROJECTS.md` and synced initial repo + `docs/01..04`
