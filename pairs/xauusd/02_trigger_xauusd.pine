@@ -2,7 +2,7 @@
 // AUTO-GENERATED PAIR BUNDLE: XAUUSD (2.Trigger)
 // Source: core/trigger_position.pine + pairs/xauusd/preset.yaml — DO NOT EDIT MANUALLY
 // Rebuild: python3 scripts/build_pairs.py --pairs xauusd
-indicator("[XAU] Funded Trigger v6: ICT Gold + Triad/Pair SMT + Gatekeeper", shorttitle="XAU.Trig", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=50)
+indicator("[XAU] Funded Trigger v6.2: ICT Gold + Triad/Pair SMT + Gatekeeper", shorttitle="XAU.Trig", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=200, calc_bars_count=2000)
 
 // ============================================================================
 // 1. INPUT PENGATURAN
@@ -194,8 +194,10 @@ string irl_tf_req = switch irl_tf_in
 int    cur_tf_sec   = timeframe.in_seconds()
 bool   valid_tf     = cur_tf_sec <= max_ltf_sec
 int    bar_ms       = math.max(cur_tf_sec * 1000, 60000)
+int    warm_bars    = math.min(math.max(int(math.ceil(172800.0 / math.max(cur_tf_sec, 60))), 160), 960)
 bool   in_window    = max_bars_hist == 0 or (last_bar_index - bar_index <= max_bars_hist)
 bool   in_calc_win  = max_bars_hist == 0 or (last_bar_index - bar_index <= max_bars_hist + 80)
+bool   in_warm_win  = max_bars_hist == 0 or (last_bar_index - bar_index <= max_bars_hist + warm_bars)
 float  atr_14       = nz(ta.atr(14), syminfo.mintick * 10)
 float  atr_50       = nz(ta.atr(50), atr_14)
 float  atr_eff      = use_smooth_atr ? math.max(atr_14, atr_50 * 0.8) : atr_14
@@ -237,7 +239,7 @@ f_stagger_x(float price, int base_ext, float min_v_gap) =>
     cur_x
 
 // ============================================================================
-// 2. DATA HTF BIAS, HTF IRL (STRICTLY CLOSED), ADR/ERL & COMP1/COMP2 (7 CALLS)
+// 2. DATA HTF BIAS, HTF IRL (STRICTLY CLOSED), ADR/ERL & COMP1/COMP2 (4..6 CALLS)
 // ============================================================================
 f_htf_bias() =>
     var int bias = 0
@@ -265,7 +267,7 @@ f_htf_bias() =>
     bias
 
 // Strictly non-repainting HTF IRL FVG: formasi [1]/[2]/[3] & mitigasi close[1]
-f_htf_irl_fvg() =>
+f_htf_irl_step(bool en, float c1, float l1, float h1, float o2, float c2, float h3, float l3, int t3) =>
     var array<float> bf_top = array.new<float>()
     var array<float> bf_bot = array.new<float>()
     var array<int>   bf_t   = array.new<int>()
@@ -274,83 +276,151 @@ f_htf_irl_fvg() =>
     var array<float> sf_bot = array.new<float>()
     var array<int>   sf_t   = array.new<int>()
 
-    int b_sz = array.size(bf_top)
-    if b_sz > 0
-        for i = b_sz - 1 to 0
-            if close[1] < array.get(bf_bot, i)
-                array.remove(bf_top, i)
-                array.remove(bf_bot, i)
-                array.remove(bf_t, i)
-
-    int s_sz = array.size(sf_top)
-    if s_sz > 0
-        for i = s_sz - 1 to 0
-            if close[1] > array.get(sf_top, i)
-                array.remove(sf_top, i)
-                array.remove(sf_bot, i)
-                array.remove(sf_t, i)
-
-    if bar_index >= 3
-        if low[1] > high[3] and close[2] > open[2]
-            if array.size(bf_top) >= 8
-                array.shift(bf_top)
-                array.shift(bf_bot)
-                array.shift(bf_t)
-            array.push(bf_top, low[1])
-            array.push(bf_bot, high[3])
-            array.push(bf_t, time[3])
-        if high[1] < low[3] and close[2] < open[2]
-            if array.size(sf_top) >= 8
-                array.shift(sf_top)
-                array.shift(sf_bot)
-                array.shift(sf_t)
-            array.push(sf_top, low[3])
-            array.push(sf_bot, high[1])
-            array.push(sf_t, time[3])
-
     float out_bt = na
     float out_bb = na
     int   out_bm = na
-    int b_cnt = array.size(bf_top)
-    if b_cnt > 0
-        for i = 0 to b_cnt - 1
-            float tv = array.get(bf_top, i)
-            float bv = array.get(bf_bot, i)
-            if bv <= close[1]
-                if na(out_bt) or tv > out_bt
-                    out_bt := tv
-                    out_bb := bv
-                    out_bm := array.get(bf_t, i)
-
     float out_st = na
     float out_sb = na
     int   out_sm = na
-    int s_cnt = array.size(sf_top)
-    if s_cnt > 0
-        for i = 0 to s_cnt - 1
-            float tv = array.get(sf_top, i)
-            float bv = array.get(sf_bot, i)
-            if tv >= close[1]
-                if na(out_sb) or bv < out_sb
-                    out_st := tv
-                    out_sb := bv
-                    out_sm := array.get(sf_t, i)
+
+    if en
+        int b_sz = array.size(bf_top)
+        if b_sz > 0
+            for i = b_sz - 1 to 0
+                if c1 < array.get(bf_bot, i)
+                    array.remove(bf_top, i)
+                    array.remove(bf_bot, i)
+                    array.remove(bf_t, i)
+
+        int s_sz = array.size(sf_top)
+        if s_sz > 0
+            for i = s_sz - 1 to 0
+                if c1 > array.get(sf_top, i)
+                    array.remove(sf_top, i)
+                    array.remove(sf_bot, i)
+                    array.remove(sf_t, i)
+
+        if bar_index >= 3
+            if l1 > h3 and c2 > o2
+                if array.size(bf_top) >= 8
+                    array.shift(bf_top)
+                    array.shift(bf_bot)
+                    array.shift(bf_t)
+                array.push(bf_top, l1)
+                array.push(bf_bot, h3)
+                array.push(bf_t, t3)
+            if h1 < l3 and c2 < o2
+                if array.size(sf_top) >= 8
+                    array.shift(sf_top)
+                    array.shift(sf_bot)
+                    array.shift(sf_t)
+                array.push(sf_top, l3)
+                array.push(sf_bot, h1)
+                array.push(sf_t, t3)
+
+        int b_cnt = array.size(bf_top)
+        if b_cnt > 0
+            for i = 0 to b_cnt - 1
+                float tv = array.get(bf_top, i)
+                float bv = array.get(bf_bot, i)
+                if bv <= c1
+                    if na(out_bt) or tv > out_bt
+                        out_bt := tv
+                        out_bb := bv
+                        out_bm := array.get(bf_t, i)
+
+        int s_cnt = array.size(sf_top)
+        if s_cnt > 0
+            for i = 0 to s_cnt - 1
+                float tv = array.get(sf_top, i)
+                float bv = array.get(sf_bot, i)
+                if tv >= c1
+                    if na(out_sb) or bv < out_sb
+                        out_st := tv
+                        out_sb := bv
+                        out_sm := array.get(sf_t, i)
 
     [out_bt, out_bb, out_bm, out_st, out_sb, out_sm]
 
-// Total 7 request.security() calls (limit TradingView Free: 40)
-int bias_4h = request.security(syminfo.tickerid, safe_bias_4h,  f_htf_bias(), lookahead=barmerge.lookahead_on)
-int bias_3  = request.security(syminfo.tickerid, safe_bias_tf3, f_htf_bias(), lookahead=barmerge.lookahead_on)
-[htf_bf_top, htf_bf_bot, htf_bf_t, htf_sf_top, htf_sf_bot, htf_sf_t] = request.security(syminfo.tickerid, safe_irl_tf, f_htf_irl_fvg(), lookahead=barmerge.lookahead_on)
+f_htf_irl_fvg() =>
+    f_htf_irl_step(true, close[1], low[1], high[1], open[2], close[2], high[3], low[3], time[3])
+
+f_htf_bias_and_irl(bool want_irl) =>
+    int   bias = f_htf_bias()
+    float c1   = close[1]
+    float l1   = low[1]
+    float h1   = high[1]
+    float o2   = open[2]
+    float c2   = close[2]
+    float h3   = high[3]
+    float l3   = low[3]
+    int   t3   = time[3]
+    [out_bt, out_bb, out_bm, out_st, out_sb, out_sm] = f_htf_irl_step(want_irl, c1, l1, h1, o2, c2, h3, l3, t3)
+    [bias, out_bt, out_bb, out_bm, out_st, out_sb, out_sm]
+
+f_daily_bundle(float d_sma_prev, bool want_irl) =>
+    [b_d, bt, bb, bm, st, sb, sm] = f_htf_bias_and_irl(want_irl)
+    [high[1], low[1], d_sma_prev, high[1] - low[1], bar_index >= 2 and high[1] < high[2] and low[1] > low[2], b_d, bt, bb, bm, st, sb, sm]
+
+bool irl_is_d    = irl_tf_in == "Daily"
+bool irl_is_4h   = irl_tf_in == "4H"
+bool irl_is_h1   = irl_tf_in == "H1"
+bool irl_in_tf3  = irl_is_h1 and safe_bias_tf3 == safe_irl_tf
+bool irl_need_fb = irl_is_h1 and safe_bias_tf3 != safe_irl_tf
+
+// Merged HTF Bias + IRL (4 base + 0..2 dynamic SMT + 0..1 Custom-TF IRL fallback; max 6 normal, 5 Pair, 4 Off)
+[bias_4h, bt_4h, bb_4h, bm_4h, st_4h_irl, sb_4h_irl, sm_4h_irl] = request.security(syminfo.tickerid, safe_bias_4h,  f_htf_bias_and_irl(irl_is_4h),  lookahead=barmerge.lookahead_on)
+[bias_3,  bt_3,  bb_3,  bm_3,  st_3_irl,  sb_3_irl,  sm_3_irl]  = request.security(syminfo.tickerid, safe_bias_tf3, f_htf_bias_and_irl(irl_in_tf3), lookahead=barmerge.lookahead_on)
 [w_ph_sec, w_pl_sec] = request.security(syminfo.tickerid, "W", [high[1], low[1]], lookahead=barmerge.lookahead_on)
-[d_ph_sec_r, d_pl_sec_r, d_adr_r, d_prev_rng_r, d_prev_in_r, bias_d] = request.security(syminfo.tickerid, safe_bias_d, [high[1], low[1], ta.sma(high - low, adr_len)[1], high[1] - low[1], bar_index >= 2 and high[1] < high[2] and low[1] > low[2], f_htf_bias()], lookahead=barmerge.lookahead_on)
+[d_ph_sec_r, d_pl_sec_r, d_adr_r, d_prev_rng_r, d_prev_in_r, bias_d, bt_d, bb_d, bm_d, st_d_irl, sb_d_irl, sm_d_irl] = request.security(syminfo.tickerid, safe_bias_d, f_daily_bundle(ta.sma(high - low, adr_len)[1], irl_is_d), lookahead=barmerge.lookahead_on)
+
+float htf_bf_top = irl_is_d ? bt_d     : (irl_is_4h ? bt_4h     : (irl_in_tf3 ? bt_3     : na))
+float htf_bf_bot = irl_is_d ? bb_d     : (irl_is_4h ? bb_4h     : (irl_in_tf3 ? bb_3     : na))
+int   htf_bf_t   = irl_is_d ? bm_d     : (irl_is_4h ? bm_4h     : (irl_in_tf3 ? bm_3     : na))
+float htf_sf_top = irl_is_d ? st_d_irl : (irl_is_4h ? st_4h_irl : (irl_in_tf3 ? st_3_irl : na))
+float htf_sf_bot = irl_is_d ? sb_d_irl : (irl_is_4h ? sb_4h_irl : (irl_in_tf3 ? sb_3_irl : na))
+int   htf_sf_t   = irl_is_d ? sm_d_irl : (irl_is_4h ? sm_4h_irl : (irl_in_tf3 ? sm_3_irl : na))
+
+if irl_need_fb
+    [fb_bt, fb_bb, fb_bm, fb_st, fb_sb, fb_sm] = request.security(syminfo.tickerid, safe_irl_tf, f_htf_irl_fvg(), lookahead=barmerge.lookahead_on)
+    htf_bf_top := fb_bt
+    htf_bf_bot := fb_bb
+    htf_bf_t   := fb_bm
+    htf_sf_top := fb_st
+    htf_sf_bot := fb_sb
+    htf_sf_t   := fb_sm
+
 float d_ph_sec   = cur_tf_sec > 86400 ? na : d_ph_sec_r
 float d_pl_sec   = cur_tf_sec > 86400 ? na : d_pl_sec_r
 float d_adr      = cur_tf_sec > 86400 ? na : d_adr_r
 float d_prev_rng = cur_tf_sec > 86400 ? na : d_prev_rng_r
 bool  d_prev_in  = cur_tf_sec > 86400 ? false : d_prev_in_r
-[raw_c1o, raw_c1h, raw_c1l, raw_c1c, c1_t] = request.security(sym_comp1, timeframe.period, [open, high, low, close, time], lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-[raw_c2o, raw_c2h, raw_c2l, raw_c2c, c2_t] = request.security(sym_comp2, timeframe.period, [open, high, low, close, time], lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+
+float raw_c1o = na
+float raw_c1h = na
+float raw_c1l = na
+float raw_c1c = na
+int   c1_t    = na
+if smt_mode != "Off"
+    [o1, h1, l1, c1, t1] = request.security(sym_comp1, timeframe.period, [open, high, low, close, time], lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+    raw_c1o := o1
+    raw_c1h := h1
+    raw_c1l := l1
+    raw_c1c := c1
+    c1_t    := t1
+
+float raw_c2o = na
+float raw_c2h = na
+float raw_c2l = na
+float raw_c2c = na
+int   c2_t    = na
+if smt_mode == "Triad (GxT: 3 Aset)"
+    [o2, h2, l2, c2, t2] = request.security(sym_comp2, timeframe.period, [open, high, low, close, time], lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+    raw_c2o := o2
+    raw_c2h := h2
+    raw_c2l := l2
+    raw_c2c := c2
+    c2_t    := t2
 
 int raw_b_d  = timeframe.in_seconds("D")   >= cur_tf_sec ? nz(bias_d, 0)  : 0
 int raw_b_4h = timeframe.in_seconds("240") >= cur_tf_sec ? nz(bias_4h, 0) : 0
@@ -399,18 +469,6 @@ float src2_l = use_body_smt ? math.min(c2_o, c2_c)  : c2_l
 // ============================================================================
 // 3. WAKTU NY, KILL ZONES, GATEKEEPER & PELACAKAN ERL
 // ============================================================================
-int ny_hr      = hour(time, "America/New_York")
-int ny_min     = minute(time, "America/New_York")
-int ny_dow     = dayofweek(time, "America/New_York")
-int ny_min_day = ny_hr * 60 + ny_min
-
-// Trading Day key (anchor 18:00 NY agar Asia + London + NY satu hari trading)
-int td_min     = ny_min_day >= 1080 ? (ny_min_day - 1080) : (ny_min_day + 360)
-var int td_key = 0
-bool new_td    = bar_index == 0 or td_min < td_min[1] or (time - time[1]) >= 86400000
-if new_td
-    td_key += 1
-
 f_parse_sess(string s) =>
     int s_m = 0
     int e_m = 0
@@ -436,6 +494,7 @@ var int s_ldnc_0 = 0
 var int s_ldnc_1 = 0
 var int s_nypm_0 = 0
 var int s_nypm_1 = 0
+var string adr_avoid_str = ""
 if bar_index == 0
     [a0, a1]   = f_parse_sess(sess_asia)
     [l0, l1]   = f_parse_sess(sess_ldn)
@@ -452,27 +511,71 @@ if bar_index == 0
     s_ldnc_1 := lc1
     s_nypm_0 := np0
     s_nypm_1 := np1
+    adr_avoid_str := "ADR " + str.tostring(adr_avoid_pct, "0") + "%"
 
-bool s_asia_in   = f_in_sess_fast(ny_min_day, s_asia_0, s_asia_1)
-bool s_ldn_in    = f_in_sess_fast(ny_min_day, s_ldn_0,  s_ldn_1)
-bool s_ny_in     = f_in_sess_fast(ny_min_day, s_ny_0,   s_ny_1)
-bool s_ldnc_in   = f_in_sess_fast(ny_min_day, s_ldnc_0, s_ldnc_1)
-bool s_nypm_in   = f_in_sess_fast(ny_min_day, s_nypm_0, s_nypm_1)
-bool s_rth_in    = ny_min_day >= 570 and ny_min_day < 960
+int ny_hr      = 0
+int ny_min     = 0
+int ny_dow     = 1
+int ny_min_day = 0
+int td_min     = 0
+var int prev_td_min = na
+var int prev_td_t   = na
+var int td_key      = 0
 
-bool in_asia_kz  = en_asia_kz and s_asia_in
-bool in_ldn_kz   = en_ldn_kz  and s_ldn_in
-bool in_ny_kz    = en_ny_kz   and s_ny_in
-bool in_ldnc_kz  = en_ldnc_kz and s_ldnc_in
-bool in_nypm_kz  = en_nypm_kz and s_nypm_in
-bool in_sb_ldn   = en_sb and ny_min_day >= 180 and ny_min_day < 240
-bool in_sb_nyam  = en_sb and ny_min_day >= 600 and ny_min_day < 660
-bool in_sb_nypm  = en_sb and ny_min_day >= 840 and ny_min_day < 900
-bool in_sb       = in_sb_ldn or in_sb_nyam or in_sb_nypm
-bool in_macros   = en_macros and ((ny_min_day >= 590 and ny_min_day < 610) or (ny_min_day >= 650 and ny_min_day < 670) or (ny_min_day >= 830 and ny_min_day < 850) or (ny_min_day >= 915 and ny_min_day < 945))
-bool in_lunch    = ny_min_day >= 720 and ny_min_day < 810
-bool in_rollover = ny_min_day >= 960 and ny_min_day < 1080
-bool in_any_kz   = in_asia_kz or in_ldn_kz or in_ny_kz or in_ldnc_kz or in_nypm_kz or in_sb or in_macros
+bool s_asia_in   = false
+bool s_ldn_in    = false
+bool s_ny_in     = false
+bool s_ldnc_in   = false
+bool s_nypm_in   = false
+bool s_rth_in    = false
+bool in_asia_kz  = false
+bool in_ldn_kz   = false
+bool in_ny_kz    = false
+bool in_ldnc_kz  = false
+bool in_nypm_kz  = false
+bool in_sb_ldn   = false
+bool in_sb_nyam  = false
+bool in_sb_nypm  = false
+bool in_sb       = false
+bool in_macros   = false
+bool in_lunch    = false
+bool in_rollover = false
+bool in_any_kz   = false
+
+if in_warm_win
+    ny_hr      := hour(time, "America/New_York")
+    ny_min     := minute(time, "America/New_York")
+    ny_dow     := dayofweek(time, "America/New_York")
+    ny_min_day := ny_hr * 60 + ny_min
+
+    // Trading Day key (anchor 18:00 NY agar Asia + London + NY satu hari trading)
+    td_min := ny_min_day >= 1080 ? (ny_min_day - 1080) : (ny_min_day + 360)
+    bool new_td = na(prev_td_min) or td_min < prev_td_min or (time - prev_td_t) >= 86400000
+    if new_td
+        td_key += 1
+    prev_td_min := td_min
+    prev_td_t   := time
+
+    s_asia_in   := f_in_sess_fast(ny_min_day, s_asia_0, s_asia_1)
+    s_ldn_in    := f_in_sess_fast(ny_min_day, s_ldn_0,  s_ldn_1)
+    s_ny_in     := f_in_sess_fast(ny_min_day, s_ny_0,   s_ny_1)
+    s_ldnc_in   := f_in_sess_fast(ny_min_day, s_ldnc_0, s_ldnc_1)
+    s_nypm_in   := f_in_sess_fast(ny_min_day, s_nypm_0, s_nypm_1)
+    s_rth_in    := ny_min_day >= 570 and ny_min_day < 960
+
+    in_asia_kz  := en_asia_kz and s_asia_in
+    in_ldn_kz   := en_ldn_kz  and s_ldn_in
+    in_ny_kz    := en_ny_kz   and s_ny_in
+    in_ldnc_kz  := en_ldnc_kz and s_ldnc_in
+    in_nypm_kz  := en_nypm_kz and s_nypm_in
+    in_sb_ldn   := en_sb and ny_min_day >= 180 and ny_min_day < 240
+    in_sb_nyam  := en_sb and ny_min_day >= 600 and ny_min_day < 660
+    in_sb_nypm  := en_sb and ny_min_day >= 840 and ny_min_day < 900
+    in_sb       := in_sb_ldn or in_sb_nyam or in_sb_nypm
+    in_macros   := en_macros and ((ny_min_day >= 590 and ny_min_day < 610) or (ny_min_day >= 650 and ny_min_day < 670) or (ny_min_day >= 830 and ny_min_day < 850) or (ny_min_day >= 915 and ny_min_day < 945))
+    in_lunch    := ny_min_day >= 720 and ny_min_day < 810
+    in_rollover := ny_min_day >= 960 and ny_min_day < 1080
+    in_any_kz   := in_asia_kz or in_ldn_kz or in_ny_kz or in_ldnc_kz or in_nypm_kz or in_sb or in_macros
 
 bool new_week = timeframe.change("W")
 var bool pwh_sw = false
@@ -517,97 +620,110 @@ float act_pdh   = na(pd_h)  ? d_ph_sec : pd_h
 int   act_pdh_t = na(pd_ht) ? time[math.min(bar_index, 40)] : pd_ht
 float act_pdl   = na(pd_l)  ? d_pl_sec : pd_l
 int   act_pdl_t = na(pd_lt) ? time[math.min(bar_index, 40)] : pd_lt
+int   w_fb_t    = time[math.min(bar_index, 60)]
 
 // Pelacak Session ERL dengan guard not in_s (sinkron 100% dengan Compass)
-f_track_sess_erl(bool in_s, int cur_td) =>
-    bool was_s = bar_index > 0 and in_s[1]
-    var float cur_h   = na
-    var int   cur_ht  = na
-    var float cur_l   = na
-    var int   cur_lt  = na
-    var float done_h  = na
-    var int   done_ht = na
-    var float done_l  = na
-    var int   done_lt = na
-    var int   done_td = na
-    var bool  h_sw    = true
-    var bool  l_sw    = true
-    if in_s
-        if not was_s or na(cur_h)
-            cur_h  := high
-            cur_ht := time
-            cur_l  := low
-            cur_lt := time
-        else
-            if high > cur_h
+f_track_sess_erl(bool in_s, int cur_td, bool active_win) =>
+    var bool  prev_in_s = false
+    var float cur_h     = na
+    var int   cur_ht    = na
+    var float cur_l     = na
+    var int   cur_lt    = na
+    var float done_h    = na
+    var int   done_ht   = na
+    var float done_l    = na
+    var int   done_lt   = na
+    var int   done_td   = na
+    var bool  h_sw      = true
+    var bool  l_sw      = true
+    bool hit_h = false
+    bool hit_l = false
+    if active_win
+        bool was_s = prev_in_s
+        if in_s
+            if not was_s or na(cur_h)
                 cur_h  := high
                 cur_ht := time
-            if low < cur_l
                 cur_l  := low
                 cur_lt := time
-    else if was_s and not na(cur_h)
-        done_h  := cur_h
-        done_ht := cur_ht
-        done_l  := cur_l
-        done_lt := cur_lt
-        done_td := cur_td
-        h_sw    := false
-        l_sw    := false
-        cur_h   := na
-        cur_l   := na
-    bool hit_h = not in_s and not h_sw and not na(done_h) and barstate.isconfirmed and high > done_h
-    bool hit_l = not in_s and not l_sw and not na(done_l) and barstate.isconfirmed and low  < done_l
-    if hit_h
-        h_sw := true
-    if hit_l
-        l_sw := true
+            else
+                if high > cur_h
+                    cur_h  := high
+                    cur_ht := time
+                if low < cur_l
+                    cur_l  := low
+                    cur_lt := time
+        else if was_s and not na(cur_h)
+            done_h  := cur_h
+            done_ht := cur_ht
+            done_l  := cur_l
+            done_lt := cur_lt
+            done_td := cur_td
+            h_sw    := false
+            l_sw    := false
+            cur_h   := na
+            cur_l   := na
+        hit_h := not in_s and not h_sw and not na(done_h) and barstate.isconfirmed and high > done_h
+        hit_l := not in_s and not l_sw and not na(done_l) and barstate.isconfirmed and low  < done_l
+        if hit_h
+            h_sw := true
+        if hit_l
+            l_sw := true
+        prev_in_s := in_s
     [hit_h, hit_l, done_h, done_ht, done_l, done_lt, h_sw, l_sw, done_td, in_s]
 
-[asia_eh, asia_el, asia_hp, asia_ht, asia_lp, asia_lt, asia_h_sw, asia_l_sw, asia_td, asia_live] = f_track_sess_erl(s_asia_in, td_key)
-[ldn_eh,  ldn_el,  ldn_hp,  ldn_ht,  ldn_lp,  ldn_lt,  ldn_h_sw,  ldn_l_sw,  ldn_td,  ldn_live]  = f_track_sess_erl(s_ldn_in,  td_key)
-[ny_eh,   ny_el,   ny_hp,   ny_ht,   ny_lp,   ny_lt,   ny_h_sw,   ny_l_sw,   ny_td,   ny_live]   = f_track_sess_erl(s_ny_in,   td_key)
-[nypm_eh, nypm_el, nypm_hp, nypm_ht, nypm_lp, nypm_lt, nypm_h_sw, nypm_l_sw, nypm_td, nypm_live] = f_track_sess_erl(s_nypm_in, td_key)
-[rth_eh,  rth_el,  rth_hp,  rth_ht,  rth_lp,  rth_lt,  rth_h_sw,  rth_l_sw,  rth_td,  rth_live]  = f_track_sess_erl(s_rth_in,  td_key)
+[asia_eh, asia_el, asia_hp, asia_ht, asia_lp, asia_lt, asia_h_sw, asia_l_sw, asia_td, asia_live] = f_track_sess_erl(s_asia_in, td_key, in_warm_win)
+[ldn_eh,  ldn_el,  ldn_hp,  ldn_ht,  ldn_lp,  ldn_lt,  ldn_h_sw,  ldn_l_sw,  ldn_td,  ldn_live]  = f_track_sess_erl(s_ldn_in,  td_key, in_warm_win)
+[ny_eh,   ny_el,   ny_hp,   ny_ht,   ny_lp,   ny_lt,   ny_h_sw,   ny_l_sw,   ny_td,   ny_live]   = f_track_sess_erl(s_ny_in,   td_key, in_warm_win)
+[nypm_eh, nypm_el, nypm_hp, nypm_ht, nypm_lp, nypm_lt, nypm_h_sw, nypm_l_sw, nypm_td, nypm_live] = f_track_sess_erl(s_nypm_in, td_key, in_warm_win)
+[rth_eh,  rth_el,  rth_hp,  rth_ht,  rth_lp,  rth_lt,  rth_h_sw,  rth_l_sw,  rth_td,  rth_live]  = f_track_sess_erl(s_rth_in,  td_key, in_warm_win)
 
 // Evaluasi Gatekeeper (Daily AVOID + Kill Zone + Forbidden Windows)
-float today_rng    = nz(cur_d_h - cur_d_l, 0.0)
-float adr_pct      = (not na(d_adr) and d_adr > 0) ? (today_rng / d_adr) * 100.0 : 0.0
-float prev_exp_val = (not na(d_adr) and d_adr > 0 and not na(d_prev_rng)) ? (d_prev_rng / d_adr) * 100.0 : 0.0
-float asia_rng_pct = (not na(d_adr) and d_adr > 0 and not na(asia_hp) and not na(asia_lp)) ? ((asia_hp - asia_lp) / d_adr) * 100.0 : 100.0
+bool   gate_daily_avd  = false
+bool   gate_daily_caut = false
+bool   gate_ok_now     = false
+bool   gate_hard_block = false
+bool   gate_soft_warn  = false
+string gate_reason     = "OK"
 
-bool is_adr_hit     = adr_pct >= adr_avoid_pct
-bool is_sd_pd_hit   = pdh_sw and pdl_sw
-bool is_sd_asia_hit = not asia_live and asia_td == td_key and asia_h_sw and asia_l_sw and asia_rng_pct >= sd_asia_min_adr
-bool is_fri_hit     = avoid_fri_pm and ny_dow == dayofweek.friday and ny_hr >= fri_pm_hour
-bool is_post_exp    = prev_exp_val >= 150.0
-bool is_prev_in     = d_prev_in
+if in_warm_win
+    float today_rng    = nz(cur_d_h - cur_d_l, 0.0)
+    float adr_pct      = (not na(d_adr) and d_adr > 0) ? (today_rng / d_adr) * 100.0 : 0.0
+    float prev_exp_val = (not na(d_adr) and d_adr > 0 and not na(d_prev_rng)) ? (d_prev_rng / d_adr) * 100.0 : 0.0
+    float asia_rng_pct = (not na(d_adr) and d_adr > 0 and not na(asia_hp) and not na(asia_lp)) ? ((asia_hp - asia_lp) / d_adr) * 100.0 : 100.0
 
-bool gate_daily_avd  = manual_news_avd or (adr_mode == "AVOID" and is_adr_hit) or (sd_pd_mode == "AVOID" and is_sd_pd_hit) or (sd_asia_mode == "AVOID" and is_sd_asia_hit) or is_fri_hit
-bool gate_daily_caut = (adr_mode == "CAUTION" and is_adr_hit) or (sd_pd_mode == "CAUTION" and is_sd_pd_hit) or (sd_asia_mode == "CAUTION" and is_sd_asia_hit) or is_post_exp or is_prev_in
+    bool is_adr_hit     = adr_pct >= adr_avoid_pct
+    bool is_sd_pd_hit   = pdh_sw and pdl_sw
+    bool is_sd_asia_hit = not asia_live and asia_td == td_key and asia_h_sw and asia_l_sw and asia_rng_pct >= sd_asia_min_adr
+    bool is_fri_hit     = avoid_fri_pm and ny_dow == dayofweek.friday and ny_hr >= fri_pm_hour
+    bool is_post_exp    = prev_exp_val >= 150.0
+    bool is_prev_in     = d_prev_in
 
-bool gate_ok_now     = not gate_daily_avd and not in_lunch and not in_rollover and in_any_kz
-bool gate_hard_block = gate_mode == "Hard Block (Stop Signal)" and not gate_ok_now
-bool gate_soft_warn  = gate_mode == "Soft Warning (Tandai Saja)" and not gate_ok_now
+    gate_daily_avd  := manual_news_avd or (adr_mode == "AVOID" and is_adr_hit) or (sd_pd_mode == "AVOID" and is_sd_pd_hit) or (sd_asia_mode == "AVOID" and is_sd_asia_hit) or is_fri_hit
+    gate_daily_caut := (adr_mode == "CAUTION" and is_adr_hit) or (sd_pd_mode == "CAUTION" and is_sd_pd_hit) or (sd_asia_mode == "CAUTION" and is_sd_asia_hit) or is_post_exp or is_prev_in
 
-string gate_reason = "OK"
-if manual_news_avd
-    gate_reason := "NEWS"
-else if sd_pd_mode == "AVOID" and is_sd_pd_hit
-    gate_reason := "S&D PD"
-else if sd_asia_mode == "AVOID" and is_sd_asia_hit
-    gate_reason := "S&D ASIA"
-else if adr_mode == "AVOID" and is_adr_hit
-    gate_reason := "ADR " + str.tostring(adr_avoid_pct, "0") + "%"
-else if is_fri_hit
-    gate_reason := "FRI PM"
-else if in_lunch
-    gate_reason := "NY LUNCH"
-else if in_rollover
-    gate_reason := "ROLLOVER"
-else if not in_any_kz
-    gate_reason := "OUTSIDE KZ"
-else if gate_daily_caut
-    gate_reason := "CAUTION"
+    gate_ok_now     := not gate_daily_avd and not in_lunch and not in_rollover and in_any_kz
+    gate_hard_block := gate_mode == "Hard Block (Stop Signal)" and not gate_ok_now
+    gate_soft_warn  := gate_mode == "Soft Warning (Tandai Saja)" and not gate_ok_now
+
+    if manual_news_avd
+        gate_reason := "NEWS"
+    else if sd_pd_mode == "AVOID" and is_sd_pd_hit
+        gate_reason := "S&D PD"
+    else if sd_asia_mode == "AVOID" and is_sd_asia_hit
+        gate_reason := "S&D ASIA"
+    else if adr_mode == "AVOID" and is_adr_hit
+        gate_reason := adr_avoid_str
+    else if is_fri_hit
+        gate_reason := "FRI PM"
+    else if in_lunch
+        gate_reason := "NY LUNCH"
+    else if in_rollover
+        gate_reason := "ROLLOVER"
+    else if not in_any_kz
+        gate_reason := "OUTSIDE KZ"
+    else if gate_daily_caut
+        gate_reason := "CAUTION"
 
 // Major Swing ERL
 float maj_ph = ta.pivothigh(high, 15, 15)
@@ -649,7 +765,7 @@ var float act_bull_fvg_bot = na
 var int   act_bull_fvg_t   = na
 var int   act_bull_fvg_bar = na
 
-if barstate.isconfirmed
+if in_warm_win and barstate.isconfirmed
     bool hit_pwl = not pwl_sw and not na(w_pl_sec) and low < w_pl_sec
     bool hit_pwh = not pwh_sw and not na(w_ph_sec) and high > w_ph_sec
     bool hit_pdl = not pdl_sw and not na(act_pdl) and low < act_pdl
@@ -673,7 +789,7 @@ if barstate.isconfirmed
     if hit_pwl
         erl_hit_l_now := true
         erl_l_price   := w_pl_sec
-        erl_l_time    := time[math.min(bar_index, 60)]
+        erl_l_time    := w_fb_t
     else if hit_pdl
         erl_hit_l_now := true
         erl_l_price   := act_pdl
@@ -706,7 +822,7 @@ if barstate.isconfirmed
     if hit_pwh
         erl_hit_h_now := true
         erl_h_price   := w_ph_sec
-        erl_h_time    := time[math.min(bar_index, 60)]
+        erl_h_time    := w_fb_t
     else if hit_pdh
         erl_hit_h_now := true
         erl_h_price   := act_pdh
@@ -862,7 +978,7 @@ bool  int_swp_h  = false
 float int_swp_hp = na
 int   int_swp_ht = na
 
-if barstate.isconfirmed
+if in_warm_win and barstate.isconfirmed
     [hl, pl_o, tl_o] = f_check_int_sweep(int_lo_arr, false)
     [hh, ph_o, th_o] = f_check_int_sweep(int_hi_arr, true)
     int_swp_l  := hl
@@ -906,7 +1022,7 @@ var bool  up_run_broken   = false
 
 var int   last_run_dir    = 0
 
-if barstate.isconfirmed
+if in_warm_win and barstate.isconfirmed
     if close < open
         if last_run_dir != -1 or na(down_run_open)
             down_run_open   := open
@@ -947,13 +1063,22 @@ else
 // ============================================================================
 // 5. MESIN GxT TRIAD SMT (SSMT + CLOSE PROX + SMT BREAK + STRENGTH SWITCH)
 // ============================================================================
-int key_4h  = td_key * 10  + int(math.floor(td_min / 240))
-int key_1h  = td_key * 100 + int(math.floor(td_min / 60))
-int key_90m = td_key * 100 + int(math.floor(td_min / 90))
-
-bool is_new_4h  = bar_index > 0 and key_4h  != key_4h[1]
-bool is_new_1h  = bar_index > 0 and key_1h  != key_1h[1]
-bool is_new_90m = bar_index > 0 and key_90m != key_90m[1]
+var int prev_key_4h  = na
+var int prev_key_1h  = na
+var int prev_key_90m = na
+bool is_new_4h  = false
+bool is_new_1h  = false
+bool is_new_90m = false
+if in_warm_win
+    int key_4h  = td_key * 10  + int(math.floor(td_min / 240))
+    int key_1h  = td_key * 100 + int(math.floor(td_min / 60))
+    int key_90m = td_key * 100 + int(math.floor(td_min / 90))
+    is_new_4h  := not na(prev_key_4h)  and key_4h  != prev_key_4h
+    is_new_1h  := not na(prev_key_1h)  and key_1h  != prev_key_1h
+    is_new_90m := not na(prev_key_90m) and key_90m != prev_key_90m
+    prev_key_4h  := key_4h
+    prev_key_1h  := key_1h
+    prev_key_90m := key_90m
 
 var array<line>  smt_hist_lns = array.new<line>()
 var array<label> smt_hist_lbs = array.new<label>()
@@ -1014,6 +1139,8 @@ type TriadCycle
     float  bear_psp_lag_h = na
     line   bear_ln = na
     label  bear_lb = na
+    string bear_lb_sty = ""
+    float  bear_lb_y = na
     bool   bull_active = false
     bool   bull_confirmed = false
     bool   bull_invalid = false
@@ -1030,6 +1157,8 @@ type TriadCycle
     float  bull_psp_lag_l = na
     line   bull_ln = na
     label  bull_lb = na
+    string bull_lb_sty = ""
+    float  bull_lb_y = na
 
 f_smt_rank_prio(string st) =>
     switch st
@@ -1051,7 +1180,7 @@ f_smt_lbl_text(string st, string tag) =>
 method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, string tag, bool is_triad, bool sync1, bool sync2, float h0, float l0, float h1, float l1, float h2, float l2, float o1, float c1, float rh1, float rl1, float o2, float c2, float rh2, float rl2, bool draw_bull, bool draw_bear, array<line> hist_lns, array<label> hist_lbs) =>
     bool upd_bull = false
     bool upd_bear = false
-    bool is_enabled = enabled and smt_mode != "Off" and cur_tf_sec <= cycle_sec
+    bool is_enabled = in_warm_win and enabled and smt_mode != "Off" and cur_tf_sec <= cycle_sec
 
     if is_enabled
         if na(this.cq_h0) or is_new
@@ -1085,6 +1214,8 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
             this.bear_psp_lag_idx  := -1
             this.bear_ln           := na
             this.bear_lb           := na
+            this.bear_lb_sty       := ""
+            this.bear_lb_y         := na
 
             this.bull_active       := false
             this.bull_confirmed    := false
@@ -1098,6 +1229,8 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
             this.bull_psp_lag_idx  := -1
             this.bull_ln           := na
             this.bull_lb           := na
+            this.bull_lb_sty       := ""
+            this.bull_lb_y         := na
         else
             if h0 > this.cq_h0
                 this.cq_h0   := h0
@@ -1143,8 +1276,10 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                     upd_bear := true
                     if rm_inval_smt
                         f_smt_del_draw(hist_lns, hist_lbs, this.bear_ln, this.bear_lb)
-                        this.bear_ln := na
-                        this.bear_lb := na
+                        this.bear_ln     := na
+                        this.bear_lb     := na
+                        this.bear_lb_sty := ""
+                        this.bear_lb_y   := na
                     else
                         line.set_style(this.bear_ln, line.style_dotted)
                         line.set_color(this.bear_ln, color.new(col_bear, 65))
@@ -1235,8 +1370,10 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                         upd_bear := true
                         if rm_inval_smt
                             f_smt_del_draw(hist_lns, hist_lbs, this.bear_ln, this.bear_lb)
-                            this.bear_ln := na
-                            this.bear_lb := na
+                            this.bear_ln     := na
+                            this.bear_lb     := na
+                            this.bear_lb_sty := ""
+                            this.bear_lb_y   := na
                         else
                             line.set_style(this.bear_ln, line.style_dotted)
                             line.set_color(this.bear_ln, color.new(col_bear, 65))
@@ -1263,14 +1400,17 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                         string st_txt         = f_smt_lbl_text(this.bear_status, tag)
                         if na(this.bear_ln)
                             if draw_bear and not na(this.pq_h0_t) and not na(this.cq_h0_t)
-                                this.bear_ln := line.new(this.pq_h0_t, this.pq_h0, this.cq_h0_t, this.cq_h0, xloc=xloc.bar_time, color=st_col, width=1, style=line.style_solid)
-                                this.bear_lb := label.new(this.cq_h0_t, this.cq_h0, st_txt, xloc=xloc.bar_time, style=label.style_label_down, color=color.new(color.black, 100), textcolor=st_col, size=font_sz)
+                                this.bear_ln     := line.new(this.pq_h0_t, this.pq_h0, this.cq_h0_t, this.cq_h0, xloc=xloc.bar_time, color=st_col, width=1, style=line.style_solid)
+                                this.bear_lb     := label.new(this.cq_h0_t, this.cq_h0, st_txt, xloc=xloc.bar_time, style=label.style_label_down, color=color.new(color.black, 100), textcolor=st_col, size=font_sz)
+                                this.bear_lb_sty := label.style_label_down
+                                this.bear_lb_y   := this.cq_h0
                                 f_smt_push_draw(hist_lns, hist_lbs, this.bear_ln, this.bear_lb)
                                 upd_bear := true
                         else if ext_changed or status_changed
                             if ext_changed
                                 line.set_xy2(this.bear_ln, this.cq_h0_t, this.cq_h0)
                                 label.set_xy(this.bear_lb, this.cq_h0_t, this.cq_h0)
+                                this.bear_lb_y := this.cq_h0
                             if status_changed
                                 line.set_color(this.bear_ln, st_col)
                                 label.set_textcolor(this.bear_lb, st_col)
@@ -1296,8 +1436,10 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                     upd_bull := true
                     if rm_inval_smt
                         f_smt_del_draw(hist_lns, hist_lbs, this.bull_ln, this.bull_lb)
-                        this.bull_ln := na
-                        this.bull_lb := na
+                        this.bull_ln     := na
+                        this.bull_lb     := na
+                        this.bull_lb_sty := ""
+                        this.bull_lb_y   := na
                     else
                         line.set_style(this.bull_ln, line.style_dotted)
                         line.set_color(this.bull_ln, color.new(col_bull, 65))
@@ -1388,8 +1530,10 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                         upd_bull := true
                         if rm_inval_smt
                             f_smt_del_draw(hist_lns, hist_lbs, this.bull_ln, this.bull_lb)
-                            this.bull_ln := na
-                            this.bull_lb := na
+                            this.bull_ln     := na
+                            this.bull_lb     := na
+                            this.bull_lb_sty := ""
+                            this.bull_lb_y   := na
                         else
                             line.set_style(this.bull_ln, line.style_dotted)
                             line.set_color(this.bull_ln, color.new(col_bull, 65))
@@ -1416,14 +1560,17 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                         string st_txt         = f_smt_lbl_text(this.bull_status, tag)
                         if na(this.bull_ln)
                             if draw_bull and not na(this.pq_l0_t) and not na(this.cq_l0_t)
-                                this.bull_ln := line.new(this.pq_l0_t, this.pq_l0, this.cq_l0_t, this.cq_l0, xloc=xloc.bar_time, color=st_col, width=1, style=line.style_solid)
-                                this.bull_lb := label.new(this.cq_l0_t, this.cq_l0, st_txt, xloc=xloc.bar_time, style=label.style_label_up, color=color.new(color.black, 100), textcolor=st_col, size=font_sz)
+                                this.bull_ln     := line.new(this.pq_l0_t, this.pq_l0, this.cq_l0_t, this.cq_l0, xloc=xloc.bar_time, color=st_col, width=1, style=line.style_solid)
+                                this.bull_lb     := label.new(this.cq_l0_t, this.cq_l0, st_txt, xloc=xloc.bar_time, style=label.style_label_up, color=color.new(color.black, 100), textcolor=st_col, size=font_sz)
+                                this.bull_lb_sty := label.style_label_up
+                                this.bull_lb_y   := this.cq_l0
                                 f_smt_push_draw(hist_lns, hist_lbs, this.bull_ln, this.bull_lb)
                                 upd_bull := true
                         else if ext_changed or status_changed
                             if ext_changed
                                 line.set_xy2(this.bull_ln, this.cq_l0_t, this.cq_l0)
                                 label.set_xy(this.bull_lb, this.cq_l0_t, this.cq_l0)
+                                this.bull_lb_y := this.cq_l0
                             if status_changed
                                 line.set_color(this.bull_ln, st_col)
                                 label.set_textcolor(this.bull_lb, st_col)
@@ -1431,6 +1578,25 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                             upd_bull := true
 
     [upd_bull, upd_bear]
+
+method sync_lb_pos(TriadCycle this, bool is_bull, int t_x, float target_y, string target_sty) =>
+    if is_bull
+        if not na(this.bull_lb)
+            if na(this.bull_lb_y) or this.bull_lb_y != target_y
+                label.set_xy(this.bull_lb, t_x, target_y)
+                this.bull_lb_y := target_y
+            if this.bull_lb_sty != target_sty
+                label.set_style(this.bull_lb, target_sty)
+                this.bull_lb_sty := target_sty
+    else
+        if not na(this.bear_lb)
+            if na(this.bear_lb_y) or this.bear_lb_y != target_y
+                label.set_xy(this.bear_lb, t_x, target_y)
+                this.bear_lb_y := target_y
+            if this.bear_lb_sty != target_sty
+                label.set_style(this.bear_lb, target_sty)
+                this.bear_lb_sty := target_sty
+    true
 
 var TriadCycle st_4h  = TriadCycle.new()
 var TriadCycle st_1h  = TriadCycle.new()
@@ -1449,10 +1615,6 @@ f_resolve_smt_overlap(bool is_bull) =>
     float p1  = is_bull ? st_1h.cq_l0  : st_1h.cq_h0
     float p9  = is_bull ? st_90m.cq_l0 : st_90m.cq_h0
 
-    label lb4 = is_bull ? st_4h.bull_lb  : st_4h.bear_lb
-    label lb1 = is_bull ? st_1h.bull_lb  : st_1h.bear_lb
-    label lb9 = is_bull ? st_90m.bull_lb : st_90m.bear_lb
-
     int   t_tol = 3 * bar_ms
     float p_tol = atr_eff * 0.45
 
@@ -1465,30 +1627,33 @@ f_resolve_smt_overlap(bool is_bull) =>
     string s_rgt = is_bull ? label.style_label_upper_left  : label.style_label_lower_left
     float  tiny  = is_bull ? (-atr_eff * 0.22)             : (atr_eff * 0.22)
 
-    if a4
-        label.set_xy(lb4, t4, p4)
-        label.set_style(lb4, s_ctr)
-    if a1
-        label.set_xy(lb1, t1, p1)
-        label.set_style(lb1, s_ctr)
-    if a9
-        label.set_xy(lb9, t9, p9)
-        label.set_style(lb9, s_ctr)
+    float  y4   = p4
+    float  y1   = p1
+    float  y9   = p9
+    string sty4 = s_ctr
+    string sty1 = s_ctr
+    string sty9 = s_ctr
 
     if c41 and c49 and c19
-        label.set_style(lb4, s_lft)
-        label.set_style(lb9, s_rgt)
-        label.set_xy(lb1, t1, p1 + tiny)
-        label.set_style(lb1, s_ctr)
+        sty4 := s_lft
+        sty9 := s_rgt
+        y1   := p1 + tiny
     else if c41
-        label.set_style(lb4, s_lft)
-        label.set_style(lb1, s_rgt)
+        sty4 := s_lft
+        sty1 := s_rgt
     else if c49
-        label.set_style(lb4, s_lft)
-        label.set_style(lb9, s_rgt)
+        sty4 := s_lft
+        sty9 := s_rgt
     else if c19
-        label.set_style(lb1, s_lft)
-        label.set_style(lb9, s_rgt)
+        sty1 := s_lft
+        sty9 := s_rgt
+
+    if a4
+        st_4h.sync_lb_pos(is_bull, t4, y4, sty4)
+    if a1
+        st_1h.sync_lb_pos(is_bull, t1, y1, sty1)
+    if a9
+        st_90m.sync_lb_pos(is_bull, t9, y9, sty9)
     true
 
 bool is_triad_mode = smt_mode == "Triad (GxT: 3 Aset)"
@@ -2089,7 +2254,7 @@ if in_calc_win and plan.exists and bar_index > plan.bar
             close_reason := "INVALID (SL)"
             close_col    := col_bear
         else if hit_entry
-            if in_window and na(plan.lb_in) and not na(plan.ln_ent)
+            if in_window and not (keep_hist and bt_compact_hist and not barstate.islast) and na(plan.lb_in) and not na(plan.ln_ent)
                 float  in_y   = plan.is_bull ? (low - atr_eff * 0.12) : (high + atr_eff * 0.12)
                 string in_sty = plan.is_bull ? label.style_label_upper_left : label.style_label_lower_left
                 plan.lb_in := label.new(time, in_y, "IN ✓", xloc=xloc.bar_time, style=in_sty, color=color.new(color.black, 100), textcolor=col_entry, size=font_sz)
@@ -2212,14 +2377,15 @@ f_validate_candidate(CandidateState cand, PendingSetup pend, bool is_bull, bool 
             pend.disp_fvg_top := fvg_now ? fvg_top_now : na
             pend.disp_fvg_bot := fvg_now ? fvg_bot_now : na
 
-            if show_swp_line and in_window and not na(cand.lvl_t)
+            bool full_vis = not (keep_hist and bt_compact_hist and not barstate.islast)
+            if show_swp_line and in_window and full_vis and not na(cand.lvl_t)
                 int    x1_sw = math.max(cand.lvl_t, first_bar_t)
                 color  sw_c  = is_irl_c ? col_entry : (is_ts_bar ? col_ts : col_trig)
                 string lb_t  = is_irl_c ? ("IRL Tap (" + irl_tf_in + ")") : (pend.sw_tag + " (" + cand.src + " " + tf_lbl + ")")
                 pend.sw_ln := line.new(x1_sw, cand.lvl, time, cand.lvl, xloc=xloc.bar_time, color=sw_c, width=1, style=ls_swp)
                 pend.sw_lb := label.new(time, cand.lvl, lb_t, xloc=xloc.bar_time, style=is_bull ? label.style_label_down : label.style_label_up, color=color.new(color.black, 100), textcolor=sw_c, size=font_sz)
 
-            if show_conf_vis and in_window
+            if show_conf_vis and in_window and full_vis
                 if cisd_now and not na(cand.cisd_t) and not na(cand.cisd_o)
                     pend.cisd_ln := line.new(cand.cisd_t, cand.cisd_o, time, cand.cisd_o, xloc=xloc.bar_time, color=col_conf, width=1, style=line.style_dashed)
                     pend.cisd_lb := label.new(cand.cisd_t, cand.cisd_o, "tCISD (" + tf_lbl + ")", xloc=xloc.bar_time, style=label.style_label_right, color=color.new(color.black, 100), textcolor=col_conf, size=font_sz)
@@ -2260,13 +2426,13 @@ f_process_pending(PendingSetup pend, ActivePlan p, bool is_bull, float piv_mss, 
 
             if not pend.cisd_hit and not na(pend.cisd_open) and bar_index > pend.cisd_bar and (is_bull ? close > pend.cisd_open : close < pend.cisd_open)
                 pend.cisd_hit := true
-                if show_conf_vis and in_window and not na(pend.cisd_t)
+                if show_conf_vis and in_window and not (keep_hist and bt_compact_hist and not barstate.islast) and not na(pend.cisd_t)
                     pend.cisd_ln := line.new(pend.cisd_t, pend.cisd_open, time, pend.cisd_open, xloc=xloc.bar_time, color=col_conf, width=1, style=line.style_dashed)
                     pend.cisd_lb := label.new(pend.cisd_t, pend.cisd_open, "tCISD (" + tf_lbl + ")", xloc=xloc.bar_time, style=label.style_label_right, color=color.new(color.black, 100), textcolor=col_conf, size=font_sz)
 
             if not pend.ifvg_hit and not na(pend.ifvg_lvl) and bar_index > pend.ifvg_bar and (is_bull ? close > pend.ifvg_lvl : close < pend.ifvg_lvl)
                 pend.ifvg_hit := true
-                if show_conf_vis and in_window and not na(pend.ifvg_t)
+                if show_conf_vis and in_window and not (keep_hist and bt_compact_hist and not barstate.islast) and not na(pend.ifvg_t)
                     pend.ifvg_ln := line.new(pend.ifvg_t, pend.ifvg_lvl, time, pend.ifvg_lvl, xloc=xloc.bar_time, color=col_conf, width=1, style=line.style_dotted)
                     pend.ifvg_lb := label.new(time, pend.ifvg_lvl, "iFVG (" + tf_lbl + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_conf, size=font_sz)
 
@@ -2383,14 +2549,15 @@ f_process_pending(PendingSetup pend, ActivePlan p, bool is_bull, float piv_mss, 
                             pend.detach_drawings()
 
                             if in_window
-                                int    end_t  = time + math.min(math.max(extend_bars, 6), 40) * bar_ms
-                                color  r_col  = r_str == "S" ? col_rank_s : (is_bull ? col_bull : col_bear)
-                                string n_tag  = c_narr ? (" | " + narr_s) : ""
-                                string w_suf  = w_tag != "" ? (" [" + w_tag + "]") : ""
-                                string dir_tx = is_bull ? "▲ [" + r_str + "] BUY" : "▼ [" + r_str + "] SELL"
-                                string s_tx   = dir_tx + n_tag + (c_smt ? " +SMT" : "") + w_suf
+                                int    end_t    = time + math.min(math.max(extend_bars, 6), 40) * bar_ms
+                                color  r_col    = r_str == "S" ? col_rank_s : (is_bull ? col_bull : col_bear)
+                                string n_tag    = c_narr ? (" | " + narr_s) : ""
+                                string w_suf    = w_tag != "" ? (" [" + w_tag + "]") : ""
+                                string dir_tx   = is_bull ? "▲ [" + r_str + "] BUY" : "▼ [" + r_str + "] SELL"
+                                string s_tx     = dir_tx + n_tag + (c_smt ? " +SMT" : "") + w_suf
+                                bool   full_vis = not (keep_hist and bt_compact_hist and not barstate.islast)
 
-                                if show_mss_vis and not na(pend.mss_t)
+                                if full_vis and show_mss_vis and not na(pend.mss_t)
                                     p.ln_mss := line.new(pend.mss_t, pend.mss_lvl, time, pend.mss_lvl, xloc=xloc.bar_time, color=r_col, width=1, style=line.style_dashed)
                                     p.lb_mss := label.new(pend.mss_t, pend.mss_lvl, "MSS (" + tf_lbl + ")", xloc=xloc.bar_time, style=label.style_label_right, color=color.new(color.black, 100), textcolor=r_col, size=font_sz)
 
@@ -2398,13 +2565,14 @@ f_process_pending(PendingSetup pend, ActivePlan p, bool is_bull, float piv_mss, 
                                 string sig_sty = is_bull ? label.style_label_upper_right : label.style_label_lower_right
                                 p.lb_sig := label.new(time, sig_y, s_tx, xloc=xloc.bar_time, style=sig_sty, color=color.new(color.black, 100), textcolor=r_col, size=font_sz)
                                 p.ln_ent := line.new(time, ent_p, end_t, ent_p, xloc=xloc.bar_time, color=col_entry, width=1, style=ls_entry)
-                                p.lb_ent := label.new(end_t, ent_p, "◄ ENTRY (" + e_src + ") " + str.tostring(ent_p, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_entry, size=font_sz)
                                 p.ln_sl  := line.new(time, sl_p,  end_t, sl_p,  xloc=xloc.bar_time, color=col_bear,  width=1, style=ls_tp_sl)
-                                p.lb_sl  := label.new(end_t, sl_p,  "SL " + str.tostring(sl_p, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bear, size=font_sz)
                                 p.ln_tp1 := line.new(time, tp1_p, end_t, tp1_p, xloc=xloc.bar_time, color=col_bull,  width=1, style=ls_tp_sl)
-                                p.lb_tp1 := label.new(end_t, tp1_p, t1_lbl + " (1:" + str.tostring(rr1, "0.0") + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bull, size=font_sz)
                                 p.ln_tp2 := line.new(time, tp2_p, end_t, tp2_p, xloc=xloc.bar_time, color=col_bull,  width=1, style=line.style_dashed)
-                                p.lb_tp2 := label.new(end_t, tp2_p, t2_lbl + " (1:" + str.tostring(rr2, "0.0") + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bull, size=font_sz)
+                                if full_vis
+                                    p.lb_ent := label.new(end_t, ent_p, "◄ ENTRY (" + e_src + ") " + str.tostring(ent_p, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_entry, size=font_sz)
+                                    p.lb_sl  := label.new(end_t, sl_p,  "SL " + str.tostring(sl_p, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bear, size=font_sz)
+                                    p.lb_tp1 := label.new(end_t, tp1_p, t1_lbl + " (1:" + str.tostring(rr1, "0.0") + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bull, size=font_sz)
+                                    p.lb_tp2 := label.new(end_t, tp2_p, t2_lbl + " (1:" + str.tostring(rr2, "0.0") + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bull, size=font_sz)
 
                     if not plan_created
                         pend.clear_drawings()
@@ -2433,14 +2601,15 @@ if valid_tf and barstate.isconfirmed
         sig_sell_valid := f_process_pending(s_pend, plan, false, pl_mss, mss_piv_t, bear_disp_c, bear_fvg_now, low[2], high,    last_bear_erl_bar, last_bear_irl_bar, htf_bf_top)
 
     // Tandai broken / ter-mitigasi (tetap hangat sebelum & sesudah masuk in_calc_win)
-    if not na(down_run_open) and not down_run_broken and bar_index > down_run_bar and close > down_run_open
-        down_run_broken := true
-    if not na(up_run_open) and not up_run_broken and bar_index > up_run_bar and close < up_run_open
-        up_run_broken := true
-    if not na(act_bear_fvg_top) and close > act_bear_fvg_top
-        act_bear_fvg_top := na
-    if not na(act_bull_fvg_bot) and close < act_bull_fvg_bot
-        act_bull_fvg_bot := na
+    if in_warm_win
+        if not na(down_run_open) and not down_run_broken and bar_index > down_run_bar and close > down_run_open
+            down_run_broken := true
+        if not na(up_run_open) and not up_run_broken and bar_index > up_run_bar and close < up_run_open
+            up_run_broken := true
+        if not na(act_bear_fvg_top) and close > act_bear_fvg_top
+            act_bear_fvg_top := na
+        if not na(act_bull_fvg_bot) and close < act_bull_fvg_bot
+            act_bull_fvg_bot := na
 
 // ============================================================================
 // 10. RENDER SISI KANAN + AUTO-STAGGER ANTI-TUMPUK (LANE 6..40 BAR)
@@ -2464,19 +2633,23 @@ if barstate.islast
         if not na(plan.ln_ent)
             int t_e = time + f_stagger_x(plan.entry, extend_bars, min_v_gap) * bar_ms
             line.set_x2(plan.ln_ent, t_e)
-            label.set_x(plan.lb_ent, t_e)
+            if not na(plan.lb_ent)
+                label.set_x(plan.lb_ent, t_e)
         if not na(plan.ln_sl)
             int t_s = time + f_stagger_x(plan.sl, extend_bars, min_v_gap) * bar_ms
             line.set_x2(plan.ln_sl, t_s)
-            label.set_x(plan.lb_sl, t_s)
+            if not na(plan.lb_sl)
+                label.set_x(plan.lb_sl, t_s)
         if not na(plan.ln_tp1)
             int t_1 = time + f_stagger_x(plan.tp1, extend_bars, min_v_gap) * bar_ms
             line.set_x2(plan.ln_tp1, t_1)
-            label.set_x(plan.lb_tp1, t_1)
+            if not na(plan.lb_tp1)
+                label.set_x(plan.lb_tp1, t_1)
         if not na(plan.ln_tp2)
             int t_2 = time + f_stagger_x(plan.tp2, extend_bars, min_v_gap) * bar_ms
             line.set_x2(plan.ln_tp2, t_2)
-            label.set_x(plan.lb_tp2, t_2)
+            if not na(plan.lb_tp2)
+                label.set_x(plan.lb_tp2, t_2)
 
     bool ok_irl_b = valid_tf and show_htf_irl and not na(htf_bf_top) and not na(htf_bf_bot) and not na(htf_bf_t)
     bool ok_irl_s = valid_tf and show_htf_irl and not na(htf_sf_top) and not na(htf_sf_bot) and not na(htf_sf_t)

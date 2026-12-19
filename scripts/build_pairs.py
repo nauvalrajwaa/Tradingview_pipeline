@@ -27,8 +27,8 @@ COMPONENT_SPECS: tuple[tuple[str, Path, str, str], ...] = (
 )
 
 BACKTEST_PAIR_META: dict[str, tuple[str, str]] = {
-    "xauusd": ("XAU.BT", "[XAU] Funded Backtest Fast v1: ICT Gold + Pair/Triad SMT Stats"),
-    "nasdaq": ("NQ.BT", "[NQ] Funded Backtest Fast v1: ICT Index + GxT Triad SMT Stats"),
+    "xauusd": ("XAU.BT", "[XAU] Funded Backtest Full v2: ICT Gold + Pair/Triad SMT"),
+    "nasdaq": ("NQ.BT", "[NQ] Funded Backtest Full v2: ICT Index + GxT Triad SMT"),
 }
 
 
@@ -41,10 +41,10 @@ def build_backtest_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]:
     else:
         tag = str(preset.get("pair", pair)).upper()
         short_title = f"{tag[:7]}.BT"
-        full_title = f"[{tag}] Funded Backtest Fast v1: ICT + GxT Triad Stats"
+        full_title = f"[{tag}] Funded Backtest Full v2: ICT + GxT Triad SMT"
     bt_preset["indicator_decl"] = (
         f'indicator("{full_title}", shorttitle="{short_title}", overlay=true, '
-        "max_boxes_count=200, max_labels_count=200, max_lines_count=50)"
+        "max_lines_count=500, max_labels_count=500, max_boxes_count=500, calc_bars_count=3000)"
     )
     return bt_preset
 

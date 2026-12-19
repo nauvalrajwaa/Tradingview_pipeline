@@ -16,7 +16,16 @@ LOGGER = logging.getLogger("lint_pine")
 
 MAX_SECURITY_CALLS = 40
 ALLOWED_TA_FUNCS: frozenset[str] = frozenset(
-    {"f_htf_bias", "f_htf_irl_fvg", "f_track_sess", "f_track_sess_erl"}
+    {
+        "f_htf_bias",
+        "f_htf_irl_fvg",
+        "f_htf_irl_step",
+        "f_htf_bias_and_irl",
+        "f_daily_bundle",
+        "f_htf_daily_bundle",
+        "f_track_sess",
+        "f_track_sess_erl",
+    }
 )
 SHARED_SESSION_AND_GATE_KEYS: tuple[str, ...] = (
     "adr_mode",
@@ -46,7 +55,8 @@ MAX_SHORTTITLE_LEN = 10
 SECURITY_CALL_RE = re.compile(r"\brequest\.security\s*\(")
 SERIES_SENSITIVE_RE = re.compile(r"\b(ta\.[A-Za-z0-9_]+|request\.security|timeframe\.change)\s*\(")
 FUNC_DECL_RE = re.compile(r"^(?:export\s+)?(?:method\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(.*\)\s*=>")
-COND_START_RE = re.compile(r"^(?:if|else\s+if|else|for|while)\b")
+COND_START_RE = re.compile(r"^(?:if|else\s+if|else)\b")
+LOOP_START_RE = re.compile(r"^(?:for|while)\b")
 INPUT_ASSIGN_RE = re.compile(
     r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(input\.[A-Za-z0-9_]+)\s*\("
 )
@@ -194,9 +204,15 @@ def check_balanced_delimiters(lines: list[str], path: Path) -> list[LintIssue]:
 
 
 def check_series_and_blocks(lines: list[str], path: Path) -> list[LintIssue]:
-    """Check for `ta.*`, `request.security()`, or `timeframe.change()` inside conditionals."""
+    """Check `ta.*`/`timeframe.change()` in blocks and `request.security()` in loops/helpers.
+
+    Pine Script v6 enables `dynamic_requests=true` by default, so top-level `if`/`else`
+    gating of `request.security()` (e.g. skipping disabled SMT peers) is legal, whereas
+    calling `request.security()` inside loops or user helpers, or calling `ta.*` /
+    `timeframe.change()` inside any conditional/loop, remains forbidden.
+    """
     issues: list[LintIssue] = []
-    # Stack entries: (indent, kind, name) where kind in {"func", "cond"}
+    # Stack entries: (indent, kind, name) where kind in {"func", "cond", "loop"}
     block_stack: list[tuple[int, str, str]] = []
     paren_depth = 0
 
@@ -214,13 +230,40 @@ def check_series_and_blocks(lines: list[str], path: Path) -> list[LintIssue]:
             func_match = FUNC_DECL_RE.match(stripped)
             if func_match is not None:
                 block_stack.append((indent, "func", func_match.group(1)))
+            elif LOOP_START_RE.match(stripped):
+                block_stack.append((indent, "loop", "loop"))
             elif COND_START_RE.match(stripped):
                 block_stack.append((indent, "cond", "cond"))
 
         for match in SERIES_SENSITIVE_RE.finditer(code):
             call_name = match.group(1)
+            in_loop = any(kind == "loop" for _, kind, _ in block_stack)
             in_cond = any(kind == "cond" for _, kind, _ in block_stack)
-            if in_cond:
+            in_func = any(kind == "func" for _, kind, _ in block_stack)
+
+            if call_name == "request.security":
+                if in_loop:
+                    issues.append(
+                        LintIssue(
+                            path,
+                            line_no,
+                            "request.security() inside loop block risks runtime/call-budget blowup",
+                        )
+                    )
+                    continue
+                if in_func:
+                    issues.append(
+                        LintIssue(
+                            path,
+                            line_no,
+                            "request.security() should not be nested inside user helper functions",
+                        )
+                    )
+                    continue
+                # Pine v6 dynamic_requests permits top-level `if`/`else` guards.
+                continue
+
+            if in_cond or in_loop:
                 issues.append(
                     LintIssue(
                         path,
@@ -260,14 +303,18 @@ def check_security_calls(lines: list[str], path: Path) -> list[LintIssue]:
             continue
         sec_count += len(matches)
 
-        if ("f_htf_bias(" in code or "f_htf_irl_fvg(" in code) and (
-            "barmerge.lookahead_off" in code
-        ):
+        if (
+            "f_htf_bias(" in code
+            or "f_htf_irl_fvg(" in code
+            or "f_htf_bias_and_irl(" in code
+            or "f_daily_bundle(" in code
+            or "f_htf_daily_bundle(" in code
+        ) and ("barmerge.lookahead_off" in code):
             issues.append(
                 LintIssue(
                     path,
                     line_no,
-                    "Forbidden lookahead=barmerge.lookahead_off on f_htf_bias()/f_htf_irl_fvg()",
+                    "Forbidden lookahead=barmerge.lookahead_off on HTF bias/IRL helper",
                 )
             )
 
@@ -291,6 +338,7 @@ LOCAL_VAR_DECL_RE = re.compile(
     r"^(?:var\s+)?(?:int|float|bool|string|color|line|label|box|table|array<[^>]+>|[A-Z]\w*)\s+"
     r"([A-Za-z_][A-Za-z0-9_]*)\s*="
 )
+LOCAL_SHADOW_RE = re.compile(r"^(?:var\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)")
 TUPLE_DECL_RE = re.compile(r"^\[([^\]]+)\]\s*=")
 FOR_LOOP_RE = re.compile(r"^for\s+([A-Za-z_][A-Za-z0-9_]*)\s*=")
 SCALAR_MUT_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s*(?::=|\+=|-=|\*=|/=)")
@@ -330,6 +378,9 @@ def check_outer_scalar_mutations(lines: list[str], path: Path) -> list[LintIssue
             loc_m = LOCAL_VAR_DECL_RE.match(stripped)
             if loc_m is not None:
                 fn_locals.add(loc_m.group(1))
+            shd_m = LOCAL_SHADOW_RE.match(stripped)
+            if shd_m is not None:
+                fn_locals.add(shd_m.group(1))
             tup_m = TUPLE_DECL_RE.match(stripped)
             if tup_m is not None:
                 for var in tup_m.group(1).split(","):
@@ -352,6 +403,74 @@ def check_outer_scalar_mutations(lines: list[str], path: Path) -> list[LintIssue
     return issues
 
 
+TOSTRING_FMT_RE = re.compile(r'\bstr\.tostring\s*\([^,]+,\s*"([^"]*)"\s*\)')
+TRAILING_OP_RE = re.compile(r"(?:\+|\-|\*|/|and|or|\?|:)\s*$")
+
+
+def check_multiline_indent(lines: list[str], path: Path) -> list[LintIssue]:
+    """Flag Pine v6 illegal multiple-of-4 continuation indents outside parentheses/brackets."""
+    issues: list[LintIssue] = []
+    delim_depth = 0
+    prev_was_wrap = False
+    stmt_indent = 0
+
+    for line_no, raw_line in enumerate(lines, start=1):
+        code = strip_comments_and_strings(raw_line, preserve_strings=False)
+        stripped = code.strip()
+        if not stripped:
+            prev_was_wrap = False
+            continue
+
+        indent = len(code) - len(code.lstrip(" "))
+        if prev_was_wrap and delim_depth == 0:
+            rel_indent = indent - stmt_indent
+            if rel_indent > 0 and rel_indent % 4 == 0:
+                issues.append(
+                    LintIssue(
+                        path,
+                        line_no,
+                        f"Pine v6 forbids multiple-of-4 continuation indent (+{rel_indent}) "
+                        f"outside parentheses/brackets; wrap expression in (...)",
+                    )
+                )
+
+        if not prev_was_wrap and delim_depth == 0:
+            stmt_indent = indent
+
+        delim_depth += code.count("(") + code.count("[") - code.count(")") - code.count("]")
+        if delim_depth < 0:
+            delim_depth = 0
+        prev_was_wrap = delim_depth == 0 and bool(TRAILING_OP_RE.search(stripped))
+
+    return issues
+
+
+def check_tostring_formats(lines: list[str], path: Path) -> list[LintIssue]:
+    """Flag invalid DecimalFormat patterns in `str.tostring(val, "fmt")`."""
+    issues: list[LintIssue] = []
+    for line_no, raw_line in enumerate(lines, start=1):
+        code = strip_comments_and_strings(raw_line, preserve_strings=True)
+        for match in TOSTRING_FMT_RE.finditer(code):
+            fmt = match.group(1)
+            if fmt.count(";") >= 2:
+                issues.append(
+                    LintIssue(
+                        path,
+                        line_no,
+                        f"Invalid str.tostring() format {fmt!r}: DecimalFormat allows at most one ';'",
+                    )
+                )
+            if re.search(r"[1-9]", fmt):
+                issues.append(
+                    LintIssue(
+                        path,
+                        line_no,
+                        f"Invalid str.tostring() format {fmt!r}: use '0' or '#', not digits 1-9",
+                    )
+                )
+    return issues
+
+
 def lint_pine_file(path: Path) -> list[LintIssue]:
     """Run all file-level static checks on a single `.pine` file."""
     issues: list[LintIssue] = []
@@ -367,6 +486,8 @@ def lint_pine_file(path: Path) -> list[LintIssue]:
     issues.extend(check_security_calls(lines, path))
     issues.extend(check_series_and_blocks(lines, path))
     issues.extend(check_outer_scalar_mutations(lines, path))
+    issues.extend(check_multiline_indent(lines, path))
+    issues.extend(check_tostring_formats(lines, path))
 
     for line_no, raw_line in enumerate(lines, start=1):
         code_no_str = strip_comments_and_strings(raw_line, preserve_strings=False)

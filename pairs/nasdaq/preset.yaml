@@ -32,7 +32,7 @@ compass:
   ext_erl_base: 48
 
 trigger:
-  indicator_decl: 'indicator("[NQ] Funded Trigger v6: ICT Index + GxT Triad SMT + Gatekeeper", shorttitle="NQ.Trig", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=50)'
+  indicator_decl: 'indicator("[NQ] Funded Trigger v6.2: ICT Index + GxT Triad SMT + Gatekeeper", shorttitle="NQ.Trig", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=200, calc_bars_count=2000)'
   gate_mode: "Hard Block (Stop Signal)"
   adr_mode: "CAUTION"
   adr_avoid_pct: 100.0
