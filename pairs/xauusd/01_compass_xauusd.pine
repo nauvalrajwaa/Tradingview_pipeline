@@ -2,7 +2,7 @@
 // AUTO-GENERATED PAIR BUNDLE: XAUUSD (1.Compass)
 // Source: core/compass_map.pine + pairs/xauusd/preset.yaml — DO NOT EDIT MANUALLY
 // Rebuild: python3 scripts/build_pairs.py --pairs xauusd
-indicator("[XAU] Funded Compass v3: ICT Gold + Gatekeeper + ERL & PO3", shorttitle="[XAU] 1.Compass", overlay=true, max_lines_count=400, max_labels_count=400)
+indicator("[XAU] Funded Compass v3: ICT Gold + Gatekeeper + ERL & PO3", shorttitle="XAU.Comp", overlay=true, max_lines_count=400, max_labels_count=400)
 
 // ============================================================================
 // 1. INPUT PENGATURAN
@@ -127,7 +127,7 @@ float d_ph       = cur_sec > 86400 ? na : d_ph_r
 float d_pl       = cur_sec > 86400 ? na : d_pl_r
 float d_adr      = cur_sec > 86400 ? na : d_adr_r
 float d_prev_rng = cur_sec > 86400 ? na : d_prev_rng_r
-bool  d_prev_in  = cur_sec > 86400 ? false : nz(d_prev_in_r, false)
+bool  d_prev_in  = cur_sec > 86400 ? false : d_prev_in_r
 float d_open     = cur_sec > 86400 ? na : d_open_r
 int   bias_d     = cur_sec > 86400 ? 0 : nz(bias_d_raw, 0)
 int   bias_4h    = cur_sec > 14400 ? 0 : nz(bias_4h_raw, 0)
@@ -426,7 +426,7 @@ else if is_adr_caut
 else if is_post_exp
     daily_caut   := true
     daily_reason := "CAUTION: POST-EXP (" + str.tostring(prev_exp_val, "0") + "%)"
-else if nz(d_prev_in, false)
+else if d_prev_in
     daily_caut   := true
     daily_reason := "CAUTION: PREV INSIDE DAY"
 else if d4_conflict

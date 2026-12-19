@@ -40,6 +40,9 @@ SHARED_SESSION_AND_GATE_KEYS: tuple[str, ...] = (
 )
 
 DEPRECATED_V5_RE = re.compile(r"(?<![.\w])(study|security|iff|tostring)\s*\(")
+NZ_BOOL_RE = re.compile(r"\bnz\s*\([^)]*,\s*(?:true|false)\s*\)")
+SHORTTITLE_RE = re.compile(r'\bshorttitle\s*=\s*"([^"]*)"')
+MAX_SHORTTITLE_LEN = 10
 SECURITY_CALL_RE = re.compile(r"\brequest\.security\s*\(")
 SERIES_SENSITIVE_RE = re.compile(r"\b(ta\.[A-Za-z0-9_]+|request\.security|timeframe\.change)\s*\(")
 FUNC_DECL_RE = re.compile(r"^(?:export\s+)?(?:method\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(.*\)\s*=>")
@@ -304,6 +307,25 @@ def lint_pine_file(path: Path) -> list[LintIssue]:
                     path,
                     line_no,
                     f"Deprecated Pine v4/v5 function '{dep_match.group(1)}()' found",
+                )
+            )
+        if NZ_BOOL_RE.search(code_no_str) is not None:
+            issues.append(
+                LintIssue(
+                    path,
+                    line_no,
+                    "Pine v6 forbids nz() with bool replacement (CE10123); bool cannot be na",
+                )
+            )
+        code_with_str = strip_comments_and_strings(raw_line, preserve_strings=True)
+        st_match = SHORTTITLE_RE.search(code_with_str)
+        if st_match is not None and len(st_match.group(1)) > MAX_SHORTTITLE_LEN:
+            issues.append(
+                LintIssue(
+                    path,
+                    line_no,
+                    f"shorttitle {st_match.group(1)!r} is {len(st_match.group(1))} chars "
+                    f"(max {MAX_SHORTTITLE_LEN})",
                 )
             )
 

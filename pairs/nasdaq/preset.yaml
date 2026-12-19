@@ -4,7 +4,7 @@ broker_family: OANDA
 timezone: America/New_York
 
 compass:
-  indicator_decl: 'indicator("[NQ] Funded Compass v3: ICT Index + Macros + RTH & PO3", shorttitle="[NQ] 1.Compass", overlay=true, max_lines_count=400, max_labels_count=400)'
+  indicator_decl: 'indicator("[NQ] Funded Compass v3: ICT Index + Macros + RTH & PO3", shorttitle="NQ.Comp", overlay=true, max_lines_count=400, max_labels_count=400)'
   adr_avoid_pct: 100.0
   adr_mode: "CAUTION"
   sd_pd_mode: "AVOID"
@@ -32,7 +32,7 @@ compass:
   ext_erl_base: 48
 
 trigger:
-  indicator_decl: 'indicator("[NQ] Funded Trigger v6: ICT Index + GxT Triad SMT + Gatekeeper", shorttitle="[NQ] 2.Trigger", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=50)'
+  indicator_decl: 'indicator("[NQ] Funded Trigger v6: ICT Index + GxT Triad SMT + Gatekeeper", shorttitle="NQ.Trig", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=50)'
   gate_mode: "Hard Block (Stop Signal)"
   adr_mode: "CAUTION"
   adr_avoid_pct: 100.0

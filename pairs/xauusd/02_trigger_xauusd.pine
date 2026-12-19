@@ -2,7 +2,7 @@
 // AUTO-GENERATED PAIR BUNDLE: XAUUSD (2.Trigger)
 // Source: core/trigger_position.pine + pairs/xauusd/preset.yaml — DO NOT EDIT MANUALLY
 // Rebuild: python3 scripts/build_pairs.py --pairs xauusd
-indicator("[XAU] Funded Trigger v6: ICT Gold + Triad/Pair SMT + Gatekeeper", shorttitle="[XAU] 2.Trigger", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=50)
+indicator("[XAU] Funded Trigger v6: ICT Gold + Triad/Pair SMT + Gatekeeper", shorttitle="XAU.Trig", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=50)
 
 // ============================================================================
 // 1. INPUT PENGATURAN
@@ -347,7 +347,7 @@ float d_ph_sec   = cur_tf_sec > 86400 ? na : d_ph_sec_r
 float d_pl_sec   = cur_tf_sec > 86400 ? na : d_pl_sec_r
 float d_adr      = cur_tf_sec > 86400 ? na : d_adr_r
 float d_prev_rng = cur_tf_sec > 86400 ? na : d_prev_rng_r
-bool  d_prev_in  = cur_tf_sec > 86400 ? false : nz(d_prev_in_r, false)
+bool  d_prev_in  = cur_tf_sec > 86400 ? false : d_prev_in_r
 [raw_c1o, raw_c1h, raw_c1l, raw_c1c, c1_t] = request.security(sym_comp1, timeframe.period, [open, high, low, close, time], lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
 [raw_c2o, raw_c2h, raw_c2l, raw_c2c, c2_t] = request.security(sym_comp2, timeframe.period, [open, high, low, close, time], lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
 
@@ -534,7 +534,7 @@ bool is_sd_pd_hit   = pdh_sw and pdl_sw
 bool is_sd_asia_hit = not asia_live and asia_td == td_key and asia_h_sw and asia_l_sw and asia_rng_pct >= sd_asia_min_adr
 bool is_fri_hit     = avoid_fri_pm and ny_dow == dayofweek.friday and ny_hr >= fri_pm_hour
 bool is_post_exp    = prev_exp_val >= 150.0
-bool is_prev_in     = nz(d_prev_in, false)
+bool is_prev_in     = d_prev_in
 
 bool gate_daily_avd  = manual_news_avd or (adr_mode == "AVOID" and is_adr_hit) or (sd_pd_mode == "AVOID" and is_sd_pd_hit) or (sd_asia_mode == "AVOID" and is_sd_asia_hit) or is_fri_hit
 bool gate_daily_caut = (adr_mode == "CAUTION" and is_adr_hit) or (sd_pd_mode == "CAUTION" and is_sd_pd_hit) or (sd_asia_mode == "CAUTION" and is_sd_asia_hit) or is_post_exp or is_prev_in
