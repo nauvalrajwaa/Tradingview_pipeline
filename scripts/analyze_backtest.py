@@ -254,6 +254,19 @@ def extract_legs(xlsx_path: Path) -> tuple[list[LegRecord], dict[str, str]]:
             continue
         ent_r = pair["entry"]
         ext_r = pair["exit"]
+        exit_date_raw = get_col(ext_r, "date")
+        exit_sig_raw = str(get_col(ext_r, "signal") or "").strip()
+        if (
+            exit_date_raw is None
+            or str(exit_date_raw).strip().lower() == "open"
+            or exit_sig_raw.lower() == "open"
+        ):
+            LOGGER.warning(
+                "Skipping unclosed 'Open' leg #%d in %s (chunk boundary)",
+                t_num,
+                xlsx_path.name,
+            )
+            continue
         t_type = str(get_col(ent_r, "type") or "").lower()
         direction = "BUY" if "long" in t_type else "SELL"
 
@@ -263,9 +276,9 @@ def extract_legs(xlsx_path: Path) -> tuple[list[LegRecord], dict[str, str]]:
                 trade_num=t_num,
                 direction=direction,
                 entry_dt=parse_excel_datetime(get_col(ent_r, "date")),
-                exit_dt=parse_excel_datetime(get_col(ext_r, "date")),
+                exit_dt=parse_excel_datetime(exit_date_raw),
                 entry_signal=str(get_col(ent_r, "signal") or "").strip(),
-                exit_signal=str(get_col(ext_r, "signal") or "").strip(),
+                exit_signal=exit_sig_raw,
                 entry_price=parse_float(get_col(ent_r, "price")),
                 exit_price=parse_float(get_col(ext_r, "price")),
                 qty=parse_float(get_col(ent_r, "size (qty)", "contracts")),
@@ -452,15 +465,24 @@ def compute_stats(r_series: list[float]) -> dict[str, float]:
     }
 
 
-def format_breakdown_table(title: str, groups: dict[str, list[SetupTrade]]) -> str:
-    """Render a Markdown breakdown table sorted by setup count descending."""
+def format_breakdown_table(
+    title: str,
+    groups: dict[str, list[SetupTrade]],
+    preserve_order: bool = False,
+) -> str:
+    """Render a Markdown breakdown table (count-descending or insertion order)."""
     lines = [
         f"### {title}",
         "",
         "| Kategori | Setups | TP1+ Win% | TP2 Win% | Net R | Avg R | PF | Avg MFE (R) | Avg Dur (bar) |",
         "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
-    for label, items in sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+    ordered = (
+        list(groups.items())
+        if preserve_order
+        else sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+    )
+    for label, items in ordered:
         st = compute_stats([t.net_r for t in items])
         tp1_wins = sum(1 for t in items if t.outcome in ("TP1+TP2", "TP1+BE", "TP1+SL", "TP1_FULL"))
         tp2_wins = sum(1 for t in items if t.outcome in ("TP1+TP2", "TP2_FULL"))
@@ -648,7 +670,13 @@ def render_report(
         )
         by_core_sess[core_lbl].append(t)
 
-    lines.append(format_breakdown_table("By Month (Chronological Equity Regime)", dict(sorted(by_month.items()))))
+    lines.append(
+        format_breakdown_table(
+            "By Month (Chronological Equity Regime)",
+            dict(sorted(by_month.items())),
+            preserve_order=True,
+        )
+    )
     lines.append(format_breakdown_table("By Core vs Non-Core Sessions", by_core_sess))
     lines.append(format_breakdown_table("By 3 Major Sessions (ASIA / LDN / NY)", by_sess_maj))
     lines.append(format_breakdown_table("By Sub-Session", by_sess_det))

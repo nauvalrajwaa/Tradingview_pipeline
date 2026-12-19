@@ -6,13 +6,17 @@ Karena akun TradingView **Essential** membatasi histori intraday per ekspor (`10
 backtest/exports/
 ├── xauusd/
 │   ├── m3/       # Ekspor split M3 XAUUSD (per ~1 bulan / 10K bar)
-│   ├── m5/       # Ekspor split M5 XAUUSD (per ~2 bulan / 10K bar)
+│   ├── m5/
+│   │   ├── v3_baseline/   # 4 chunk v3.0 (4H+1H Aligned, Mei–Des 2026)
+│   │   └── v31_r5/        # 8 chunk v3.1 (Okt 2025–Des 2026)
 │   └── m15/      # Ekspor split M15 XAUUSD (per ~6 bulan / 10K bar)
 └── nasdaq/
     ├── m3/       # Ekspor split M3 NASDAQ
     ├── m5/       # Ekspor split M5 NASDAQ
     └── m15/      # Ekspor split M15 NASDAQ
 ```
+
+> **Penting Saat Update Versi di TradingView**: Setiap kali mengganti kode `03_backtest_*.pine` (mis. `v3.0 → v3.1`) di chart yang sama, **klik *Settings → Defaults → Reset settings*** (atau hapus lalu tambahkan ulang strategi) karena TradingView menyimpan override input lama berdasarkan posisi urutan. Tanpa reset, penambahan input baru (seperti `sb_scope`) dapat menggeser dropdown di bawahnya (mis. `Mode Alignment Bias HTF` bergeser ke `4H Only`).
 
 ## Konvensi Penamaan File (Disarankan)
 Format bebas selama tetap `.xlsx` asli dari TradingView Strategy Tester, misalnya:
