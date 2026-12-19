@@ -7,9 +7,9 @@ backtest/exports/
 ├── xauusd/
 │   ├── m3/       # Ekspor split M3 XAUUSD (per ~1 bulan / 10K bar)
 │   ├── m5/
-│   │   ├── v3_baseline/   # 4 chunk v3.0 (4H+1H Aligned, Mei–Des 2026)
-│   │   ├── v31_4h_only/   # 8 chunk v3.1 (4H Only [shifted], Okt 2025–Des 2026)
-│   │   └── v31_4h1h/      # (Berikutnya) 8 chunk v3.1 (4H+1H Aligned + friction)
+│   │   ├── v3_baseline/   # 4 chunk v3.0 (4H+1H Aligned, Mei–Des 2026, N=32)
+│   │   ├── v31_4h_only/   # 8 chunk v3.1 (4H Only [shifted], Okt 2025–Des 2026, N=162)
+│   │   └── v31_4h1h/      # 8 chunk v3.1 (4H+1H Aligned + FX:XAGUSD, Okt 2025–Des 2026, N=59)
 │   └── m15/      # Ekspor split M15 XAUUSD (per ~6 bulan / 10K bar)
 └── nasdaq/
     ├── m3/       # Ekspor split M3 NASDAQ
