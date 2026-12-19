@@ -10,7 +10,8 @@ Pipeline pengembangan indikator **TradingView Pine Script v6** berbasis metode *
 | Slot Chart | Indikator | Peran | Versi & Budget |
 | :--- | :--- | :--- | :--- |
 | **Slot 1** | **Funded Compass (`1.Compass`)** | Gatekeeper harian (`AVOID`/`CAUTION`/`Off`), Kill Zones (`Asia`/`LDN`/`NY AM`/`LDN Close`/`NY PM`), Silver Bullet, ICT Macros, ADR, PO3 (`TDO` + `08:20`/`08:30`/`09:30` Open), `NWOG`/`NDOG`, HTF Bias (`D/4H/1H`), Seek & Destroy, ERL (`PWH/L`, `PDH/L`, Session H/L, `Prev RTH H/L`) | **v3** (`5/40` `request.security`, lane kanan `48+`) |
-| **Slot 2** | **Funded Trigger (`2.Trigger`)** | Gatekeeper terpadu (`Hard Block`/`Soft Warning`/`Off`), Multi-TF Bias (`1H`/`4H+1H`/`D+4H+1H`/`Custom`), HTF IRL FVG non-repainting, Sweep/Turtle Soup/IRL Tap, Anti-Run, `tCISD`/`iFVG`, Mandatory `MSS`, **GxT Triad SMT** (`SSMT` + `Close Proximity` + `SMT Break Reversal` + `Strength Switch / SS PSP`), Entry (`FVG Edge`/`50% CE`/`OTE 0.65`), ATR/Point SL Buffer, True Break-Even, Hybrid TP (`DOL + StdDev`) | **v6.0** (`8/40` `request.security`, lane kanan `6..40`) |
+| **Slot 2 (Live)** | **Funded Trigger (`2.Trigger`)** | Gatekeeper terpadu (`Hard Block`/`Soft Warning`/`Off`), Multi-TF Bias (`1H`/`4H+1H`/`D+4H+1H`/`Custom`), HTF IRL FVG non-repainting, Sweep/Turtle Soup/IRL Tap, Anti-Run, `tCISD`/`iFVG`, Mandatory `MSS`, **GxT Triad SMT** (`SSMT` + `Close Proximity` + `SMT Break Reversal` + `Strength Switch / SS PSP`), Entry (`FVG Edge`/`50% CE`/`OTE 0.65`), ATR/Point SL Buffer, True Break-Even, Hybrid TP (`DOL + StdDev`), `bt_compact_hist` anti-timeout | **v6.1 Fast** (`7/40` `request.security`, 3 tz calls/bar, lane kanan `6..40`) |
+| **Backtest (Swap Slot 2)** | **Funded Backtest Fast (`3.Backtest`)** | Skrip khusus backtest cepat di akun Free (5.000–10.000+ bar M1/M5/M15/M30 tanpa timeout): pure-math R0–R3 + GxT Triad SMT + True BE, dashboard statistik lengkap (Net R, Avg R, PF, Win% TP1+/TP2, Max DD, Breakdown Rank S/A/B & SMT), plus box TP/SL ringkas untuk `max_vis_trades` trade terakhir | **v1 Fast** (`7/40` `request.security`, 3 tz calls/bar, `XAU.BT` / `NQ.BT`) |
 
 ## Struktur Repositori
 
@@ -18,18 +19,21 @@ Pipeline pengembangan indikator **TradingView Pine Script v6** berbasis metode *
 Tradingview_pipeline/
 ├── core/                         # Single Source of Truth (Pine v6 kanonik)
 │   ├── compass_map.pine          # Funded Compass v3 (26 @preset keys)
-│   └── trigger_position.pine     # Funded Trigger v6.0 (48 @preset keys, UDT refactored)
+│   ├── trigger_position.pine     # Funded Trigger v6.1 Fast (48 @preset keys, UDT refactored)
+│   └── backtest_lite.pine        # Funded Backtest Fast v1 (47 @preset keys, stats + light TP/SL boxes)
 ├── pairs/
 │   ├── xauusd/                   # Pair 1: Gold (XAUUSD — Pair/Triad SMT, COMEX 08:20)
 │   │   ├── README.md
 │   │   ├── preset.yaml
-│   │   ├── 01_compass_xauusd.pine   # Siap copy-paste (auto-generated)
-│   │   └── 02_trigger_xauusd.pine   # Siap copy-paste (auto-generated)
+│   │   ├── 01_compass_xauusd.pine   # Live Slot 1 (XAU.Comp)
+│   │   ├── 02_trigger_xauusd.pine   # Live Slot 2 (XAU.Trig)
+│   │   └── 03_backtest_xauusd.pine  # Fast Backtest & Stats (XAU.BT)
 │   └── nasdaq/                   # Pair 2: NASDAQ (US100/NAS100 — Index KZ, GxT Triad SMT)
 │       ├── README.md
 │       ├── preset.yaml
-│       ├── 01_compass_nasdaq.pine   # Siap copy-paste (auto-generated)
-│       └── 02_trigger_nasdaq.pine   # Siap copy-paste (auto-generated)
+│       ├── 01_compass_nasdaq.pine   # Live Slot 1 (NQ.Comp)
+│       ├── 02_trigger_nasdaq.pine   # Live Slot 2 (NQ.Trig)
+│       └── 03_backtest_nasdaq.pine  # Fast Backtest & Stats (NQ.BT)
 ├── backtest/
 │   ├── README.md
 │   └── strategy_mirror.pine      # Mirror strategy() untuk TradingView Strategy Tester

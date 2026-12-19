@@ -2,8 +2,9 @@
 
 Folder ini berisi 2 indikator siap copy-paste untuk chart **XAUUSD** (Slot 1 & Slot 2 TradingView Free), dibangun otomatis dari `core/` + `pairs/xauusd/preset.yaml`:
 
-- `01_compass_xauusd.pine` — `[XAU] 1.Compass` (v3)
-- `02_trigger_xauusd.pine` — `[XAU] 2.Trigger` (v6.0)
+- `01_compass_xauusd.pine` — `XAU.Comp` (v3, Slot 1 Live)
+- `02_trigger_xauusd.pine` — `XAU.Trig` (v6.1 Fast, Slot 2 Live)
+- `03_backtest_xauusd.pine` — `XAU.BT` (v1 Fast Backtest + Stats Dashboard, anti-timeout di akun Free untuk 5.000–10.000+ bar)
 - `preset.yaml` — Seluruh parameter default khusus XAUUSD
 
 ## Ringkasan Preset Default XAUUSD

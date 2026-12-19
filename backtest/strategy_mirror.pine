@@ -131,7 +131,7 @@ string safe_irl_tf   = timeframe.in_seconds(irl_tf_req) >= cur_tf_sec ? irl_tf_r
 string safe_crt_tf   = timeframe.in_seconds(crt_tf) >= cur_tf_sec ? crt_tf : timeframe.period
 
 // ============================================================================
-// 3. DATA HTF BIAS, HTF IRL (STRICTLY CLOSED), ADR/ERL & COMP1/COMP2 (8 CALLS)
+// 3. DATA HTF BIAS, HTF IRL (STRICTLY CLOSED), ADR/ERL & COMP1/COMP2 (7 CALLS)
 // ============================================================================
 f_htf_bias() =>
     var int bias = 0
@@ -216,12 +216,12 @@ f_htf_irl_fvg() =>
 
     [out_bt, out_bb, out_st, out_sb]
 
-int bias_d  = request.security(syminfo.tickerid, safe_bias_d,   f_htf_bias(), lookahead=barmerge.lookahead_on)
+// Total 7 request.security() calls (limit TradingView Free: 40)
 int bias_4h = request.security(syminfo.tickerid, safe_bias_4h,  f_htf_bias(), lookahead=barmerge.lookahead_on)
 int bias_3  = request.security(syminfo.tickerid, safe_bias_tf3, f_htf_bias(), lookahead=barmerge.lookahead_on)
 [htf_bf_top, htf_bf_bot, htf_sf_top, htf_sf_bot] = request.security(syminfo.tickerid, safe_irl_tf, f_htf_irl_fvg(), lookahead=barmerge.lookahead_on)
 [w_ph_sec, w_pl_sec] = request.security(syminfo.tickerid, "W", [high[1], low[1]], lookahead=barmerge.lookahead_on)
-[d_ph_sec_r, d_pl_sec_r, d_adr_r] = request.security(syminfo.tickerid, safe_bias_d, [high[1], low[1], ta.sma(high - low, adr_len)[1]], lookahead=barmerge.lookahead_on)
+[d_ph_sec_r, d_pl_sec_r, d_adr_r, bias_d] = request.security(syminfo.tickerid, safe_bias_d, [high[1], low[1], ta.sma(high - low, adr_len)[1], f_htf_bias()], lookahead=barmerge.lookahead_on)
 float d_ph_sec = cur_tf_sec > 86400 ? na : d_ph_sec_r
 float d_pl_sec = cur_tf_sec > 86400 ? na : d_pl_sec_r
 float d_adr    = cur_tf_sec > 86400 ? na : d_adr_r
@@ -274,32 +274,78 @@ float src2_l = use_body_smt ? math.min(c2_o, c2_c)  : c2_l
 // ============================================================================
 // 4. WAKTU NY, KILL ZONES, GATEKEEPER & SESSION ERL
 // ============================================================================
-int ny_hr  = hour(time, "America/New_York")
-int ny_dow = dayofweek(time, "America/New_York")
+int ny_hr      = hour(time, "America/New_York")
+int ny_min     = minute(time, "America/New_York")
+int ny_dow     = dayofweek(time, "America/New_York")
+int ny_min_day = ny_hr * 60 + ny_min
 
-int td_t   = time + 21600000
-int td_y   = year(td_t, "America/New_York")
-int td_m   = month(td_t, "America/New_York")
-int td_d   = dayofmonth(td_t, "America/New_York")
-int td_key = (td_y - 2000) * 10000 + td_m * 100 + td_d
-int td_min = hour(td_t, "America/New_York") * 60 + minute(td_t, "America/New_York")
+int td_min     = ny_min_day >= 1080 ? (ny_min_day - 1080) : (ny_min_day + 360)
+var int td_key = 0
+bool new_td    = bar_index == 0 or td_min < td_min[1] or (time - time[1]) >= 86400000
+if new_td
+    td_key += 1
 
-bool in_asia_kz  = en_asia_kz and not na(time(timeframe.period, sess_asia, "America/New_York"))
-bool in_ldn_kz   = en_ldn_kz  and not na(time(timeframe.period, sess_ldn,  "America/New_York"))
-bool in_ny_kz    = en_ny_kz   and not na(time(timeframe.period, sess_ny,   "America/New_York"))
-bool in_ldnc_kz  = en_ldnc_kz and not na(time(timeframe.period, sess_ldnc, "America/New_York"))
-bool in_nypm_kz  = en_nypm_kz and not na(time(timeframe.period, sess_nypm, "America/New_York"))
-bool in_sb_ldn   = en_sb and not na(time(timeframe.period, "0300-0400", "America/New_York"))
-bool in_sb_nyam  = en_sb and not na(time(timeframe.period, "1000-1100", "America/New_York"))
-bool in_sb_nypm  = en_sb and not na(time(timeframe.period, "1400-1500", "America/New_York"))
+f_parse_sess(string s) =>
+    int s_m = 0
+    int e_m = 0
+    if str.length(s) >= 9
+        int sh = int(nz(str.tonumber(str.substring(s, 0, 2)), 0))
+        int sm = int(nz(str.tonumber(str.substring(s, 2, 4)), 0))
+        int eh = int(nz(str.tonumber(str.substring(s, 5, 7)), 0))
+        int em = int(nz(str.tonumber(str.substring(s, 7, 9)), 0))
+        s_m := sh * 60 + sm
+        e_m := eh * 60 + em
+    [s_m, e_m]
+
+f_in_sess_fast(int cur_m, int s_m, int e_m) =>
+    s_m == e_m ? false : (s_m < e_m ? (cur_m >= s_m and cur_m < e_m) : (cur_m >= s_m or cur_m < e_m))
+
+var int s_asia_0 = 0
+var int s_asia_1 = 0
+var int s_ldn_0  = 0
+var int s_ldn_1  = 0
+var int s_ny_0   = 0
+var int s_ny_1   = 0
+var int s_ldnc_0 = 0
+var int s_ldnc_1 = 0
+var int s_nypm_0 = 0
+var int s_nypm_1 = 0
+if bar_index == 0
+    [a0, a1]   = f_parse_sess(sess_asia)
+    [l0, l1]   = f_parse_sess(sess_ldn)
+    [n0, n1]   = f_parse_sess(sess_ny)
+    [lc0, lc1] = f_parse_sess(sess_ldnc)
+    [np0, np1] = f_parse_sess(sess_nypm)
+    s_asia_0 := a0
+    s_asia_1 := a1
+    s_ldn_0  := l0
+    s_ldn_1  := l1
+    s_ny_0   := n0
+    s_ny_1   := n1
+    s_ldnc_0 := lc0
+    s_ldnc_1 := lc1
+    s_nypm_0 := np0
+    s_nypm_1 := np1
+
+bool s_asia_in   = f_in_sess_fast(ny_min_day, s_asia_0, s_asia_1)
+bool s_ldn_in    = f_in_sess_fast(ny_min_day, s_ldn_0,  s_ldn_1)
+bool s_ny_in     = f_in_sess_fast(ny_min_day, s_ny_0,   s_ny_1)
+bool s_ldnc_in   = f_in_sess_fast(ny_min_day, s_ldnc_0, s_ldnc_1)
+bool s_nypm_in   = f_in_sess_fast(ny_min_day, s_nypm_0, s_nypm_1)
+bool s_rth_in    = ny_min_day >= 570 and ny_min_day < 960
+
+bool in_asia_kz  = en_asia_kz and s_asia_in
+bool in_ldn_kz   = en_ldn_kz  and s_ldn_in
+bool in_ny_kz    = en_ny_kz   and s_ny_in
+bool in_ldnc_kz  = en_ldnc_kz and s_ldnc_in
+bool in_nypm_kz  = en_nypm_kz and s_nypm_in
+bool in_sb_ldn   = en_sb and ny_min_day >= 180 and ny_min_day < 240
+bool in_sb_nyam  = en_sb and ny_min_day >= 600 and ny_min_day < 660
+bool in_sb_nypm  = en_sb and ny_min_day >= 840 and ny_min_day < 900
 bool in_sb       = in_sb_ldn or in_sb_nyam or in_sb_nypm
-bool in_m1       = en_macros and not na(time(timeframe.period, "0950-1010", "America/New_York"))
-bool in_m2       = en_macros and not na(time(timeframe.period, "1050-1110", "America/New_York"))
-bool in_m3       = en_macros and not na(time(timeframe.period, "1350-1410", "America/New_York"))
-bool in_m4       = en_macros and not na(time(timeframe.period, "1515-1545", "America/New_York"))
-bool in_macros   = in_m1 or in_m2 or in_m3 or in_m4
-bool in_lunch    = not na(time(timeframe.period, "1200-1330", "America/New_York"))
-bool in_rollover = not na(time(timeframe.period, "1600-1800", "America/New_York"))
+bool in_macros   = en_macros and ((ny_min_day >= 590 and ny_min_day < 610) or (ny_min_day >= 650 and ny_min_day < 670) or (ny_min_day >= 830 and ny_min_day < 850) or (ny_min_day >= 915 and ny_min_day < 945))
+bool in_lunch    = ny_min_day >= 720 and ny_min_day < 810
+bool in_rollover = ny_min_day >= 960 and ny_min_day < 1080
 bool in_any_kz   = in_asia_kz or in_ldn_kz or in_ny_kz or in_ldnc_kz or in_nypm_kz or in_sb or in_macros
 
 bool new_week   = timeframe.change("W")
@@ -332,8 +378,7 @@ else
 float act_pdh = na(pd_h) ? d_ph_sec : pd_h
 float act_pdl = na(pd_l) ? d_pl_sec : pd_l
 
-f_track_sess_erl(string sess_str, int cur_td) =>
-    bool in_s  = not na(time(timeframe.period, sess_str, "America/New_York"))
+f_track_sess_erl(bool in_s, int cur_td) =>
     bool was_s = bar_index > 0 and in_s[1]
     var float cur_h   = na
     var float cur_l   = na
@@ -365,11 +410,11 @@ f_track_sess_erl(string sess_str, int cur_td) =>
         l_sw := true
     [hit_h, hit_l, done_h, done_l, h_sw, l_sw, done_td, in_s]
 
-[asia_eh, asia_el, asia_hp, asia_lp, asia_h_sw, asia_l_sw, asia_td, asia_live] = f_track_sess_erl(sess_asia, td_key)
-[ldn_eh,  ldn_el,  ldn_hp,  ldn_lp,  ldn_h_sw,  ldn_l_sw,  ldn_td,  ldn_live]  = f_track_sess_erl(sess_ldn,  td_key)
-[ny_eh,   ny_el,   ny_hp,   ny_lp,   ny_h_sw,   ny_l_sw,   ny_td,   ny_live]   = f_track_sess_erl(sess_ny,   td_key)
-[nypm_eh, nypm_el, nypm_hp, nypm_lp, nypm_h_sw, nypm_l_sw, nypm_td, nypm_live] = f_track_sess_erl(sess_nypm, td_key)
-[rth_eh,  rth_el,  rth_hp,  rth_lp,  rth_h_sw,  rth_l_sw,  rth_td,  rth_live]  = f_track_sess_erl("0930-1600", td_key)
+[asia_eh, asia_el, asia_hp, asia_lp, asia_h_sw, asia_l_sw, asia_td, asia_live] = f_track_sess_erl(s_asia_in, td_key)
+[ldn_eh,  ldn_el,  ldn_hp,  ldn_lp,  ldn_h_sw,  ldn_l_sw,  ldn_td,  ldn_live]  = f_track_sess_erl(s_ldn_in,  td_key)
+[ny_eh,   ny_el,   ny_hp,   ny_lp,   ny_h_sw,   ny_l_sw,   ny_td,   ny_live]   = f_track_sess_erl(s_ny_in,   td_key)
+[nypm_eh, nypm_el, nypm_hp, nypm_lp, nypm_h_sw, nypm_l_sw, nypm_td, nypm_live] = f_track_sess_erl(s_nypm_in, td_key)
+[rth_eh,  rth_el,  rth_hp,  rth_lp,  rth_h_sw,  rth_l_sw,  rth_td,  rth_live]  = f_track_sess_erl(s_rth_in,  td_key)
 
 float today_rng    = nz(cur_d_h - cur_d_l, 0.0)
 float adr_pct      = (not na(d_adr) and d_adr > 0) ? (today_rng / d_adr) * 100.0 : 0.0

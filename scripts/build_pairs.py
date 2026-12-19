@@ -23,7 +23,30 @@ DEFAULT_PAIRS: tuple[str, ...] = ("xauusd", "nasdaq")
 COMPONENT_SPECS: tuple[tuple[str, Path, str, str], ...] = (
     ("compass", Path("core/compass_map.pine"), "01_compass_{pair}.pine", "1.Compass"),
     ("trigger", Path("core/trigger_position.pine"), "02_trigger_{pair}.pine", "2.Trigger"),
+    ("backtest", Path("core/backtest_lite.pine"), "03_backtest_{pair}.pine", "3.Backtest"),
 )
+
+BACKTEST_PAIR_META: dict[str, tuple[str, str]] = {
+    "xauusd": ("XAU.BT", "[XAU] Funded Backtest Fast v1: ICT Gold + Pair/Triad SMT Stats"),
+    "nasdaq": ("NQ.BT", "[NQ] Funded Backtest Fast v1: ICT Index + GxT Triad SMT Stats"),
+}
+
+
+def build_backtest_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]:
+    """Derive `backtest_lite` preset values from `preset['trigger']`, dropping `extend_bars`."""
+    bt_preset = dict(preset["trigger"])
+    bt_preset.pop("extend_bars", None)
+    if pair in BACKTEST_PAIR_META:
+        short_title, full_title = BACKTEST_PAIR_META[pair]
+    else:
+        tag = str(preset.get("pair", pair)).upper()
+        short_title = f"{tag[:7]}.BT"
+        full_title = f"[{tag}] Funded Backtest Fast v1: ICT + GxT Triad Stats"
+    bt_preset["indicator_decl"] = (
+        f'indicator("{full_title}", shorttitle="{short_title}", overlay=true, '
+        "max_boxes_count=200, max_labels_count=200, max_lines_count=50)"
+    )
+    return bt_preset
 
 
 def format_pine_literal(value: Any) -> str:
@@ -215,12 +238,13 @@ def load_preset(preset_path: Path) -> dict[str, Any]:
     return data
 
 
-def build_pair(repo_root: Path, pair: str) -> list[Path]:
-    """Generate both Compass and Trigger Pine Script bundles for a single pair.
+def build_pair(repo_root: Path, pair: str, components: set[str] | None = None) -> list[Path]:
+    """Generate Compass, Trigger, and Backtest Pine Script bundles for a single pair.
 
     Args:
         repo_root: Repository root directory.
         pair: Pair directory name under `pairs/` (e.g., `"xauusd"`).
+        components: Optional subset of component keys to build (`compass`, `trigger`, `backtest`).
 
     Returns:
         List of generated output file paths.
@@ -234,10 +258,17 @@ def build_pair(repo_root: Path, pair: str) -> list[Path]:
     written: list[Path] = []
 
     for section_key, core_rel, out_pattern, comp_label in COMPONENT_SPECS:
+        if components is not None and section_key not in components:
+            continue
         core_path = repo_root / core_rel
+        preset_section = (
+            build_backtest_preset(preset, pair)
+            if section_key == "backtest"
+            else preset[section_key]
+        )
         compiled = build_component(
             core_path=core_path,
-            preset_section=preset[section_key],
+            preset_section=preset_section,
             pair=pair,
             component_label=comp_label,
             core_rel_path=core_rel.as_posix(),
@@ -248,7 +279,7 @@ def build_pair(repo_root: Path, pair: str) -> list[Path]:
         LOGGER.info(
             "Built %s (%d preset keys)",
             out_path.relative_to(repo_root),
-            len(preset[section_key]),
+            len(preset_section),
         )
 
     return written
@@ -266,6 +297,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Pair folders under pairs/ to build (default: xauusd nasdaq).",
     )
     parser.add_argument(
+        "--components",
+        nargs="+",
+        choices=[spec[0] for spec in COMPONENT_SPECS],
+        default=None,
+        help="Optional subset of components to build (default: all).",
+    )
+    parser.add_argument(
         "--root",
         type=Path,
         default=Path(__file__).resolve().parent.parent,
@@ -279,9 +317,10 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     args = parse_args(argv)
     repo_root: Path = args.root.resolve()
+    components = set(args.components) if args.components is not None else None
 
     for pair in args.pairs:
-        build_pair(repo_root, pair)
+        build_pair(repo_root, pair, components=components)
 
     return 0
 

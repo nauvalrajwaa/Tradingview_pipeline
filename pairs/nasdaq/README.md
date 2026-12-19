@@ -2,8 +2,9 @@
 
 Folder ini berisi 2 indikator siap copy-paste yang **sudah dikalibrasi penuh untuk Indeks NASDAQ** (Slot 1 & Slot 2 TradingView Free), dibangun otomatis dari `core/` + `pairs/nasdaq/preset.yaml`:
 
-- `01_compass_nasdaq.pine` — `[NQ] 1.Compass` (v3)
-- `02_trigger_nasdaq.pine` — `[NQ] 2.Trigger` (v6.0)
+- `01_compass_nasdaq.pine` — `NQ.Comp` (v3, Slot 1 Live)
+- `02_trigger_nasdaq.pine` — `NQ.Trig` (v6.1 Fast, Slot 2 Live)
+- `03_backtest_nasdaq.pine` — `NQ.BT` (v1 Fast Backtest + Stats Dashboard, anti-timeout di akun Free untuk 5.000–10.000+ bar)
 - `preset.yaml` — Seluruh parameter default khusus NASDAQ
 
 ## Ringkasan Preset Default NASDAQ (TradingView Free Safe)

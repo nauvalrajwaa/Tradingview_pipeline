@@ -283,6 +283,75 @@ def check_security_calls(lines: list[str], path: Path) -> list[LintIssue]:
     return issues
 
 
+GLOBAL_VAR_DECL_RE = re.compile(
+    r"^(?:var\s+)?(?:(?:int|float|bool|string|color|line|label|box|table|[A-Z]\w*)\s+)?"
+    r"([A-Za-z_][A-Za-z0-9_]*)\s*="
+)
+LOCAL_VAR_DECL_RE = re.compile(
+    r"^(?:var\s+)?(?:int|float|bool|string|color|line|label|box|table|array<[^>]+>|[A-Z]\w*)\s+"
+    r"([A-Za-z_][A-Za-z0-9_]*)\s*="
+)
+TUPLE_DECL_RE = re.compile(r"^\[([^\]]+)\]\s*=")
+FOR_LOOP_RE = re.compile(r"^for\s+([A-Za-z_][A-Za-z0-9_]*)\s*=")
+SCALAR_MUT_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s*(?::=|\+=|-=|\*=|/=)")
+
+
+def check_outer_scalar_mutations(lines: list[str], path: Path) -> list[LintIssue]:
+    """Flag illegal Pine v6 mutations of global scalar variables inside functions/methods."""
+    issues: list[LintIssue] = []
+    globals_var: set[str] = set()
+    in_fn: str | None = None
+    fn_locals: set[str] = set()
+
+    for line_no, raw_line in enumerate(lines, start=1):
+        code = strip_comments_and_strings(raw_line, preserve_strings=False)
+        stripped = code.strip()
+        if not stripped:
+            continue
+        indent = len(code) - len(code.lstrip(" "))
+        if indent == 0:
+            in_fn = None
+            fn_locals = set()
+            fn_match = re.match(
+                r"^(?:export\s+)?(?:method\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)\s*=>",
+                stripped,
+            )
+            if fn_match is not None:
+                in_fn = fn_match.group(1)
+                for arg in fn_match.group(2).split(","):
+                    parts = arg.strip().split()
+                    if parts:
+                        fn_locals.add(parts[-1].split("=")[0])
+            else:
+                g_match = GLOBAL_VAR_DECL_RE.match(stripped)
+                if g_match is not None:
+                    globals_var.add(g_match.group(1))
+        elif in_fn is not None:
+            loc_m = LOCAL_VAR_DECL_RE.match(stripped)
+            if loc_m is not None:
+                fn_locals.add(loc_m.group(1))
+            tup_m = TUPLE_DECL_RE.match(stripped)
+            if tup_m is not None:
+                for var in tup_m.group(1).split(","):
+                    fn_locals.add(var.strip())
+            for_m = FOR_LOOP_RE.match(stripped)
+            if for_m is not None:
+                fn_locals.add(for_m.group(1))
+            mut_m = SCALAR_MUT_RE.match(stripped)
+            if mut_m is not None:
+                var_name = mut_m.group(1)
+                if var_name in globals_var and var_name not in fn_locals:
+                    issues.append(
+                        LintIssue(
+                            path,
+                            line_no,
+                            f"Illegal Pine v6 global scalar mutation '{var_name}' "
+                            f"inside '{in_fn}()'",
+                        )
+                    )
+    return issues
+
+
 def lint_pine_file(path: Path) -> list[LintIssue]:
     """Run all file-level static checks on a single `.pine` file."""
     issues: list[LintIssue] = []
@@ -297,6 +366,7 @@ def lint_pine_file(path: Path) -> list[LintIssue]:
     issues.extend(check_balanced_delimiters(lines, path))
     issues.extend(check_security_calls(lines, path))
     issues.extend(check_series_and_blocks(lines, path))
+    issues.extend(check_outer_scalar_mutations(lines, path))
 
     for line_no, raw_line in enumerate(lines, start=1):
         code_no_str = strip_comments_and_strings(raw_line, preserve_strings=False)
@@ -405,6 +475,8 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
 
     compass_decl, compass_inputs = extract_inputs_and_indicator(compass_path)
     trigger_decl, trigger_inputs = extract_inputs_and_indicator(trigger_path)
+    backtest_path = pair_dir / f"03_backtest_{pair}.pine"
+    expected_bt_shorttitles = {"xauusd": "XAU.BT", "nasdaq": "NQ.BT"}
 
     for label, pine_path, decl, inputs, section in (
         ("compass", compass_path, compass_decl, compass_inputs, preset.get("compass", {})),
@@ -437,6 +509,50 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
                         f"Input '{key}'={inputs[key]!r} mismatches preset.yaml ({expected_val!r})",
                     )
                 )
+
+    if backtest_path.is_file() and isinstance(preset.get("trigger"), dict):
+        bt_decl, bt_inputs = extract_inputs_and_indicator(backtest_path)
+        exp_st = expected_bt_shorttitles.get(pair)
+        if exp_st is not None:
+            st_match = SHORTTITLE_RE.search(bt_decl or "")
+            if st_match is None or st_match.group(1) != exp_st:
+                issues.append(
+                    LintIssue(
+                        backtest_path,
+                        None,
+                        f"Expected backtest shorttitle {exp_st!r} in indicator() declaration",
+                    )
+                )
+        for key, expected_val in preset["trigger"].items():
+            if key in ("indicator_decl", "extend_bars"):
+                continue
+            if key not in bt_inputs:
+                issues.append(
+                    LintIssue(
+                        backtest_path,
+                        None,
+                        f"Missing input '{key}' required by preset.yaml trigger section",
+                    )
+                )
+            elif not values_equal(bt_inputs[key], expected_val):
+                issues.append(
+                    LintIssue(
+                        backtest_path,
+                        None,
+                        f"Input '{key}'={bt_inputs[key]!r} mismatches preset.yaml ({expected_val!r})",
+                    )
+                )
+        for key in SHARED_SESSION_AND_GATE_KEYS:
+            if key in compass_inputs and key in bt_inputs:
+                if not values_equal(compass_inputs[key], bt_inputs[key]):
+                    issues.append(
+                        LintIssue(
+                            backtest_path,
+                            None,
+                            f"Compass vs Backtest mismatch on '{key}': "
+                            f"{compass_inputs[key]!r} vs {bt_inputs[key]!r}",
+                        )
+                    )
 
     for key in SHARED_SESSION_AND_GATE_KEYS:
         if key in compass_inputs and key in trigger_inputs:
