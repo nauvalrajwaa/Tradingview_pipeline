@@ -1,0 +1,22 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Python / Automation (future scripts/)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Local exports & sensitive configs
+.env
+*.local.yaml
+backtest/exports/*.csv
+backtest/exports/*.xlsx
+logs/

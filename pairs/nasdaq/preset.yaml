@@ -1,0 +1,97 @@
+pair: NASDAQ
+asset_class: us_equity_index
+timezone: America/New_York
+status: baseline_v0_needs_calibration
+
+chart_recommendations:
+  primary_symbols_free_tier_safe:
+    - OANDA:NAS100USD
+    - PEPPERSTONE:NAS100
+    - CAPITALCOM:US100
+  avoid_mixed_delay_pairs:
+    - "Never mix real-time CFD (NAS100) with 10m-delayed CME_MINI:ES1! on TradingView Free"
+  execution_timeframes:
+    - 1m
+    - 5m
+    - 15m
+  htf_bias_timeframes:
+    - D
+    - 240
+    - 60
+
+compass:
+  baseline:
+    adr_len: 14
+    adr_avoid_pct: 85.0
+    avoid_sd_pd: true
+    avoid_sd_asia: true
+    avoid_fri_pm: true
+    post_exp_pct: 150.0
+    en_asia_kz: true
+    sess_asia: "2000-0000"
+    en_ldn_kz: true
+    sess_ldn: "0200-0500"
+    en_ny_kz: true
+    sess_ny: "0700-1000"
+    en_ldnc_kz: true
+    sess_ldnc: "1000-1200"
+    en_sb: true
+    ext_erl_base: 30
+  recommended_p1:
+    adr_avoid_pct: 100.0
+    en_asia_kz: false
+    sess_asia: "2000-0000"
+    sess_ldn: "0200-0500"
+    sess_ny_am_index: "0830-1100"
+    sess_ny_pm_index: "1330-1600"
+    en_ldnc_kz: false
+    avoid_fri_pm: true
+    fri_pm_cutoff_ny: 12
+    extra_anchors:
+      - "00:00 NY (TDO / Midnight Open)"
+      - "08:30 NY (US Macro / RTH Pre-Open)"
+      - "09:30 NY (US Equity Cash Open)"
+      - "Prev RTH High / Low (09:30-16:00)"
+      - "NWOG / NDOG"
+    ict_macros_ny:
+      - "09:50-10:10"
+      - "10:50-11:10"
+      - "13:50-14:10"
+      - "15:15-15:45"
+    ext_erl_base: 48
+
+trigger:
+  baseline:
+    min_rank_in: "A (Min 4/5)"
+    max_ltf_in: "M30"
+    dir_mode: "Auto (Ikuti HTF Bias)"
+    htf_bias_tf: "60"
+    irl_tf_in: "H1"
+    sw_len: 5
+    max_reclaim_bars: 3
+    disp_atr_mult: 0.65
+    run_atr_max: 1.2
+    mss_left: 3
+    mss_right: 2
+    max_wait_mss: 18
+    sl_buf_ticks: 0
+    sym_comp: "OANDA:XAGUSD"
+    inv_comp: false
+    use_body_smt: false
+    smt_window: 12
+    tp_mode: "Hybrid (DOL + StdDev)"
+    sd_tp1: 2.0
+    sd_tp2: 2.5
+    max_dol_rr: 6.0
+    min_rr: 2.0
+    rr_basis: "TP1"
+  recommended_p1:
+    sym_comp: "OANDA:SPX500USD"
+    inv_comp: false
+    sl_buf_mode: "atr_or_points"
+    sl_buf_atr_mult: 0.12
+    min_fvg_atr: 0.15
+    disp_atr_mult: 0.70
+    run_atr_max: 1.35
+    entry_fvg_level: "50_ce_optional"
+    sync_compass_gatekeeper: true
