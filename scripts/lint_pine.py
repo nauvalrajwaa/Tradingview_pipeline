@@ -50,6 +50,7 @@ SHARED_SESSION_AND_GATE_KEYS: tuple[str, ...] = (
 
 DEPRECATED_V5_RE = re.compile(r"(?<![.\w])(study|security|iff|tostring)\s*\(")
 NZ_BOOL_RE = re.compile(r"\bnz\s*\([^)]*,\s*(?:true|false)\s*\)")
+NZ_STRING_RE = re.compile(r'\bnz\s*\([^)]*,\s*(?:"[^"]*"|\'[^\']*\')\s*\)')
 SHORTTITLE_RE = re.compile(r'\bshorttitle\s*=\s*"([^"]*)"')
 MAX_SHORTTITLE_LEN = 10
 SECURITY_CALL_RE = re.compile(r"\brequest\.security\s*\(")
@@ -60,7 +61,7 @@ LOOP_START_RE = re.compile(r"^(?:for|while)\b")
 INPUT_ASSIGN_RE = re.compile(
     r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(input\.[A-Za-z0-9_]+)\s*\("
 )
-INDICATOR_LINE_RE = re.compile(r"^\s*(indicator\s*\(.*\))\s*$")
+INDICATOR_LINE_RE = re.compile(r"^\s*((?:indicator|strategy)\s*\(.*\))\s*$")
 
 
 @dataclass(frozen=True)
@@ -509,6 +510,14 @@ def lint_pine_file(path: Path) -> list[LintIssue]:
                 )
             )
         code_with_str = strip_comments_and_strings(raw_line, preserve_strings=True)
+        if NZ_STRING_RE.search(code_with_str) is not None:
+            issues.append(
+                LintIssue(
+                    path,
+                    line_no,
+                    "Pine v6 forbids nz() with string replacement; use `na(s) ? \"\" : s`",
+                )
+            )
         st_match = SHORTTITLE_RE.search(code_with_str)
         if st_match is not None and len(st_match.group(1)) > MAX_SHORTTITLE_LEN:
             issues.append(

@@ -16,7 +16,7 @@ LOGGER = logging.getLogger("build_pairs")
 
 PRESET_TAG_RE = re.compile(r"\s*//\s*@preset:([A-Za-z0-9_]+)\s*$")
 INPUT_CALL_RE = re.compile(r"\b(input\.[A-Za-z0-9_]+)\s*\(")
-INDICATOR_DECL_RE = re.compile(r"^(\s*)indicator\s*\(.*\)\s*$")
+INDICATOR_DECL_RE = re.compile(r"^(\s*)(?:indicator|strategy)\s*\(.*\)\s*$")
 
 DEFAULT_PAIRS: tuple[str, ...] = ("xauusd", "nasdaq")
 
@@ -27,13 +27,13 @@ COMPONENT_SPECS: tuple[tuple[str, Path, str, str], ...] = (
 )
 
 BACKTEST_PAIR_META: dict[str, tuple[str, str]] = {
-    "xauusd": ("XAU.BT", "[XAU] Funded Backtest Full v2: ICT Gold + Pair/Triad SMT"),
-    "nasdaq": ("NQ.BT", "[NQ] Funded Backtest Full v2: ICT Index + GxT Triad SMT"),
+    "xauusd": ("XAU.BT", "[XAU] Funded Backtest Strat v3: ICT Gold + 3-Sess + SMT"),
+    "nasdaq": ("NQ.BT", "[NQ] Funded Backtest Strat v3: ICT Index + 3-Sess + GxT SMT"),
 }
 
 
 def build_backtest_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]:
-    """Derive `backtest_lite` preset values from `preset['trigger']`, dropping `extend_bars`."""
+    """Derive `backtest_lite` strategy() preset values from `preset['trigger']`."""
     bt_preset = dict(preset["trigger"])
     bt_preset.pop("extend_bars", None)
     if pair in BACKTEST_PAIR_META:
@@ -41,10 +41,14 @@ def build_backtest_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]:
     else:
         tag = str(preset.get("pair", pair)).upper()
         short_title = f"{tag[:7]}.BT"
-        full_title = f"[{tag}] Funded Backtest Full v2: ICT + GxT Triad SMT"
+        full_title = f"[{tag}] Funded Backtest Strat v3: ICT + 3-Sess + GxT SMT"
     bt_preset["indicator_decl"] = (
-        f'indicator("{full_title}", shorttitle="{short_title}", overlay=true, '
-        "max_lines_count=500, max_labels_count=500, max_boxes_count=500, calc_bars_count=3000)"
+        f'strategy("{full_title}", shorttitle="{short_title}", overlay=true, '
+        "initial_capital=100000, default_qty_type=strategy.fixed, default_qty_value=2, "
+        "commission_type=strategy.commission.percent, commission_value=0.0, slippage=0, "
+        "pyramiding=0, margin_long=1, margin_short=1, calc_on_every_tick=false, "
+        "process_orders_on_close=false, max_lines_count=500, max_labels_count=500, "
+        "max_boxes_count=500, calc_bars_count=0)"
     )
     return bt_preset
 
@@ -143,15 +147,19 @@ def render_preset_line(line: str, key: str, value: Any) -> str:
     clean_line = PRESET_TAG_RE.sub("", line).rstrip()
 
     if key == "indicator_decl":
-        if not isinstance(value, str) or not value.strip().startswith("indicator("):
+        stripped_val = value.strip() if isinstance(value, str) else ""
+        if not (stripped_val.startswith("indicator(") or stripped_val.startswith("strategy(")):
             raise ValueError(
-                f"Preset 'indicator_decl' must be an indicator(...) string, got: {value!r}"
+                "Preset 'indicator_decl' must be an indicator(...) or strategy(...) string, "
+                f"got: {value!r}"
             )
         decl_match = INDICATOR_DECL_RE.match(clean_line)
         if decl_match is None:
-            raise ValueError(f"Expected indicator(...) declaration in line: {clean_line!r}")
+            raise ValueError(
+                f"Expected indicator(...) or strategy(...) declaration in line: {clean_line!r}"
+            )
         indent = decl_match.group(1)
-        return f"{indent}{value.strip()}"
+        return f"{indent}{stripped_val}"
 
     arg_start, arg_end = find_first_arg_span(clean_line)
     literal = format_pine_literal(value)
