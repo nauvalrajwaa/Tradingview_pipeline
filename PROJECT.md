@@ -1,16 +1,16 @@
 # PROJECT.md — Tradingview_pipeline
 
 ## What
-Rule-based ICT + GxT Triad SMT TradingView Pine Script v6 indicator & strategy backtest pipeline built for Funded account discipline (live execution: `1.Compass v3` + `2.Trigger v6.2 Ultra-Fast` with external sizing; backtesting/optimization: `3.Backtest Strat v3` `strategy()` with full 10K Essential bars, 3-session annotations, flexible optimization controls, and CSV-ready Strategy Tester output), calibrated for **XAUUSD (Gold)** and **NASDAQ (`US100`/`NAS100`)**.
+Rule-based ICT + GxT Triad SMT TradingView Pine Script v6 indicator & strategy backtest pipeline built for Funded account discipline (live execution: `1.Compass v3` + `2.Trigger v6.3` with external sizing & dynamic webhook alerts; backtesting/optimization: `3.Backtest Strat v3.1` `strategy()` with full 10K Essential bars, 3-session annotations, structural SL/TP/SB guards, and CSV-ready Strategy Tester output), calibrated for **XAUUSD (Gold)** and **NASDAQ (`US100`/`NAS100`)**.
 
 ## Stack & Tools
-- TradingView **Pine Script v6** (`indicator()` Compass v3 / Trigger v6.2 + `strategy()` Backtest Strat v3 & legacy mirror)
+- TradingView **Pine Script v6** (`indicator()` Compass v3 / Trigger v6.3 + `strategy()` Backtest Strat v3.1 & legacy mirror)
 - YAML parameter presets (`pairs/<pair>/preset.yaml`)
 - Python 3 build & static lint pipeline (`scripts/build_pairs.py`, `scripts/lint_pine.py`)
 - Git + GitHub (`https://github.com/nauvalrajwaa/Tradingview_pipeline.git`)
 
 ## Key Paths
-- `core/` — Single Source of Truth (`compass_map.pine` v3 with 26 `@preset:` keys; `trigger_position.pine` v6.2 Ultra-Fast with 48 `@preset:` keys; `backtest_lite.pine` v3 `strategy()` with 47 `@preset:` keys, 3-session `Asia`/`London`/`NY` shading & labels, flexible `bias_inval_mode`/`bias_align_mode`/`sess_exp_scope`/`be_trigger_mode`/`tp1_qty_pct`, broker-synced exits, CSV diagnostic comments, & 17-row `BacktestStats` dashboard)
+- `core/` — Single Source of Truth (`compass_map.pine` v3 with 27 `@preset:` keys; `trigger_position.pine` v6.3 with 52 `@preset:` keys, `sb_scope`, `min_sl_atr` floor, `max_tp1_rr`/`max_tp2_rr` caps, `be_trigger_mode`, `bias_inval_mode`, `sess_exp_scope`, session tags, & Telegram/JSON dynamic alerts; `backtest_lite.pine` v3.1 `strategy()` with 51 `@preset:` keys, 3-session `Asia`/`London`/`NY` shading & labels, flexible optimization controls, broker-synced exits, CSV diagnostic comments, & 17-row `BacktestStats` dashboard)
 - `pairs/xauusd/` — Gold ready-to-paste bundles (`01_compass_xauusd.pine`, `02_trigger_xauusd.pine`, `03_backtest_xauusd.pine`), `preset.yaml`, `README.md`
 - `pairs/nasdaq/` — NASDAQ ready-to-paste bundles (`01_compass_nasdaq.pine`, `02_trigger_nasdaq.pine`, `03_backtest_nasdaq.pine`), `preset.yaml`, `README.md`
 - `backtest/strategy_mirror.pine` — Legacy non-repainting Pine v6 `strategy()` reference

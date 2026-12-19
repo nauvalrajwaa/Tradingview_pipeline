@@ -34,6 +34,7 @@ sess_ldnc       = input.session("1000-1200", "Jam London Close KZ (NY)", group=g
 en_nypm_kz      = input.bool(false,     "Aktifkan NY PM Kill Zone (Index 13:30-16:00 NY)", group=grp_kz)
 sess_nypm       = input.session("1330-1600", "Jam NY PM KZ (NY)", group=grp_kz)
 en_sb           = input.bool(true,      "Deteksi Silver Bullet (03-04, 10-11, 14-15 NY)", group=grp_kz)
+sb_scope        = input.string("Ikuti KZ Aktif", "Cakupan Silver Bullet", options=["Ikuti KZ Aktif", "Semua 3 SB (03, 10, 14 NY)"], group=grp_kz)
 en_macros       = input.bool(false,     "Deteksi ICT Macros (09:50, 10:50, 13:50, 15:15 NY)", group=grp_kz)
 
 grp_erl   = "3. External Liquidity (ERL), Session Open & PO3"
@@ -155,9 +156,10 @@ bool in_ny   = is_kz_tf and en_ny_kz   and not na(time(timeframe.period, sess_ny
 bool in_ldnc = is_kz_tf and en_ldnc_kz and not na(time(timeframe.period, sess_ldnc, "America/New_York"))
 bool in_nypm = is_kz_tf and en_nypm_kz and not na(time(timeframe.period, sess_nypm, "America/New_York"))
 
-bool in_sb_ldn  = is_kz_tf and en_sb and not na(time(timeframe.period, "0300-0400", "America/New_York"))
-bool in_sb_nyam = is_kz_tf and en_sb and not na(time(timeframe.period, "1000-1100", "America/New_York"))
-bool in_sb_nypm = is_kz_tf and en_sb and not na(time(timeframe.period, "1400-1500", "America/New_York"))
+bool sb_all     = sb_scope == "Semua 3 SB (03, 10, 14 NY)"
+bool in_sb_ldn  = is_kz_tf and en_sb and (sb_all or en_ldn_kz) and not na(time(timeframe.period, "0300-0400", "America/New_York"))
+bool in_sb_nyam = is_kz_tf and en_sb and (sb_all or en_ny_kz or en_ldnc_kz) and not na(time(timeframe.period, "1000-1100", "America/New_York"))
+bool in_sb_nypm = is_kz_tf and en_sb and (sb_all or en_nypm_kz) and not na(time(timeframe.period, "1400-1500", "America/New_York"))
 bool in_sb      = in_sb_ldn or in_sb_nyam or in_sb_nypm
 
 bool in_m1     = is_kz_tf and en_macros and not na(time(timeframe.period, "0950-1010", "America/New_York"))

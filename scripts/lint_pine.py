@@ -45,6 +45,7 @@ SHARED_SESSION_AND_GATE_KEYS: tuple[str, ...] = (
     "sess_ldnc",
     "en_nypm_kz",
     "sess_nypm",
+    "sb_scope",
     "en_macros",
 )
 

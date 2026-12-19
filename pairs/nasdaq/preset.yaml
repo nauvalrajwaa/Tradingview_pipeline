@@ -22,6 +22,7 @@ compass:
   sess_ldnc: "1000-1200"
   en_nypm_kz: true
   sess_nypm: "1330-1600"
+  sb_scope: "Ikuti KZ Aktif"
   en_macros: true
   show_open_0820: false
   show_open_0830: true
@@ -32,7 +33,7 @@ compass:
   ext_erl_base: 48
 
 trigger:
-  indicator_decl: 'indicator("[NQ] Funded Trigger v6.2: ICT Index + GxT Triad SMT + Gatekeeper", shorttitle="NQ.Trig", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=200, calc_bars_count=2000)'
+  indicator_decl: 'indicator("[NQ] Funded Trigger v6.3: ICT Index + GxT Triad SMT + Gatekeeper", shorttitle="NQ.Trig", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=200, calc_bars_count=0)'
   gate_mode: "Hard Block (Stop Signal)"
   adr_mode: "CAUTION"
   adr_avoid_pct: 100.0
@@ -52,6 +53,7 @@ trigger:
   en_nypm_kz: true
   sess_nypm: "1330-1600"
   en_sb: true
+  sb_scope: "Ikuti KZ Aktif"
   en_macros: true
   use_prev_rth_erl: true
   bias_align_mode: "4H + 1H Aligned"
@@ -64,6 +66,7 @@ trigger:
   fvg_entry_lvl: "50% CE"
   sl_buf_mode: "ATR Fraction"
   sl_buf_val: 0.12
+  min_sl_atr: 0.6
   max_sl_atr: 3.5
   be_offset_atr: 0.02
   protect_active: true
@@ -78,5 +81,7 @@ trigger:
   en_smt_break: true
   en_strength_sw: true
   dol_obs_mode: "Warn Only"
+  max_tp1_rr: 3.0
+  max_tp2_rr: 4.0
   cap_tp_adr: false
   extend_bars: 22

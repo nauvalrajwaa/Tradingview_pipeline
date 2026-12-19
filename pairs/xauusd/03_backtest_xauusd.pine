@@ -2,7 +2,7 @@
 // AUTO-GENERATED PAIR BUNDLE: XAUUSD (3.Backtest)
 // Source: core/backtest_lite.pine + pairs/xauusd/preset.yaml — DO NOT EDIT MANUALLY
 // Rebuild: python3 scripts/build_pairs.py --pairs xauusd
-strategy("[XAU] Funded Backtest Strat v3: ICT Gold + 3-Sess + SMT", shorttitle="XAU.BT", overlay=true, initial_capital=100000, default_qty_type=strategy.fixed, default_qty_value=2, commission_type=strategy.commission.percent, commission_value=0.0, slippage=0, pyramiding=0, margin_long=1, margin_short=1, calc_on_every_tick=false, process_orders_on_close=false, max_lines_count=500, max_labels_count=500, max_boxes_count=500, calc_bars_count=0)
+strategy("[XAU] Funded Backtest Strat v3.1: ICT Gold + 3-Sess + SMT", shorttitle="XAU.BT", overlay=true, initial_capital=100000, default_qty_type=strategy.fixed, default_qty_value=2, commission_type=strategy.commission.percent, commission_value=0.0, slippage=0, pyramiding=0, margin_long=1, margin_short=1, calc_on_every_tick=false, process_orders_on_close=false, max_lines_count=500, max_labels_count=500, max_boxes_count=500, calc_bars_count=0)
 
 // ============================================================================
 // 1. INPUT PENGATURAN (SINKRON 100% PRESET TRIGGER + FULL-ANNOTATION BACKTEST)
@@ -29,6 +29,7 @@ sess_ldnc        = input.session("1000-1200", "Jam London Close KZ (NY)", group=
 en_nypm_kz       = input.bool(false, "Aktifkan NY PM Kill Zone", group=grp_gate)
 sess_nypm        = input.session("1330-1600", "Jam NY PM KZ (NY)", group=grp_gate)
 en_sb            = input.bool(true,  "Aktifkan Silver Bullet (03-04, 10-11, 14-15 NY)", group=grp_gate)
+sb_scope         = input.string("Ikuti KZ Aktif", "Cakupan Silver Bullet", options=["Ikuti KZ Aktif", "Semua 3 SB (03, 10, 14 NY)"], group=grp_gate)
 en_macros        = input.bool(false, "Aktifkan ICT Macros (09:50, 10:50, 13:50, 15:15 NY)", group=grp_gate)
 use_prev_rth_erl = input.bool(false, "Lacak Prev RTH H/L (09:30-16:00 NY) sebagai ERL", group=grp_gate)
 
@@ -66,6 +67,8 @@ entry_prio     = input.string("FVG Dulu (ICT 2022)", "Prioritas Limit Entry", op
 fvg_entry_lvl  = input.string("50% CE", "Level Retest FVG / OTE", options=["Outer Edge", "50% CE", "OTE (0.65)"], group=grp_core)
 sl_buf_mode    = input.string("ATR Fraction", "Mode Buffer SL", options=["ATR Fraction", "Points", "Ticks"], group=grp_core)
 sl_buf_val     = input.float(0.15, "Nilai Buffer SL", minval=0.0, maxval=500.0, step=0.05, group=grp_core)
+min_sl_atr     = input.float(0.6,  "Min Jarak SL (x ATR, 0 = Nonaktif)", minval=0.0, maxval=5.0, step=0.1, group=grp_core)
+min_sl_action  = input.string("Perluas SL ke Min ATR", "Aksi jika SL < Min ATR", options=["Perluas SL ke Min ATR", "Skip Setup"], group=grp_core)
 max_sl_atr     = input.float(3.5,  "Max Jarak SL (x ATR, 0 = Nonaktif)", minval=0.0, maxval=15.0, step=0.25, group=grp_core)
 be_trigger_mode = input.string("TP1 Hit (Partial + BE)", "Mode Trigger True BE", options=["TP1 Hit (Partial + BE)", "1:1 R (Early BE)", "Off (Hold Full ke TP2)"], group=grp_core)
 tp1_qty_pct     = input.int(50,     "Persentase Partial Close di TP1 (%)", minval=0, maxval=100, step=10, group=grp_core)
@@ -98,6 +101,8 @@ tp_mode      = input.string("Hybrid (DOL + StdDev)", "Mode Target TP", options=[
 sd_tp1       = input.float(2.0, "Level StdDev 1 (SD)", minval=0.5, maxval=5.0, step=0.25, group=grp_tp)
 sd_tp2       = input.float(2.5, "Level StdDev 2 (SD)", minval=1.0, maxval=6.0, step=0.25, group=grp_tp)
 max_dol_rr   = input.float(6.0, "Maksimal R:R DOL untuk TP2 (Di atas ini pakai SD)", minval=2.5, maxval=15.0, step=0.5, group=grp_tp)
+max_tp1_rr   = input.float(3.0, "Maksimal R:R TP1 Universal (0 = Tanpa Batas)", minval=0.0, maxval=15.0, step=0.25, group=grp_tp)
+max_tp2_rr   = input.float(4.0, "Maksimal R:R TP2 Universal (0 = Tanpa Batas)", minval=0.0, maxval=20.0, step=0.25, group=grp_tp)
 dol_obs_mode = input.string("Warn Only", "Guard Rintangan DOL (< Min R:R)", options=["Skip Setup", "Warn Only", "Ignore"], group=grp_tp)
 cap_tp_adr   = input.bool(false, "Batasi TP Terhadap Sisa ADR Harian", group=grp_tp)
 crt_tf       = input.timeframe("60", "Timeframe CRT (Khusus Mode CRT)", group=grp_tp)
@@ -1348,6 +1353,22 @@ f_calc_targets(bool is_bull, float ent_p, float sl_p, float mss_lvl, float leg_r
             tp2_p  := dol_p
             t2_lbl := "TP2 " + dol_tag
 
+    if sl_d > 0
+        if max_tp1_rr > 0
+            float tp1_cap_p = is_bull ? (ent_p + sl_d * max_tp1_rr) : (ent_p - sl_d * max_tp1_rr)
+            if (is_bull and tp1_p > tp1_cap_p) or (not is_bull and tp1_p < tp1_cap_p)
+                tp1_p  := tp1_cap_p
+                t1_lbl := "TP1 Cap " + str.tostring(max_tp1_rr, "0.0") + "R"
+        if max_tp2_rr > 0
+            float cur_rr1        = (is_bull ? (tp1_p - ent_p) : (ent_p - tp1_p)) / sl_d
+            float eff_max_tp2_rr = math.max(max_tp2_rr, cur_rr1 + 0.5)
+            float tp2_cap_p      = is_bull ? (ent_p + sl_d * eff_max_tp2_rr) : (ent_p - sl_d * eff_max_tp2_rr)
+            if (is_bull and tp2_p > tp2_cap_p) or (not is_bull and tp2_p < tp2_cap_p)
+                tp2_p  := tp2_cap_p
+                t2_lbl := "TP2 Cap " + str.tostring(eff_max_tp2_rr, "0.0") + "R"
+        if (is_bull and tp2_p < tp1_p) or (not is_bull and tp2_p > tp1_p)
+            tp2_p := tp1_p
+
     if cap_tp_adr and not na(adr_v) and adr_v > 0 and not na(day_l) and not na(day_h)
         if is_bull
             float adr_cap = day_l + adr_v
@@ -2385,7 +2406,15 @@ f_process_pending(PendingSetup pend, TradeProposal prop, bool is_bull, float piv
                         e_src := es_o
 
                     float sl_d      = is_bull ? (ent_p - sl_p) : (sl_p - ent_p)
-                    bool  sl_cap_ok = max_sl_atr <= 0 or sl_d <= atr_eff * max_sl_atr
+                    float min_sl_d  = min_sl_atr > 0 ? atr_eff * min_sl_atr : 0.0
+                    bool  sl_min_ok = true
+                    if sl_d > 0 and min_sl_d > 0 and sl_d < min_sl_d
+                        if min_sl_action == "Perluas SL ke Min ATR"
+                            sl_p := is_bull ? (ent_p - min_sl_d) : (ent_p + min_sl_d)
+                            sl_d := min_sl_d
+                        else
+                            sl_min_ok := false
+                    bool  sl_cap_ok = sl_min_ok and (max_sl_atr <= 0 or sl_d <= atr_eff * max_sl_atr)
                     float min_dist  = math.max(sl_d * 1.2, atr_eff * 0.3)
 
                     bool has_erl = pend.sw_src == "ERL" or (not na(last_erl_bar) and (bar_index - last_erl_bar) <= (max_wait_mss + 2))
@@ -2559,7 +2588,11 @@ if in_warm_win
     bool in_ny_kz    = en_ny_kz   and s_ny_in
     bool in_ldnc_kz  = en_ldnc_kz and s_ldnc_in
     bool in_nypm_kz  = en_nypm_kz and s_nypm_in
-    bool in_sb       = en_sb and ((ny_min_day >= 180 and ny_min_day < 240) or (ny_min_day >= 600 and ny_min_day < 660) or (ny_min_day >= 840 and ny_min_day < 900))
+    bool sb_all      = sb_scope == "Semua 3 SB (03, 10, 14 NY)"
+    bool in_sb_ldn   = en_sb and (sb_all or en_ldn_kz) and ny_min_day >= 180 and ny_min_day < 240
+    bool in_sb_nyam  = en_sb and (sb_all or en_ny_kz or en_ldnc_kz) and ny_min_day >= 600 and ny_min_day < 660
+    bool in_sb_nypm  = en_sb and (sb_all or en_nypm_kz) and ny_min_day >= 840 and ny_min_day < 900
+    bool in_sb       = in_sb_ldn or in_sb_nyam or in_sb_nypm
     bool in_macros   = en_macros and ((ny_min_day >= 590 and ny_min_day < 610) or (ny_min_day >= 650 and ny_min_day < 670) or (ny_min_day >= 830 and ny_min_day < 850) or (ny_min_day >= 915 and ny_min_day < 945))
     bool in_lunch    = ny_min_day >= 720 and ny_min_day < 810
     bool in_rollover = ny_min_day >= 960 and ny_min_day < 1080
@@ -2936,7 +2969,7 @@ if barstate.islast
         color  pos_col  = off_warn ? col_warn : (tr.active ? col_trig : net_col)
         string win_s    = bt_bars_win == 0 ? "ALL" : (str.tostring(bt_bars_win) + "b" + (bt_offset_bars > 0 ? (" -" + str.tostring(bt_offset_bars)) : ""))
 
-        table.cell(bt_tbl, 0, 0, "BT STRAT v3 [" + tf_lbl + " | " + win_s + "]", text_color=color.white, bgcolor=bg_hdr, text_size=font_sz, text_halign=text.align_left)
+        table.cell(bt_tbl, 0, 0, "BT STRAT v3.1 [" + tf_lbl + " | " + win_s + "]", text_color=color.white, bgcolor=bg_hdr, text_size=font_sz, text_halign=text.align_left)
         table.cell(bt_tbl, 2, 0, pos_s, text_color=pos_col, bgcolor=bg_hdr, text_size=font_sz, text_halign=text.align_right)
         if not bt_tbl_merged
             table.merge_cells(bt_tbl, 0, 0, 1, 0)

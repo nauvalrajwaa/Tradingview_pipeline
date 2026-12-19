@@ -1,9 +1,14 @@
 # PROGRESS.md — Tradingview_pipeline
 
 ## Status
-Structured multi-chunk backtest pipeline (`backtest/exports/{xauusd,nasdaq}/{m3,m5,m15}/`, `backtest/reports/`, and zero-dependency `scripts/analyze_backtest.py`) and completed full end-to-end audit of **4 continuous XAUUSD M5 chunks (`May 11 – Dec 19, 2026`, 7.3 months, `N = 32` setups: `+24.55R`, 50.0% TP1+ WR, PF `2.54`, `-6.00R` MaxDD)**; uncovered 5 high-impact structural optimizations ready to execute on approval.
+Implemented **Phase R5 & R6** across the repository (`1.Compass v3` `sb_scope` parity, `2.Trigger v6.3` with `calc_bars_count=0`, `min_sl_atr` floor, universal `max_tp1_rr`/`max_tp2_rr` caps, `be_trigger_mode`, `bias_inval_mode`, `sess_exp_scope`, session tags, & Telegram/JSON dynamic webhook alerts, plus `3.Backtest Strat v3.1` parity); rebuilt all 6 pair bundles and passed `scripts/lint_pine.py` (`10/10` files clean). Ready for TradingView re-backtest on `OANDA:XAUUSD` + `OANDA:XAGUSD` & NASDAQ chunks.
 
 ## Log (newest first)
+- 2026-12-20 **Phase R5 & R6 (`Trigger v6.3` + `Backtest Strat v3.1` + `Compass sb_scope` Parity)**:
+  - **`core/compass_map.pine`**: Added `sb_scope` (`"Ikuti KZ Aktif"` vs `"Semua 3 SB (03, 10, 14 NY)"`) and updated `in_sb_ldn`/`in_sb_nyam`/`in_sb_nypm` detection; added `"sb_scope"` to `SHARED_SESSION_AND_GATE_KEYS` in `scripts/lint_pine.py`.
+  - **`core/trigger_position.pine` (v6.2 → v6.3, `calc_bars_count=0`)**: Added R5 structural safeguards (`sb_scope`, `min_sl_atr=0.6` + `min_sl_action`, universal `max_tp1_rr=3.0` / `max_tp2_rr=4.0` caps) and R6 live parity/alert features (`"4H Only"` & `"D + 4H Aligned"` bias modes, `be_trigger_mode`, `bias_inval_mode`, `sess_exp_scope`, `max_fill_bars=0`, session tags on signal labels & `ActivePlan`, and `grp_alert` dynamic Telegram/JSON webhook alerts with `cl_*` closed-trade snapshot preservation).
+  - **`core/backtest_lite.pine` (v3 → v3.1)**: Added matching `sb_scope`, `min_sl_atr` + `min_sl_action`, and `max_tp1_rr`/`max_tp2_rr` caps inside `f_calc_targets()`, `f_process_pending()`, and session detection, plus `v3.1` dashboard/header updates.
+  - **Presets & Bundles**: Updated `pairs/xauusd/preset.yaml`, `pairs/nasdaq/preset.yaml`, and `scripts/build_pairs.py`; rebuilt all 6 bundles (`27` Compass, `52` Trigger, `51` Backtest preset keys) and passed `python3 scripts/lint_pine.py` (`10` Pine Script files clean).
 - 2026-12-20 **Structured Multi-Chunk Backtest Folder & 7.3-Month (`4` Chunks, `N = 32` Setups) XAUUSD M5 Audit**:
   - Created `backtest/exports/{xauusd,nasdaq}/{m3,m5,m15}/` + `backtest/reports/`, organized all 4 split `.xlsx` chunks chronologically inside `backtest/exports/xauusd/m5/` (gitignored locally), and built zero-dependency `scripts/analyze_backtest.py`.
   - Generated `backtest/reports/xauusd_m5_report.md` (`May 29 – Dec 18, 2026`, 64 legs = 32 unique setups, 0 duplicates):
