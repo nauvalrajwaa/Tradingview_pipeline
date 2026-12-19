@@ -117,7 +117,7 @@ sd_tp1           = input.float(2.0, "Level StdDev 1 (SD)", minval=0.5, maxval=5.
 sd_tp2           = input.float(2.5, "Level StdDev 2 (SD)", minval=1.0, maxval=6.0, step=0.25, group=grp_tp)
 max_dol_rr       = input.float(6.0, "Maksimal R:R DOL untuk TP2 (Di atas ini pakai SD)", minval=2.5, maxval=15.0, step=0.5, group=grp_tp)
 max_tp1_rr       = input.float(3.0, "Maksimal R:R TP1 Universal (0 = Tanpa Batas)", minval=0.0, maxval=15.0, step=0.25, group=grp_tp) // @preset:max_tp1_rr
-max_tp2_rr       = input.float(4.0, "Maksimal R:R TP2 Universal (0 = Tanpa Batas)", minval=0.0, maxval=20.0, step=0.25, group=grp_tp) // @preset:max_tp2_rr
+max_tp2_rr       = input.float(4.0, "Maksimal R:R TP2 Universal (Min TP1+0.5R, 0 = Bebas)", minval=0.0, maxval=20.0, step=0.25, group=grp_tp) // @preset:max_tp2_rr
 dol_obs_mode     = input.string("Warn Only", "Guard Rintangan DOL (< Min R:R)", options=["Skip Setup", "Warn Only", "Ignore"], group=grp_tp) // @preset:dol_obs_mode
 cap_tp_adr       = input.bool(false, "Batasi TP Terhadap Sisa ADR Harian", group=grp_tp) // @preset:cap_tp_adr
 crt_tf           = input.timeframe("60", "Timeframe CRT (Khusus Mode CRT)", group=grp_tp)
@@ -1886,14 +1886,14 @@ f_calc_targets(bool is_bull, float ent_p, float sl_p, float mss_lvl, float leg_r
             float tp1_cap_p = is_bull ? (ent_p + sl_d * max_tp1_rr) : (ent_p - sl_d * max_tp1_rr)
             if (is_bull and tp1_p > tp1_cap_p) or (not is_bull and tp1_p < tp1_cap_p)
                 tp1_p  := tp1_cap_p
-                t1_lbl := "TP1 Cap " + str.tostring(max_tp1_rr, "0.0") + "R"
+                t1_lbl := "TP1 Cap " + str.tostring(max_tp1_rr, "0.##") + "R"
         if max_tp2_rr > 0
             float cur_rr1        = (is_bull ? (tp1_p - ent_p) : (ent_p - tp1_p)) / sl_d
             float eff_max_tp2_rr = math.max(max_tp2_rr, cur_rr1 + 0.5)
             float tp2_cap_p      = is_bull ? (ent_p + sl_d * eff_max_tp2_rr) : (ent_p - sl_d * eff_max_tp2_rr)
             if (is_bull and tp2_p > tp2_cap_p) or (not is_bull and tp2_p < tp2_cap_p)
                 tp2_p  := tp2_cap_p
-                t2_lbl := "TP2 Cap " + str.tostring(eff_max_tp2_rr, "0.0") + "R"
+                t2_lbl := "TP2 Cap " + str.tostring(eff_max_tp2_rr, "0.##") + "R"
         if (is_bull and tp2_p < tp1_p) or (not is_bull and tp2_p > tp1_p)
             tp2_p := tp1_p
 
@@ -2333,8 +2333,10 @@ if in_calc_win and plan.exists and bar_index > plan.bar
     bool  hit_entry    = plan.is_bull ? (low <= plan.entry)  : (high >= plan.entry)
     float sl_dist_init = math.abs(plan.entry - nz(plan.sl_init, plan.sl))
     bool  hit_1r       = sl_dist_init > 0 and (plan.is_bull ? (high >= plan.entry + sl_dist_init) : (low <= plan.entry - sl_dist_init))
+    float be_lvl       = plan.is_bull ? (plan.entry + atr_eff * be_offset_atr) : (plan.entry - atr_eff * be_offset_atr)
+    bool  be_safe      = plan.is_bull ? (close > be_lvl) : (close < be_lvl)
     bool  bias_flip    = f_is_bias_invalid(plan.is_bull)
-    bool  is_exp       = max_fill_bars > 0 and (bar_index - plan.bar) > max_fill_bars
+    bool  is_exp       = max_fill_bars > 0 and (bar_index - plan.bar) >= max_fill_bars
     bool  sess_exp     = sess_exp_limit and (sess_exp_scope == "Lunch + Rollover" ? (in_lunch or in_rollover) : (sess_exp_scope == "Rollover Saja (Lewati Lunch)" ? in_rollover : false))
 
     bool   should_close = false
@@ -2352,16 +2354,28 @@ if in_calc_win and plan.exists and bar_index > plan.bar
                 float  in_y   = plan.is_bull ? (low - atr_eff * 0.12) : (high + atr_eff * 0.12)
                 string in_sty = plan.is_bull ? label.style_label_upper_left : label.style_label_lower_left
                 plan.lb_in := label.new(time, in_y, "IN ✓", xloc=xloc.bar_time, style=in_sty, color=color.new(color.black, 100), textcolor=col_entry, size=font_sz)
+            bool close_past_tp2 = plan.is_bull ? (close >= plan.tp2) : (close <= plan.tp2)
             bool close_past_tp1 = plan.is_bull ? (close >= plan.tp1) : (close <= plan.tp1)
             bool close_past_1r  = sl_dist_init > 0 and (plan.is_bull ? (close >= plan.entry + sl_dist_init) : (close <= plan.entry - sl_dist_init))
-            if close_past_tp1
+            if close_past_tp2
                 plan.tp1_hit := true
                 ev_tp1       := true
-                if be_trigger_mode == "Off (Hold Full ke TP2)"
+                if auto_rm_tp2 or keep_hist
+                    should_close := true
+                    close_reason := "HIT TP2 ✓"
+                    close_col    := col_bull
+                else
+                    ev_closed   := true
+                    cl_reason   := "HIT TP2 ✓"
+                    plan.status := "HIT TP2 ✓"
+            else if close_past_tp1
+                plan.tp1_hit := true
+                ev_tp1       := true
+                if be_trigger_mode == "Off (Hold Full ke TP2)" or not be_safe
                     plan.status := "TP1 HIT (HOLD)"
                 else
                     f_move_to_true_be(plan, "TP1 HIT (BE)")
-            else if be_trigger_mode == "1:1 R (Early BE)" and close_past_1r
+            else if be_trigger_mode == "1:1 R (Early BE)" and close_past_1r and be_safe
                 ev_be_1r := true
                 f_move_to_true_be(plan, "BE (1:1 R)")
             else
@@ -2394,6 +2408,7 @@ if in_calc_win and plan.exists and bar_index > plan.bar
         else if hit_tp2
             if not plan.tp1_hit
                 plan.tp1_hit := true
+                ev_tp1       := true
             if auto_rm_tp2 or keep_hist
                 should_close := true
                 close_reason := "HIT TP2 ✓"
@@ -2406,13 +2421,16 @@ if in_calc_win and plan.exists and bar_index > plan.bar
         else if hit_tp1 and not plan.tp1_hit
             plan.tp1_hit := true
             ev_tp1       := true
-            if be_trigger_mode == "Off (Hold Full ke TP2)"
+            if be_trigger_mode == "Off (Hold Full ke TP2)" or not be_safe
                 plan.status := "TP1 HIT (HOLD)"
             else if not plan.be_moved
                 f_move_to_true_be(plan, "TP1 HIT (BE)")
             else
                 plan.status := "TP1 HIT (BE)"
-        else if be_trigger_mode == "1:1 R (Early BE)" and not plan.be_moved and hit_1r
+        else if plan.tp1_hit and not plan.be_moved and be_trigger_mode != "Off (Hold Full ke TP2)" and be_safe
+            ev_be_1r := true
+            f_move_to_true_be(plan, "TP1 HIT (BE)")
+        else if be_trigger_mode == "1:1 R (Early BE)" and not plan.be_moved and hit_1r and be_safe
             ev_be_1r := true
             f_move_to_true_be(plan, "BE (1:1 R)")
 
@@ -2580,15 +2598,16 @@ f_process_pending(PendingSetup pend, ActivePlan p, bool is_bull, float piv_mss, 
                         e_src := es_o
 
                     float sl_d      = is_bull ? (ent_p - sl_p) : (sl_p - ent_p)
-                    float min_sl_d  = min_sl_atr > 0 ? atr_eff * min_sl_atr : 0.0
-                    bool  sl_min_ok = true
+                    float min_sl_d      = min_sl_atr > 0 ? atr_eff * min_sl_atr : 0.0
+                    float eff_max_sl    = max_sl_atr > 0 ? math.max(max_sl_atr, min_sl_atr) : 0.0
+                    bool  sl_min_ok     = true
                     if sl_d > 0 and min_sl_d > 0 and sl_d < min_sl_d
                         if min_sl_action == "Perluas SL ke Min ATR"
                             sl_p := is_bull ? (ent_p - min_sl_d) : (ent_p + min_sl_d)
                             sl_d := min_sl_d
                         else
                             sl_min_ok := false
-                    bool  sl_cap_ok = sl_min_ok and (max_sl_atr <= 0 or sl_d <= atr_eff * max_sl_atr)
+                    bool  sl_cap_ok = sl_min_ok and (eff_max_sl <= 0 or sl_d <= atr_eff * eff_max_sl)
                     float min_dist  = math.max(sl_d * 1.2, atr_eff * 0.3)
 
                     bool has_erl = pend.sw_src == "ERL" or (not na(last_erl_bar) and (bar_index - last_erl_bar) <= (max_wait_mss + 2))
@@ -2987,7 +3006,8 @@ if barstate.islast
                     s1_col := col_trig
 
                 // Samakan min_dist antara panel live dan eksekusi MSS
-                float est_sl_d = has_sw ? math.max(math.abs(close - act_p.sl_raw), atr_eff * 0.4) : atr_eff * 0.5
+                float live_min_sl = min_sl_atr > 0 ? atr_eff * min_sl_atr : atr_eff * 0.4
+                float est_sl_d    = has_sw ? math.max(math.abs(close - act_p.sl_raw), live_min_sl) : math.max(atr_eff * 0.5, live_min_sl)
                 float est_min_d = math.max(est_sl_d * 1.2, atr_eff * 0.3)
                 [lv_erl_p, lv_erl_t] = f_nearest_erl(chk_bull, close, est_min_d)
                 float lv_opp_irl = chk_bull ? htf_sf_bot : htf_bf_top
@@ -3073,42 +3093,53 @@ if barstate.islast
 // ============================================================================
 // 12. ALERT CONDITIONS & DYNAMIC ALERT / WEBHOOK
 // ============================================================================
+f_json_str(string s) =>
+    string clean = na(s) ? "" : s
+    clean := str.replace_all(clean, "\\", "\\\\")
+    clean := str.replace_all(clean, "\"", "'")
+    clean := str.replace_all(clean, "\n", " ")
+    clean
+
+f_json_price(float v) =>
+    na(v) ? "null" : str.tostring(v, format.mintick)
+
+f_json_rr(float v) =>
+    na(v) ? "null" : str.tostring(v, "0.0")
+
 f_build_alert_msg(string ev, bool is_bull, string r_str, int sc, string sess, string e_src, string narr, string smt, float ent_p, float sl_p, float tp1_p, float tp2_p, float rr1, float rr2, string w_tag) =>
     string dir_s  = is_bull ? "BUY" : "SELL"
     string sess_s = sess != "" ? sess : "-"
     string narr_s = narr != "" ? narr : "-"
     string smt_s  = smt != "" ? smt : "-"
     string warn_s = w_tag != "" ? w_tag : "-"
-    string e_str  = str.tostring(ent_p, format.mintick)
-    string s_str  = str.tostring(sl_p, format.mintick)
-    string t1_str = str.tostring(tp1_p, format.mintick)
-    string t2_str = str.tostring(tp2_p, format.mintick)
-    string r1_str = str.tostring(rr1, "0.0")
-    string r2_str = str.tostring(rr2, "0.0")
     string msg    = ""
     if alert_fmt == "JSON (Webhook Bot)"
-        string safe_w = str.replace_all(warn_s, "\"", "'")
-        string safe_m = str.replace_all(smt_s, "\"", "'")
         msg := (
-             "{\"ticker\":\"" + syminfo.ticker + "\"" +
-             ",\"tf\":\"" + tf_lbl + "\"" +
-             ",\"event\":\"" + ev + "\"" +
+             "{\"ticker\":\"" + f_json_str(syminfo.ticker) + "\"" +
+             ",\"tf\":\"" + f_json_str(tf_lbl) + "\"" +
+             ",\"event\":\"" + f_json_str(ev) + "\"" +
              ",\"dir\":\"" + dir_s + "\"" +
-             ",\"rank\":\"" + r_str + "\"" +
+             ",\"rank\":\"" + f_json_str(r_str) + "\"" +
              ",\"score\":" + str.tostring(sc) +
-             ",\"session\":\"" + sess_s + "\"" +
-             ",\"entry_src\":\"" + e_src + "\"" +
-             ",\"narrative\":\"" + narr_s + "\"" +
-             ",\"smt\":\"" + safe_m + "\"" +
-             ",\"entry\":" + e_str +
-             ",\"sl\":" + s_str +
-             ",\"tp1\":" + t1_str +
-             ",\"rr1\":" + r1_str +
-             ",\"tp2\":" + t2_str +
-             ",\"rr2\":" + r2_str +
-             ",\"warn\":\"" + safe_w + "\"}"
+             ",\"session\":\"" + f_json_str(sess_s) + "\"" +
+             ",\"entry_src\":\"" + f_json_str(e_src) + "\"" +
+             ",\"narrative\":\"" + f_json_str(narr_s) + "\"" +
+             ",\"smt\":\"" + f_json_str(smt_s) + "\"" +
+             ",\"entry\":" + f_json_price(ent_p) +
+             ",\"sl\":" + f_json_price(sl_p) +
+             ",\"tp1\":" + f_json_price(tp1_p) +
+             ",\"rr1\":" + f_json_rr(rr1) +
+             ",\"tp2\":" + f_json_price(tp2_p) +
+             ",\"rr2\":" + f_json_rr(rr2) +
+             ",\"warn\":\"" + f_json_str(warn_s) + "\"}"
          )
     else
+        string e_str  = na(ent_p) ? "-" : str.tostring(ent_p, format.mintick)
+        string s_str  = na(sl_p)  ? "-" : str.tostring(sl_p, format.mintick)
+        string t1_str = na(tp1_p) ? "-" : str.tostring(tp1_p, format.mintick)
+        string t2_str = na(tp2_p) ? "-" : str.tostring(tp2_p, format.mintick)
+        string r1_str = na(rr1)   ? "-" : str.tostring(rr1, "0.0")
+        string r2_str = na(rr2)   ? "-" : str.tostring(rr2, "0.0")
         string w_line = w_tag != "" ? ("\nWarn: " + w_tag) : ""
         msg := (
              "[" + syminfo.ticker + " " + tf_lbl + "] " + ev + "\n" +
@@ -3119,17 +3150,24 @@ f_build_alert_msg(string ev, bool is_bull, string r_str, int sc, string sess, st
          )
     msg
 
+// Consolidate at most ONE alert() per bar close so TradingView freq_once_per_bar_close never drops same-bar events
 if en_dyn_alert and barstate.isconfirmed
-    if (sig_buy_valid or sig_sell_valid) and plan.exists
-        string ev_new = plan.status == "ACTIVE (MKT)" ? "NEW MKT SETUP" : "NEW LIMIT SETUP"
+    bool is_new_sig = (sig_buy_valid or sig_sell_valid) and plan.exists
+    if is_new_sig
+        string ev_new = (plan.status == "ACTIVE (MKT)" ? "NEW MKT SETUP" : "NEW LIMIT SETUP") + (alert_on_exit and ev_closed ? (" (Prev: " + cl_reason + ")") : "")
         alert(f_build_alert_msg(ev_new, plan.is_bull, plan.rank, plan.score, plan.sess_tag, plan.ent_src, plan.narr, plan.smt, plan.entry, plan.sl, plan.tp1, plan.tp2, plan.rr1, plan.rr2, plan.warn_tag), alert.freq_once_per_bar_close)
-    if alert_on_fill and ev_filled and plan.exists
-        alert(f_build_alert_msg("FILLED", plan.is_bull, plan.rank, plan.score, plan.sess_tag, plan.ent_src, plan.narr, plan.smt, plan.entry, plan.sl, plan.tp1, plan.tp2, plan.rr1, plan.rr2, plan.warn_tag), alert.freq_once_per_bar_close)
-    if alert_on_tp1 and (ev_tp1 or ev_be_1r) and plan.exists
-        string ev_t1 = ev_tp1 ? (plan.be_moved ? "TP1 HIT (BE)" : "TP1 HIT (HOLD)") : "1:1 R EARLY BE"
+    else if alert_on_exit and ev_closed
+        string ev_ex = (ev_filled ? "FILLED + " : "") + cl_reason
+        alert(f_build_alert_msg(ev_ex, cl_is_bull, cl_rank, cl_score, cl_sess, cl_ent_src, cl_narr, cl_smt, cl_entry, cl_sl, cl_tp1, cl_tp2, cl_rr1, cl_rr2, cl_warn), alert.freq_once_per_bar_close)
+    else if alert_on_tp1 and ev_tp1 and ev_closed
+        string ev_t2 = (ev_filled ? "FILLED + " : "") + "TP1 + TP2 HIT ✓"
+        alert(f_build_alert_msg(ev_t2, cl_is_bull, cl_rank, cl_score, cl_sess, cl_ent_src, cl_narr, cl_smt, cl_entry, cl_sl, cl_tp1, cl_tp2, cl_rr1, cl_rr2, cl_warn), alert.freq_once_per_bar_close)
+    else if (ev_tp1 or ev_be_1r) and alert_on_tp1 and plan.exists
+        string base_t1 = ev_tp1 ? (plan.be_moved ? "TP1 HIT (BE)" : "TP1 HIT (HOLD)") : (plan.tp1_hit ? "MOVE SL TO BE" : "1:1 R EARLY BE")
+        string ev_t1   = (alert_on_fill and ev_filled ? "FILLED + " : "") + base_t1
         alert(f_build_alert_msg(ev_t1, plan.is_bull, plan.rank, plan.score, plan.sess_tag, plan.ent_src, plan.narr, plan.smt, plan.entry, plan.sl, plan.tp1, plan.tp2, plan.rr1, plan.rr2, plan.warn_tag), alert.freq_once_per_bar_close)
-    if alert_on_exit and ev_closed
-        alert(f_build_alert_msg(cl_reason, cl_is_bull, cl_rank, cl_score, cl_sess, cl_ent_src, cl_narr, cl_smt, cl_entry, cl_sl, cl_tp1, cl_tp2, cl_rr1, cl_rr2, cl_warn), alert.freq_once_per_bar_close)
+    else if alert_on_fill and ev_filled and plan.exists
+        alert(f_build_alert_msg("FILLED", plan.is_bull, plan.rank, plan.score, plan.sess_tag, plan.ent_src, plan.narr, plan.smt, plan.entry, nz(plan.sl_init, plan.sl), plan.tp1, plan.tp2, plan.rr1, plan.rr2, plan.warn_tag), alert.freq_once_per_bar_close)
 
 alertcondition(sig_buy_valid,  title="Ranked BUY Setup Confirmed",  message="Setup BUY v6 terkonfirmasi (Gate + Trigger + MSS + Rank OK) pada {{ticker}} ({{interval}})")
 alertcondition(sig_sell_valid, title="Ranked SELL Setup Confirmed", message="Setup SELL v6 terkonfirmasi (Gate + Trigger + MSS + Rank OK) pada {{ticker}} ({{interval}})")

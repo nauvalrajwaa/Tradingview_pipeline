@@ -102,7 +102,7 @@ sd_tp1       = input.float(2.0, "Level StdDev 1 (SD)", minval=0.5, maxval=5.0, s
 sd_tp2       = input.float(2.5, "Level StdDev 2 (SD)", minval=1.0, maxval=6.0, step=0.25, group=grp_tp)
 max_dol_rr   = input.float(6.0, "Maksimal R:R DOL untuk TP2 (Di atas ini pakai SD)", minval=2.5, maxval=15.0, step=0.5, group=grp_tp)
 max_tp1_rr   = input.float(3.0, "Maksimal R:R TP1 Universal (0 = Tanpa Batas)", minval=0.0, maxval=15.0, step=0.25, group=grp_tp)
-max_tp2_rr   = input.float(4.0, "Maksimal R:R TP2 Universal (0 = Tanpa Batas)", minval=0.0, maxval=20.0, step=0.25, group=grp_tp)
+max_tp2_rr   = input.float(4.0, "Maksimal R:R TP2 Universal (Min TP1+0.5R, 0 = Bebas)", minval=0.0, maxval=20.0, step=0.25, group=grp_tp)
 dol_obs_mode = input.string("Warn Only", "Guard Rintangan DOL (< Min R:R)", options=["Skip Setup", "Warn Only", "Ignore"], group=grp_tp)
 cap_tp_adr   = input.bool(false, "Batasi TP Terhadap Sisa ADR Harian", group=grp_tp)
 crt_tf       = input.timeframe("60", "Timeframe CRT (Khusus Mode CRT)", group=grp_tp)
@@ -1358,14 +1358,14 @@ f_calc_targets(bool is_bull, float ent_p, float sl_p, float mss_lvl, float leg_r
             float tp1_cap_p = is_bull ? (ent_p + sl_d * max_tp1_rr) : (ent_p - sl_d * max_tp1_rr)
             if (is_bull and tp1_p > tp1_cap_p) or (not is_bull and tp1_p < tp1_cap_p)
                 tp1_p  := tp1_cap_p
-                t1_lbl := "TP1 Cap " + str.tostring(max_tp1_rr, "0.0") + "R"
+                t1_lbl := "TP1 Cap " + str.tostring(max_tp1_rr, "0.##") + "R"
         if max_tp2_rr > 0
             float cur_rr1        = (is_bull ? (tp1_p - ent_p) : (ent_p - tp1_p)) / sl_d
             float eff_max_tp2_rr = math.max(max_tp2_rr, cur_rr1 + 0.5)
             float tp2_cap_p      = is_bull ? (ent_p + sl_d * eff_max_tp2_rr) : (ent_p - sl_d * eff_max_tp2_rr)
             if (is_bull and tp2_p > tp2_cap_p) or (not is_bull and tp2_p < tp2_cap_p)
                 tp2_p  := tp2_cap_p
-                t2_lbl := "TP2 Cap " + str.tostring(eff_max_tp2_rr, "0.0") + "R"
+                t2_lbl := "TP2 Cap " + str.tostring(eff_max_tp2_rr, "0.##") + "R"
         if (is_bull and tp2_p < tp1_p) or (not is_bull and tp2_p > tp1_p)
             tp2_p := tp1_p
 
@@ -2406,15 +2406,16 @@ f_process_pending(PendingSetup pend, TradeProposal prop, bool is_bull, float piv
                         e_src := es_o
 
                     float sl_d      = is_bull ? (ent_p - sl_p) : (sl_p - ent_p)
-                    float min_sl_d  = min_sl_atr > 0 ? atr_eff * min_sl_atr : 0.0
-                    bool  sl_min_ok = true
+                    float min_sl_d   = min_sl_atr > 0 ? atr_eff * min_sl_atr : 0.0
+                    float eff_max_sl = max_sl_atr > 0 ? math.max(max_sl_atr, min_sl_atr) : 0.0
+                    bool  sl_min_ok  = true
                     if sl_d > 0 and min_sl_d > 0 and sl_d < min_sl_d
                         if min_sl_action == "Perluas SL ke Min ATR"
                             sl_p := is_bull ? (ent_p - min_sl_d) : (ent_p + min_sl_d)
                             sl_d := min_sl_d
                         else
                             sl_min_ok := false
-                    bool  sl_cap_ok = sl_min_ok and (max_sl_atr <= 0 or sl_d <= atr_eff * max_sl_atr)
+                    bool  sl_cap_ok = sl_min_ok and (eff_max_sl <= 0 or sl_d <= atr_eff * eff_max_sl)
                     float min_dist  = math.max(sl_d * 1.2, atr_eff * 0.3)
 
                     bool has_erl = pend.sw_src == "ERL" or (not na(last_erl_bar) and (bar_index - last_erl_bar) <= (max_wait_mss + 2))
