@@ -1,9 +1,10 @@
 # PROGRESS.md — Tradingview_pipeline
 
 ## Status
-Baseline v0 organized into structured repo (`core/`, `pairs/xauusd/`, `pairs/nasdaq/`, `docs/`), full line-by-line audit & playbook completed, ready for P0 bugfixes and P1 pair calibration.
+Full phased revision plan (`docs/04_revision_plan.md`, R0–R4) drafted incorporating P0 fixes, TP/SL optimization (external sizing), GxT Triad SMT (`SSMT` + `SMT Break Reversal` + `Strength Switch / SS PSP`), and XAUUSD/NASDAQ calibration; awaiting user approval to begin implementation.
 
 ## Log (newest first)
+- 2026-12-19 Downloaded and studied `@utccommunity` (`#gxt`) videos (`SMT Break Reversal` + `Strength Switch / SS PSP`); authored full R0–R4 revision plan in `docs/04_revision_plan.md`.
 - 2026-12-19 User scope decision: keep position sizing external (Pine scripts focus strictly on rule validation, Entry, TP, SL, and lifecycle); prioritize NASDAQ-specific calibration and TP/SL optimization.
 - 2026-12-19 Completed full line-by-line audit of `compass_map.pine` (549 lines) and `trigger_position.pine` (2,374 lines), structured repo for XAUUSD & NASDAQ, wrote `docs/01..03`, initialized Git and synced to `nauvalrajwaa/Tradingview_pipeline`.
 - 2026-12-19 Initialized PROJECT.md, PROGRESS.md, TODO.md and registered project in `~/.agents/PROJECTS.md`.
