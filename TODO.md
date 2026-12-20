@@ -1,13 +1,14 @@
 # TODO.md — Tradingview_pipeline
 
 ## In Progress
-- [ ] Run 3 controlled single-lever A/B tests on `03_backtest_xauusd.pine` v3.1 (`4H + 1H Aligned`, `Commission = 0.003%`, `Slippage = 20` ticks): (1) `entry_prio = "tCISD / iFVG Dulu"`, (2) `min_sl_atr = 0.8` & `1.0` (`Perluas SL` vs `Skip Setup`), (3) `en_ldnc_kz = false` (and separately `en_asia_kz = false` vs `ASIA + be_trigger_mode = "1:1 R"`)
+- [ ] **Fase E2 (5-Min Diagnostic Test on M5)**: User pastes `pairs/xauusd/03_backtest_xauusd.pine` (v3.2), clicks **Reset Settings**, verifies Row 17 (`Bias: 4H+1H`, `Cost: ON`), jumps via Bar Replay *Select Date* to `Aug 31 – Oct 24, 2026` on M5, and reports `SMT Sync %` for `smt_feed_tf = "15m (~5.5 Bln)"` and `"30m (~10.5 Bln)"`
 
 ## To Do
-- [ ] Export **XAUUSD M15** (`03_backtest_xauusd.pine` v3.1, 10K bars ≈ 14–15 months in 1 chart with 100% live `FX:XAGUSD` SMT) into `backtest/exports/xauusd/m15/` to test SMT value without 10K secondary-symbol blindness
-- [ ] Collect & analyze **NASDAQ (`OANDA:NAS100USD`)** M5 multi-chunk exports (`03_backtest_nasdaq.pine` v3.1) in `backtest/exports/nasdaq/m5/` to reach `N >= 150–200` cross-asset validation
+- [ ] **Fase E3 — Controlled Single-Lever A/B Matrix on XAUUSD M5 (`v3.2`, realistic friction ON, 8 chunks)**: Test individually: (1) `entry_prio = "tCISD / iFVG Dulu"` vs `"tCISD / iFVG Saja (Tanpa FVG)"`, (2) `min_sl_pct = 0.10` (`Perluas SL` vs `Skip Setup`), (3) `en_ldnc_kz = false`, (4) `irl_tf_in = "M15"` vs `"H1"`, and (5) `smt_feed_tf = "15m"` / `"30m"` (if E2 confirms live Replay SMT sync)
+- [ ] **Fase E4 — Cross-Asset NASDAQ M5 Validation & Final Production Lock**: Export multi-chunk **NASDAQ (`OANDA:NAS100USD`)** M5 via `pairs/nasdaq/03_backtest_nasdaq.pine` (v3.2) into `backtest/exports/nasdaq/m5/` to reach `N >= 150–200`, verify OOS + IS + `1.5×–2.0×` friction survival, then lock only proven levers into `preset.yaml` and rebuild all bundles
 
 ## Done
+- [x] 2026-12-20 **Fase E1**: Implemented & hostile-audited `Backtest Strat v3.2` + `Trigger v6.4` (baked realistic friction, `smt_feed_tf`, `irl_tf_in = "M15"`, `tCISD / iFVG Saja`, `min_sl_pct` floor, Row 17 anti-drift/SMT/cost diagnostics, H1/H2/M2/L2 audit fixes), updated presets/docs, rebuilt all 6 bundles (`lint_pine.py` 10/10 clean)
 - [x] 2026-12-20 Audited clean 14.6-month 8-chunk XAUUSD M5 v3.1 (`4H + 1H Aligned`, `N = 59`), reconciled R5 improvement on May–Dec (`+24.55R → +27.86R`, PF `2.54 → 3.32`), audited blind OOS (`-7.76R`) vs IS (`+27.86R`), and published `backtest/reports/xauusd_m5_v31_4h1h_evaluation.md`
 - [x] 2026-12-20 Audited 8 continuous XAUUSD M5 v3.1 chunks (`Sep 29, 2025 – Dec 19, 2026`, `N = 162`), fixed `'Open'` boundary leg parsing & chronological months in `scripts/analyze_backtest.py`, uncovered TradingView's silent `4H Only` shift, verified 0 directional bugs in `core/backtest_lite.pine`, and published `backtest/reports/xauusd_m5_v31_evaluation.md`
 - [x] 2026-12-20 Implemented & hostile-audited **Phase R5 & R6** (`core/trigger_position.pine` v6.3 + `core/backtest_lite.pine` v3.1 + `core/compass_map.pine` `sb_scope` parity, `be_safe` & webhook alert hardening), updated `preset.yaml` / `build_pairs.py` / `lint_pine.py`, rebuilt all 6 pair bundles, and passed `lint_pine.py` (`10/10` clean)

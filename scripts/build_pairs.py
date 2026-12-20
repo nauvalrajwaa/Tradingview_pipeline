@@ -26,9 +26,9 @@ COMPONENT_SPECS: tuple[tuple[str, Path, str, str], ...] = (
     ("backtest", Path("core/backtest_lite.pine"), "03_backtest_{pair}.pine", "3.Backtest"),
 )
 
-BACKTEST_PAIR_META: dict[str, tuple[str, str]] = {
-    "xauusd": ("XAU.BT", "[XAU] Funded Backtest Strat v3.1: ICT Gold + 3-Sess + SMT"),
-    "nasdaq": ("NQ.BT", "[NQ] Funded Backtest Strat v3.1: ICT Index + 3-Sess + GxT SMT"),
+BACKTEST_PAIR_META: dict[str, tuple[str, str, float, int]] = {
+    "xauusd": ("XAU.BT", "[XAU] Funded Backtest Strat v3.2: ICT Gold + 3-Sess + SMT", 0.003, 20),
+    "nasdaq": ("NQ.BT", "[NQ] Funded Backtest Strat v3.2: ICT Index + 3-Sess + GxT SMT", 0.002, 10),
 }
 
 
@@ -37,15 +37,18 @@ def build_backtest_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]:
     bt_preset = dict(preset["trigger"])
     bt_preset.pop("extend_bars", None)
     if pair in BACKTEST_PAIR_META:
-        short_title, full_title = BACKTEST_PAIR_META[pair]
+        short_title, full_title, comm_val, slip_ticks = BACKTEST_PAIR_META[pair]
     else:
         tag = str(preset.get("pair", pair)).upper()
         short_title = f"{tag[:7]}.BT"
-        full_title = f"[{tag}] Funded Backtest Strat v3.1: ICT + 3-Sess + GxT SMT"
+        full_title = f"[{tag}] Funded Backtest Strat v3.2: ICT + 3-Sess + GxT SMT"
+        comm_val = 0.003
+        slip_ticks = 20
     bt_preset["indicator_decl"] = (
         f'strategy("{full_title}", shorttitle="{short_title}", overlay=true, '
         "initial_capital=100000, default_qty_type=strategy.fixed, default_qty_value=2, "
-        "commission_type=strategy.commission.percent, commission_value=0.0, slippage=0, "
+        f"commission_type=strategy.commission.percent, commission_value={comm_val}, "
+        f"slippage={slip_ticks}, "
         "pyramiding=0, margin_long=1, margin_short=1, calc_on_every_tick=false, "
         "process_orders_on_close=false, max_lines_count=500, max_labels_count=500, "
         "max_boxes_count=500, calc_bars_count=0)"

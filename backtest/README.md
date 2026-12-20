@@ -11,7 +11,11 @@ backtest/
 │   ├── xauusd/{m3,m5,m15}/       # Potongan ekspor XAU.BT per timeframe
 │   └── nasdaq/{m3,m5,m15}/       # Potongan ekspor NQ.BT per timeframe
 └── reports/                      # Laporan analisis Markdown hasil scripts/analyze_backtest.py
-    └── xauusd_m5_report.md
+    ├── xauusd_m5_report.md             # v3.0 Baseline (4H+1H, Mei–Des 2026, N=32)
+    ├── xauusd_m5_v31_report.md         # v3.1 4H Only [shifted] (Okt 2025–Des 2026, N=162)
+    ├── xauusd_m5_v31_evaluation.md     # Audit v3.1 4H Only vs v3.0 Baseline
+    ├── xauusd_m5_v31_4h1h_report.md    # v3.1 4H+1H Bersih (Okt 2025–Des 2026, N=59)
+    └── xauusd_m5_v31_4h1h_evaluation.md# Audit final OOS vs IS + rencana A/B M5
 ```
 
 ## Cara Menjalankan Analisis Multi-Chunk

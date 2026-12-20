@@ -2,7 +2,7 @@
 // AUTO-GENERATED PAIR BUNDLE: NASDAQ (2.Trigger)
 // Source: core/trigger_position.pine + pairs/nasdaq/preset.yaml — DO NOT EDIT MANUALLY
 // Rebuild: python3 scripts/build_pairs.py --pairs nasdaq
-indicator("[NQ] Funded Trigger v6.3: ICT Index + GxT Triad SMT + Gatekeeper", shorttitle="NQ.Trig", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=200, calc_bars_count=0)
+indicator("[NQ] Funded Trigger v6.4: ICT Index + GxT Triad SMT + Gatekeeper", shorttitle="NQ.Trig", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=200, calc_bars_count=0)
 
 // ============================================================================
 // 1. INPUT PENGATURAN
@@ -42,7 +42,7 @@ htf_bias_tf      = input.timeframe("60", "Timeframe Custom Bias (Mode Custom TF)
 hide_counter_smt = input.bool(true, "Sembunyikan Garis SMT Berlawanan Arah", group=grp_rule)
 
 grp_irl   = "2. HTF IRL (Gap / FVG Minimal H1) & IRL Tap"
-irl_tf_in        = input.string("H1", "Timeframe HTF IRL (Min H1)", options=["H1", "4H", "Daily"], group=grp_irl)
+irl_tf_in        = input.string("H1", "Timeframe HTF IRL (M15 / H1 / 4H / D)", options=["M15", "H1", "4H", "Daily"], group=grp_irl)
 show_htf_irl     = input.bool(true, "Tampilkan Zona HTF IRL Terdekat (1 Bull + 1 Bear)", group=grp_irl)
 enable_irl_tap   = input.bool(true, "Aktifkan Trigger IRL Tap + Displace -> MSS (Tanpa Sweep)", group=grp_irl)
 cap_irl_tap_a    = input.bool(true, "IRL Tap (Tanpa Sweep) Maksimal Rank A (Rank S Wajib Sweep)", group=grp_irl)
@@ -75,7 +75,7 @@ min_fvg_atr      = input.float(0.15, "Ukuran Min FVG Valid (x ATR)", minval=0.0,
 show_conf_vis    = input.bool(true, "Tampilkan Garis & Label tCISD / iFVG di Chart", group=grp_core)
 show_mss_vis     = input.bool(true, "Tampilkan Garis & Label MSS di Chart", group=grp_core)
 entry_type       = input.string("Limit (Retest PD Array)", "Model Titik ENTRY", options=["Limit (Retest PD Array)", "Market (Close MSS)"], group=grp_core)
-entry_prio       = input.string("FVG Dulu (ICT 2022)", "Prioritas Limit Entry", options=["FVG Dulu (ICT 2022)", "tCISD / iFVG Dulu"], group=grp_core)
+entry_prio       = input.string("FVG Dulu (ICT 2022)", "Prioritas Limit Entry", options=["FVG Dulu (ICT 2022)", "tCISD / iFVG Dulu", "tCISD / iFVG Saja (Tanpa FVG)"], group=grp_core)
 fvg_entry_lvl    = input.string("50% CE", "Level Retest FVG / OTE", options=["Outer Edge", "50% CE", "OTE (0.65)"], group=grp_core)
 sl_buf_mode      = input.string("ATR Fraction", "Mode Buffer SL", options=["ATR Fraction", "Points", "Ticks"], group=grp_core)
 sl_buf_val       = input.float(0.12, "Nilai Buffer SL", minval=0.0, maxval=500.0, step=0.05, group=grp_core)
@@ -158,6 +158,9 @@ alert_on_fill = input.bool(true,  "Kirim Alert saat Limit Terisi (FILLED ✓)", 
 alert_on_tp1  = input.bool(true,  "Kirim Alert saat TP1 / BE Trigger", group=grp_alert)
 alert_on_exit = input.bool(false, "Kirim Alert saat Selesai (TP2 / BE / SL)", group=grp_alert)
 
+grp_v64 = "10. Guard Tambahan Essential (v6.4)"
+min_sl_pct = input.float(0.0, "Min Jarak SL (% Harga, 0 = Nonaktif, mis. 0.10)", minval=0.0, maxval=2.0, step=0.02, group=grp_v64)
+
 // ============================================================================
 // 1B. KONSTANTA, UTILITAS & ANTI-TUMPUK LABEL LANE (6..40 BAR)
 // ============================================================================
@@ -202,6 +205,7 @@ int min_rank_val = switch min_rank_in
     => 1
 
 string irl_tf_req = switch irl_tf_in
+    "M15"   => "15"
     "4H"    => "240"
     "Daily" => "D"
     => "60"
@@ -380,8 +384,9 @@ f_daily_bundle(float d_sma_prev, bool want_irl) =>
 bool irl_is_d    = irl_tf_in == "Daily"
 bool irl_is_4h   = irl_tf_in == "4H"
 bool irl_is_h1   = irl_tf_in == "H1"
-bool irl_in_tf3  = irl_is_h1 and safe_bias_tf3 == safe_irl_tf
-bool irl_need_fb = irl_is_h1 and safe_bias_tf3 != safe_irl_tf
+bool irl_is_m15  = irl_tf_in == "M15"
+bool irl_in_tf3  = (irl_is_h1 or irl_is_m15) and safe_bias_tf3 == safe_irl_tf
+bool irl_need_fb = (irl_is_h1 or irl_is_m15) and safe_bias_tf3 != safe_irl_tf
 
 // Merged HTF Bias + IRL (4 base + 0..2 dynamic SMT + 0..1 Custom-TF IRL fallback; max 6 normal, 5 Pair, 4 Off)
 [bias_4h, bt_4h, bb_4h, bm_4h, st_4h_irl, sb_4h_irl, sm_4h_irl] = request.security(syminfo.tickerid, safe_bias_4h,  f_htf_bias_and_irl(irl_is_4h),  lookahead=barmerge.lookahead_on)
@@ -1959,7 +1964,17 @@ f_pick_limit_entry(bool is_bull, float close_p, float sl_p, float fvg_top, float
     bool ok_ifvg = ifvg_ok and not na(ifvg_p) and (is_bull ? (ifvg_p < close_p and ifvg_p > sl_p) : (ifvg_p > close_p and ifvg_p < sl_p))
     bool ok_mss  = not na(mss_p)  and (is_bull ? (mss_p < close_p  and mss_p > sl_p)  : (mss_p > close_p  and mss_p < sl_p))
 
-    if entry_prio == "tCISD / iFVG Dulu"
+    if entry_prio == "tCISD / iFVG Saja (Tanpa FVG)"
+        if ok_cisd
+            ent_p := cisd_p
+            e_src := "tCISD"
+        else if ok_ifvg
+            ent_p := ifvg_p
+            e_src := "iFVG"
+        else
+            ent_p := na
+            e_src := ""
+    else if entry_prio == "tCISD / iFVG Dulu"
         if ok_cisd
             ent_p := cisd_p
             e_src := "tCISD"
@@ -2600,134 +2615,137 @@ f_process_pending(PendingSetup pend, ActivePlan p, bool is_bull, float piv_mss, 
                         ent_p := ep_o
                         e_src := es_o
 
-                    float sl_d      = is_bull ? (ent_p - sl_p) : (sl_p - ent_p)
-                    float min_sl_d      = min_sl_atr > 0 ? atr_eff * min_sl_atr : 0.0
-                    float eff_max_sl    = max_sl_atr > 0 ? math.max(max_sl_atr, min_sl_atr) : 0.0
-                    bool  sl_min_ok     = true
-                    if sl_d > 0 and min_sl_d > 0 and sl_d < min_sl_d
-                        if min_sl_action == "Perluas SL ke Min ATR"
-                            sl_p := is_bull ? (ent_p - min_sl_d) : (ent_p + min_sl_d)
-                            sl_d := min_sl_d
-                        else
-                            sl_min_ok := false
-                    bool  sl_cap_ok = sl_min_ok and (eff_max_sl <= 0 or sl_d <= atr_eff * eff_max_sl)
-                    float min_dist  = math.max(sl_d * 1.2, atr_eff * 0.3)
-
-                    bool has_erl = pend.sw_src == "ERL" or (not na(last_erl_bar) and (bar_index - last_erl_bar) <= (max_wait_mss + 2))
-                    bool has_irl = pend.is_irl_tr or (not na(last_irl_bar) and (bar_index - last_irl_bar) <= (max_wait_mss + 2))
-
-                    [erl_tp, erl_tt]         = f_nearest_erl(is_bull, ent_p, min_dist)
-                    [narr_s, dol_p, dol_tag] = f_resolve_narr_dol(is_bull, ent_p, min_dist, has_erl, has_irl, erl_tp, erl_tt, opp_irl_p, "IRL " + irl_tf_in)
-                    bool c_narr = narr_s != ""
-
-                    bool   c_conf = pend.cisd_hit or pend.ifvg_hit
-                    string conf_s = (pend.cisd_hit and pend.ifvg_hit) ? "tCISD+iFVG" : (pend.cisd_hit ? "tCISD" : (pend.ifvg_hit ? "iFVG" : "MSS Only"))
-
-                    [smt_s, c_smt] = get_smt_confluence(is_bull)
-
-                    int extra_pts = (c_narr ? 1 : 0) + (c_conf ? 1 : 0) + (c_smt ? 1 : 0)
-                    int r_val     = extra_pts + 1
-                    int tot_score = extra_pts + 2
-                    if pend.is_irl_tr and cap_irl_tap_a
-                        r_val     := math.min(r_val, 3)
-                        tot_score := math.min(tot_score, 4)
-                    string r_str = r_val == 4 ? "S" : (r_val == 3 ? "A" : (r_val == 2 ? "B" : "C"))
-
                     bool plan_created = false
-                    if r_val >= min_rank_val and sl_d > 0 and sl_cap_ok
-                        float leg_rng   = math.abs(pend.mss_lvl - pend.sl_raw)
-                        float obs_min_d = atr_eff * 0.1
-                        [obs_erl_p, obs_erl_t] = f_nearest_erl(is_bull, ent_p, obs_min_d)
-                        bool  obs_erl_ok = not na(obs_erl_p) and (is_bull ? (obs_erl_p > ent_p + obs_min_d) : (obs_erl_p < ent_p - obs_min_d))
-                        bool  obs_irl_ok = not na(opp_irl_p) and (is_bull ? (opp_irl_p > ent_p + obs_min_d) : (opp_irl_p < ent_p - obs_min_d))
-                        float obs_p      = na
-                        if obs_erl_ok and obs_irl_ok
-                            obs_p := is_bull ? math.min(obs_erl_p, opp_irl_p) : math.max(obs_erl_p, opp_irl_p)
-                        else if obs_erl_ok
-                            obs_p := obs_erl_p
-                        else if obs_irl_ok
-                            obs_p := opp_irl_p
-                        [tp1_p, tp2_p, t1_lbl, t2_lbl, has_dol_obs] = f_calc_targets(is_bull, ent_p, sl_p, pend.mss_lvl, leg_rng, dol_p, dol_tag, obs_p, cur_d_h, cur_d_l, d_adr)
-                        bool  obs_block = has_dol_obs and dol_obs_mode == "Skip Setup"
-                        float rw1       = is_bull ? (tp1_p - ent_p) : (ent_p - tp1_p)
-                        float rw2       = is_bull ? (tp2_p - ent_p) : (ent_p - tp2_p)
-                        float rr1       = rw1 / sl_d
-                        float rr2       = rw2 / sl_d
-                        float rr_chk    = rr_basis == "TP1" ? rr1 : rr2
+                    if not na(ent_p)
+                        float sl_d         = is_bull ? (ent_p - sl_p) : (sl_p - ent_p)
+                        float min_sl_d_atr = min_sl_atr > 0 ? atr_eff * min_sl_atr : 0.0
+                        float min_sl_d_pct = min_sl_pct > 0 ? ent_p * (min_sl_pct / 100.0) : 0.0
+                        float min_sl_d     = math.max(min_sl_d_atr, min_sl_d_pct)
+                        float eff_max_sl_d = max_sl_atr > 0 ? math.max(atr_eff * max_sl_atr, min_sl_d) : 0.0
+                        bool  sl_min_ok    = true
+                        if sl_d > 0 and min_sl_d > 0 and sl_d < min_sl_d
+                            if min_sl_action == "Perluas SL ke Min ATR"
+                                sl_p := is_bull ? (ent_p - min_sl_d) : (ent_p + min_sl_d)
+                                sl_d := min_sl_d
+                            else
+                                sl_min_ok := false
+                        bool  sl_cap_ok = sl_min_ok and (eff_max_sl_d <= 0 or sl_d <= eff_max_sl_d)
+                        float min_dist  = math.max(sl_d * 1.2, atr_eff * 0.3)
 
-                        if not obs_block and rw1 > 0 and rr_chk >= min_rr
-                            plan_created := true
-                            if p.exists
-                                p.cleanup(keep_hist, "", col_neut)
+                        bool has_erl = pend.sw_src == "ERL" or (not na(last_erl_bar) and (bar_index - last_erl_bar) <= (max_wait_mss + 2))
+                        bool has_irl = pend.is_irl_tr or (not na(last_irl_bar) and (bar_index - last_irl_bar) <= (max_wait_mss + 2))
 
-                            string w_tag = ""
-                            if has_dol_obs and dol_obs_mode == "Warn Only"
-                                w_tag := "⚠ DOL Obs"
-                            if gate_soft_warn
-                                w_tag := w_tag != "" ? (w_tag + " | ⚠ " + gate_reason) : ("⚠ " + gate_reason)
+                        [erl_tp, erl_tt]         = f_nearest_erl(is_bull, ent_p, min_dist)
+                        [narr_s, dol_p, dol_tag] = f_resolve_narr_dol(is_bull, ent_p, min_dist, has_erl, has_irl, erl_tp, erl_tt, opp_irl_p, "IRL " + irl_tf_in)
+                        bool c_narr = narr_s != ""
 
-                            p.exists   := true
-                            p.is_bull  := is_bull
-                            p.rank     := r_str
-                            p.score    := tot_score
-                            p.sw_tag   := pend.is_irl_tr ? ("IRL+Disp (" + irl_tf_in + ")") : (pend.sw_tag + " (" + pend.sw_src + ")")
-                            p.narr     := c_narr ? narr_s : "-"
-                            p.conf     := conf_s
-                            p.smt      := c_smt ? smt_s : "-"
-                            p.ent_src  := e_src
-                            p.dol_p    := dol_p
-                            p.dol_tag  := dol_tag != "" ? dol_tag : "-"
-                            p.t1_tag   := t1_lbl
-                            p.t2_tag   := t2_lbl
-                            p.warn_tag := w_tag
-                            p.status   := is_lim ? "WAIT RETEST" : "ACTIVE (MKT)"
-                            p.entry    := ent_p
-                            p.sl       := sl_p
-                            p.sl_init  := sl_p
-                            p.tp1      := tp1_p
-                            p.tp2      := tp2_p
-                            p.rr1      := rr1
-                            p.rr2      := rr2
-                            p.tp1_hit  := false
-                            p.be_moved := false
-                            p.sess_tag := sess_detail_now
-                            p.bar      := bar_index
-                            sig_created := true
+                        bool   c_conf = pend.cisd_hit or pend.ifvg_hit
+                        string conf_s = (pend.cisd_hit and pend.ifvg_hit) ? "tCISD+iFVG" : (pend.cisd_hit ? "tCISD" : (pend.ifvg_hit ? "iFVG" : "MSS Only"))
 
-                            p.ln_sw   := pend.sw_ln
-                            p.lb_sw   := pend.sw_lb
-                            p.ln_cisd := pend.cisd_ln
-                            p.lb_cisd := pend.cisd_lb
-                            p.ln_ifvg := pend.ifvg_ln
-                            p.lb_ifvg := pend.ifvg_lb
-                            pend.detach_drawings()
+                        [smt_s, c_smt] = get_smt_confluence(is_bull)
 
-                            if in_window
-                                int    end_t    = time + math.min(math.max(extend_bars, 6), 40) * bar_ms
-                                color  r_col    = r_str == "S" ? col_rank_s : (is_bull ? col_bull : col_bear)
-                                string n_tag    = c_narr ? (" | " + narr_s) : ""
-                                string w_suf    = w_tag != "" ? (" [" + w_tag + "]") : ""
-                                string sess_suf = sess_detail_now != "" ? (" [" + sess_detail_now + "]") : ""
-                                string dir_tx   = is_bull ? "▲ [" + r_str + "] BUY" : "▼ [" + r_str + "] SELL"
-                                string s_tx     = dir_tx + sess_suf + n_tag + (c_smt ? " +SMT" : "") + w_suf
-                                bool   full_vis = not (keep_hist and bt_compact_hist and not barstate.islast)
+                        int extra_pts = (c_narr ? 1 : 0) + (c_conf ? 1 : 0) + (c_smt ? 1 : 0)
+                        int r_val     = extra_pts + 1
+                        int tot_score = extra_pts + 2
+                        if pend.is_irl_tr and cap_irl_tap_a
+                            r_val     := math.min(r_val, 3)
+                            tot_score := math.min(tot_score, 4)
+                        string r_str = r_val == 4 ? "S" : (r_val == 3 ? "A" : (r_val == 2 ? "B" : "C"))
 
-                                if full_vis and show_mss_vis and not na(pend.mss_t)
-                                    p.ln_mss := line.new(pend.mss_t, pend.mss_lvl, time, pend.mss_lvl, xloc=xloc.bar_time, color=r_col, width=1, style=line.style_dashed)
-                                    p.lb_mss := label.new(pend.mss_t, pend.mss_lvl, "MSS (" + tf_lbl + ")", xloc=xloc.bar_time, style=label.style_label_right, color=color.new(color.black, 100), textcolor=r_col, size=font_sz)
+                        if r_val >= min_rank_val and sl_d > 0 and sl_cap_ok
+                            float leg_rng   = math.abs(pend.mss_lvl - pend.sl_raw)
+                            float obs_min_d = atr_eff * 0.1
+                            [obs_erl_p, obs_erl_t] = f_nearest_erl(is_bull, ent_p, obs_min_d)
+                            bool  obs_erl_ok = not na(obs_erl_p) and (is_bull ? (obs_erl_p > ent_p + obs_min_d) : (obs_erl_p < ent_p - obs_min_d))
+                            bool  obs_irl_ok = not na(opp_irl_p) and (is_bull ? (opp_irl_p > ent_p + obs_min_d) : (opp_irl_p < ent_p - obs_min_d))
+                            float obs_p      = na
+                            if obs_erl_ok and obs_irl_ok
+                                obs_p := is_bull ? math.min(obs_erl_p, opp_irl_p) : math.max(obs_erl_p, opp_irl_p)
+                            else if obs_erl_ok
+                                obs_p := obs_erl_p
+                            else if obs_irl_ok
+                                obs_p := opp_irl_p
+                            [tp1_p, tp2_p, t1_lbl, t2_lbl, has_dol_obs] = f_calc_targets(is_bull, ent_p, sl_p, pend.mss_lvl, leg_rng, dol_p, dol_tag, obs_p, cur_d_h, cur_d_l, d_adr)
+                            bool  obs_block = has_dol_obs and dol_obs_mode == "Skip Setup"
+                            float rw1       = is_bull ? (tp1_p - ent_p) : (ent_p - tp1_p)
+                            float rw2       = is_bull ? (tp2_p - ent_p) : (ent_p - tp2_p)
+                            float rr1       = rw1 / sl_d
+                            float rr2       = rw2 / sl_d
+                            float rr_chk    = rr_basis == "TP1" ? rr1 : rr2
 
-                                float  sig_y   = is_bull ? (low - atr_eff * 0.12) : (high + atr_eff * 0.12)
-                                string sig_sty = is_bull ? label.style_label_upper_right : label.style_label_lower_right
-                                p.lb_sig := label.new(time, sig_y, s_tx, xloc=xloc.bar_time, style=sig_sty, color=color.new(color.black, 100), textcolor=r_col, size=font_sz)
-                                p.ln_ent := line.new(time, ent_p, end_t, ent_p, xloc=xloc.bar_time, color=col_entry, width=1, style=ls_entry)
-                                p.ln_sl  := line.new(time, sl_p,  end_t, sl_p,  xloc=xloc.bar_time, color=col_bear,  width=1, style=ls_tp_sl)
-                                p.ln_tp1 := line.new(time, tp1_p, end_t, tp1_p, xloc=xloc.bar_time, color=col_bull,  width=1, style=ls_tp_sl)
-                                p.ln_tp2 := line.new(time, tp2_p, end_t, tp2_p, xloc=xloc.bar_time, color=col_bull,  width=1, style=line.style_dashed)
-                                if full_vis
-                                    p.lb_ent := label.new(end_t, ent_p, "◄ ENTRY (" + e_src + ") " + str.tostring(ent_p, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_entry, size=font_sz)
-                                    p.lb_sl  := label.new(end_t, sl_p,  "SL " + str.tostring(sl_p, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bear, size=font_sz)
-                                    p.lb_tp1 := label.new(end_t, tp1_p, t1_lbl + " (1:" + str.tostring(rr1, "0.0") + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bull, size=font_sz)
-                                    p.lb_tp2 := label.new(end_t, tp2_p, t2_lbl + " (1:" + str.tostring(rr2, "0.0") + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bull, size=font_sz)
+                            if not obs_block and rw1 > 0 and rr_chk >= min_rr
+                                plan_created := true
+                                if p.exists
+                                    p.cleanup(keep_hist, "", col_neut)
+
+                                string w_tag = ""
+                                if has_dol_obs and dol_obs_mode == "Warn Only"
+                                    w_tag := "⚠ DOL Obs"
+                                if gate_soft_warn
+                                    w_tag := w_tag != "" ? (w_tag + " | ⚠ " + gate_reason) : ("⚠ " + gate_reason)
+
+                                p.exists   := true
+                                p.is_bull  := is_bull
+                                p.rank     := r_str
+                                p.score    := tot_score
+                                p.sw_tag   := pend.is_irl_tr ? ("IRL+Disp (" + irl_tf_in + ")") : (pend.sw_tag + " (" + pend.sw_src + ")")
+                                p.narr     := c_narr ? narr_s : "-"
+                                p.conf     := conf_s
+                                p.smt      := c_smt ? smt_s : "-"
+                                p.ent_src  := e_src
+                                p.dol_p    := dol_p
+                                p.dol_tag  := dol_tag != "" ? dol_tag : "-"
+                                p.t1_tag   := t1_lbl
+                                p.t2_tag   := t2_lbl
+                                p.warn_tag := w_tag
+                                p.status   := is_lim ? "WAIT RETEST" : "ACTIVE (MKT)"
+                                p.entry    := ent_p
+                                p.sl       := sl_p
+                                p.sl_init  := sl_p
+                                p.tp1      := tp1_p
+                                p.tp2      := tp2_p
+                                p.rr1      := rr1
+                                p.rr2      := rr2
+                                p.tp1_hit  := false
+                                p.be_moved := false
+                                p.sess_tag := sess_detail_now
+                                p.bar      := bar_index
+                                sig_created := true
+
+                                p.ln_sw   := pend.sw_ln
+                                p.lb_sw   := pend.sw_lb
+                                p.ln_cisd := pend.cisd_ln
+                                p.lb_cisd := pend.cisd_lb
+                                p.ln_ifvg := pend.ifvg_ln
+                                p.lb_ifvg := pend.ifvg_lb
+                                pend.detach_drawings()
+
+                                if in_window
+                                    int    end_t    = time + math.min(math.max(extend_bars, 6), 40) * bar_ms
+                                    color  r_col    = r_str == "S" ? col_rank_s : (is_bull ? col_bull : col_bear)
+                                    string n_tag    = c_narr ? (" | " + narr_s) : ""
+                                    string w_suf    = w_tag != "" ? (" [" + w_tag + "]") : ""
+                                    string sess_suf = sess_detail_now != "" ? (" [" + sess_detail_now + "]") : ""
+                                    string dir_tx   = is_bull ? "▲ [" + r_str + "] BUY" : "▼ [" + r_str + "] SELL"
+                                    string s_tx     = dir_tx + sess_suf + n_tag + (c_smt ? " +SMT" : "") + w_suf
+                                    bool   full_vis = not (keep_hist and bt_compact_hist and not barstate.islast)
+
+                                    if full_vis and show_mss_vis and not na(pend.mss_t)
+                                        p.ln_mss := line.new(pend.mss_t, pend.mss_lvl, time, pend.mss_lvl, xloc=xloc.bar_time, color=r_col, width=1, style=line.style_dashed)
+                                        p.lb_mss := label.new(pend.mss_t, pend.mss_lvl, "MSS (" + tf_lbl + ")", xloc=xloc.bar_time, style=label.style_label_right, color=color.new(color.black, 100), textcolor=r_col, size=font_sz)
+
+                                    float  sig_y   = is_bull ? (low - atr_eff * 0.12) : (high + atr_eff * 0.12)
+                                    string sig_sty = is_bull ? label.style_label_upper_right : label.style_label_lower_right
+                                    p.lb_sig := label.new(time, sig_y, s_tx, xloc=xloc.bar_time, style=sig_sty, color=color.new(color.black, 100), textcolor=r_col, size=font_sz)
+                                    p.ln_ent := line.new(time, ent_p, end_t, ent_p, xloc=xloc.bar_time, color=col_entry, width=1, style=ls_entry)
+                                    p.ln_sl  := line.new(time, sl_p,  end_t, sl_p,  xloc=xloc.bar_time, color=col_bear,  width=1, style=ls_tp_sl)
+                                    p.ln_tp1 := line.new(time, tp1_p, end_t, tp1_p, xloc=xloc.bar_time, color=col_bull,  width=1, style=ls_tp_sl)
+                                    p.ln_tp2 := line.new(time, tp2_p, end_t, tp2_p, xloc=xloc.bar_time, color=col_bull,  width=1, style=line.style_dashed)
+                                    if full_vis
+                                        p.lb_ent := label.new(end_t, ent_p, "◄ ENTRY (" + e_src + ") " + str.tostring(ent_p, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_entry, size=font_sz)
+                                        p.lb_sl  := label.new(end_t, sl_p,  "SL " + str.tostring(sl_p, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bear, size=font_sz)
+                                        p.lb_tp1 := label.new(end_t, tp1_p, t1_lbl + " (1:" + str.tostring(rr1, "0.0") + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bull, size=font_sz)
+                                        p.lb_tp2 := label.new(end_t, tp2_p, t2_lbl + " (1:" + str.tostring(rr2, "0.0") + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bull, size=font_sz)
 
                     if not plan_created
                         pend.clear_drawings()
@@ -2940,7 +2958,7 @@ if barstate.islast
         string gate_s = gate_ok_now ? (gate_daily_caut ? "✓ KZ OK (CAUT)" : "✓ KZ OK") : (gate_hard_block ? ("✗ BLOCK: " + gate_reason) : (gate_soft_warn ? ("⚠ WARN: " + gate_reason) : ("OFF (" + gate_reason + ")")))
         color  gate_c = gate_ok_now ? (gate_daily_caut ? col_warn : col_bull) : (gate_hard_block ? col_bear : (gate_soft_warn ? col_warn : col_neut))
 
-        table.cell(exec_tbl, 0, 0, "TRIGGER v6.3 (Min " + str.substring(min_rank_in, 0, 1) + ")", text_color=color.silver, bgcolor=col_hdr, text_size=font_sz, text_halign=text.align_left)
+        table.cell(exec_tbl, 0, 0, "TRIGGER v6.4 (Min " + str.substring(min_rank_in, 0, 1) + ")", text_color=color.silver, bgcolor=col_hdr, text_size=font_sz, text_halign=text.align_left)
         table.cell(exec_tbl, 1, 0, hdr_st, text_color=hdr_c, bgcolor=color.new(hdr_c, 84), text_size=font_sz, text_halign=text.align_center)
 
         table.cell(exec_tbl, 0, 1, "Gatekeeper",  text_color=color.silver, bgcolor=col_bg, text_size=font_sz, text_halign=text.align_left)
@@ -3009,7 +3027,7 @@ if barstate.islast
                     s1_col := col_trig
 
                 // Samakan min_dist antara panel live dan eksekusi MSS
-                float live_min_sl = min_sl_atr > 0 ? atr_eff * min_sl_atr : atr_eff * 0.4
+                float live_min_sl = math.max(min_sl_atr > 0 ? atr_eff * min_sl_atr : atr_eff * 0.4, min_sl_pct > 0 ? close * (min_sl_pct / 100.0) : 0.0)
                 float est_sl_d    = has_sw ? math.max(math.abs(close - act_p.sl_raw), live_min_sl) : math.max(atr_eff * 0.5, live_min_sl)
                 float est_min_d = math.max(est_sl_d * 1.2, atr_eff * 0.3)
                 [lv_erl_p, lv_erl_t] = f_nearest_erl(chk_bull, close, est_min_d)

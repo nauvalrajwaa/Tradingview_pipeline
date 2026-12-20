@@ -9,18 +9,18 @@ Pipeline pengembangan indikator & strategi backtest **TradingView Pine Script v6
 
 | Slot Chart | Skrip | Peran | Versi & Budget |
 | :--- | :--- | :--- | :--- |
-| **Slot 1 (Live)** | **Funded Compass (`1.Compass`)** | Gatekeeper harian (`AVOID`/`CAUTION`/`Off`), Kill Zones (`Asia`/`LDN`/`NY AM`/`LDN Close`/`NY PM`), Silver Bullet, ICT Macros, ADR, PO3 (`TDO` + `08:20`/`08:30`/`09:30` Open), `NWOG`/`NDOG`, HTF Bias (`D/4H/1H`), Seek & Destroy, ERL (`PWH/L`, `PDH/L`, Session H/L, `Prev RTH H/L`) | **v3** (`5/40` `request.security`, lane kanan `48+`) |
-| **Slot 2 (Live)** | **Funded Trigger (`2.Trigger`)** | Gatekeeper terpadu (`Hard Block`/`Soft Warning`/`Off`), Multi-TF Bias (`1H`/`4H+1H`/`D+4H+1H`/`Custom`), HTF IRL FVG non-repainting, Sweep/Turtle Soup/IRL Tap, Anti-Run, `tCISD`/`iFVG`, Mandatory `MSS`, **GxT Triad SMT** (`SSMT` + `Close Proximity` + `SMT Break Reversal` + `Strength Switch / SS PSP`), Entry (`FVG Edge`/`50% CE`/`OTE 0.65`), ATR/Point SL Buffer, True Break-Even, Hybrid TP (`DOL + StdDev`) | **v6.2 Ultra-Fast** (`4–6/40` `request.security`, `calc_bars_count=2000`, `in_warm_win` gating, lane kanan `6..40`) |
-| **Backtest (`strategy()`)** | **Funded Backtest Strat (`3.Backtest`)** | Skrip **`strategy()`** khusus backtest & optimasi penuh dengan **anotasi lengkap** (`Sweep/IRL`, `tCISD`, `iFVG`, `MSS`, `BUY/SELL [Rank] [Sesi]`, `IN ✓`, `SL/TP1/TP2`, `Outcome`, `SMT`), **anotasi 3 sesi (`Asia`/`London`/`NY`)**, kontrol fleksibel **`INVALID (BIAS)`**, **`bias_align_mode` (`4H Only`, `D+4H`)**, **`sess_exp_scope`**, **`max_fill_bars` (`0–500`)**, **`be_trigger_mode` + `tp1_qty_pct`**, ekspor **CSV Strategy Tester** bertag diagnostik, & **Dashboard 17-baris** (Rank + SMT + 3 Sesi) | **v3 `strategy()`** (`4–6/40` `request.security`, `calc_bars_count=0` full 10K Essential, `500` lines/labels/boxes) |
+| **Slot 1 (Live)** | **Funded Compass (`1.Compass`)** | Gatekeeper harian (`AVOID`/`CAUTION`/`Off`), Kill Zones (`Asia`/`LDN`/`NY AM`/`LDN Close`/`NY PM`), Silver Bullet (`sb_scope` sinkron), ICT Macros, ADR, PO3 (`TDO` + `08:20`/`08:30`/`09:30` Open), `NWOG`/`NDOG`, HTF Bias (`D/4H/1H`), Seek & Destroy, ERL (`PWH/L`, `PDH/L`, Session H/L, `Prev RTH H/L`) | **v3** (`5/40` `request.security`, lane kanan `48+`) |
+| **Slot 2 (Live)** | **Funded Trigger (`2.Trigger`)** | Gatekeeper terpadu (`Hard Block`/`Soft Warning`/`Off`), Multi-TF Bias (`1H`/`4H`/`4H+1H`/`D+4H`/`D+4H+1H`/`Custom`), HTF IRL FVG (`M15`/`H1`/`4H`/`Daily`) non-repainting, Sweep/Turtle Soup/IRL Tap, Anti-Run, `tCISD`/`iFVG`, Mandatory `MSS`, **GxT Triad SMT**, Entry (`FVG`/`tCISD Dulu`/`tCISD Saja`), `min_sl_atr`/`min_sl_pct` floors, Universal `max_tp1/2_rr` caps, True BE (`TP1`/`1:1R`/`Off`), Dynamic Webhook Alert (Telegram/JSON) | **v6.4** (`4–7/40` `request.security`, `calc_bars_count=0` full 10K Essential, lane kanan `6..40`) |
+| **Backtest (`strategy()`)** | **Funded Backtest Strat (`3.Backtest`)** | Skrip **`strategy()`** khusus backtest & optimasi penuh dengan **anotasi lengkap**, **anotasi 3 sesi (`Asia`/`London`/`NY`)**, default **friction realistis**, opsi **`smt_feed_tf`** (`Chart`/`15m`/`30m`/`60m`), `M15` IRL, `min_sl_pct`, `tCISD Saja`, kontrol fleksibel bias/holding/BE, ekspor **XLSX/CSV Strategy Tester** bertag diagnostik, & **Dashboard 18-baris** (Rank + SMT + 3 Sesi + baris diagnostik `Bias / SMT Sync % / Cost`) | **v3.2 `strategy()`** (`4–7/40` `request.security`, `calc_bars_count=0` full 10K Essential, `500` lines/labels/boxes) |
 
 ## Struktur Repositori
 
 ```text
 Tradingview_pipeline/
 ├── core/                         # Single Source of Truth (Pine v6 kanonik)
-│   ├── compass_map.pine          # Funded Compass v3 (26 @preset keys)
-│   ├── trigger_position.pine     # Funded Trigger v6.2 Ultra-Fast (48 @preset keys)
-│   └── backtest_lite.pine        # Funded Backtest Strat v3 strategy() (47 @preset keys, 3-Sess + Full Annotations)
+│   ├── compass_map.pine          # Funded Compass v3 (27 @preset keys)
+│   ├── trigger_position.pine     # Funded Trigger v6.4 (53 @preset keys)
+│   └── backtest_lite.pine        # Funded Backtest Strat v3.2 strategy() (52 @preset keys, 3-Sess + Diagnostik)
 ├── pairs/
 │   ├── xauusd/                   # Pair 1: Gold (XAUUSD — Pair/Triad SMT, COMEX 08:20)
 │   │   ├── README.md
@@ -36,9 +36,12 @@ Tradingview_pipeline/
 │       └── 03_backtest_nasdaq.pine  # Siap copy-paste (Strategy Tester + Full Anotasi + 3 Sesi)
 ├── backtest/
 │   ├── README.md
+│   ├── exports/                  # Multi-chunk .xlsx/.csv Strategy Tester (gitignored)
+│   ├── reports/                  # Laporan evaluasi kuantitatif Markdown
 │   └── strategy_mirror.pine      # Mirror strategy() ringan (legacy reference)
 ├── scripts/
 │   ├── README.md
+│   ├── analyze_backtest.py       # Analyzer multi-chunk XLSX/CSV tanpa dependensi
 │   ├── build_pairs.py            # Build otomatis core/ + preset.yaml -> 6 pairs/*/*.pine
 │   └── lint_pine.py              # Linter statis Pine v6 + cek konsistensi pair
 └── docs/
@@ -56,9 +59,9 @@ Tradingview_pipeline/
 3. Copy-paste `02_trigger_<pair>.pine` ke TradingView Pine Editor → **Add to chart** (Slot 2, Panel Bottom Right).
 4. Jika memakai broker selain `OANDA` (mis. `PEPPERSTONE` atau `CAPITALCOM`), ganti input simbol pembanding di UI TradingView atau ubah `pairs/<pair>/preset.yaml` lalu rebuild.
 
-### Mode Backtest & Optimasi (`strategy()` — Essential 10.000 Bar + Ekspor CSV)
-1. Copy-paste **`03_backtest_<pair>.pine`** (`XAU.BT` / `NQ.BT`) ke TradingView Pine Editor → **Add to chart**.
-2. Di chart, Anda langsung melihat **shading & label 3 sesi (`ASIA` / `LDN` / `NY`)**, tag sesi pada setiap label entri (`[NY-AM]`, `[LDN]`, `[ASIA]`), seluruh anotasi struktur ICT, serta **Dashboard Statistik 17-baris** (termasuk breakdown `Sess: ASIA / LDN / NY`).
+### Mode Backtest & Optimasi (`strategy()` — Essential 10.000 Bar + Ekspor XLSX/CSV)
+1. Copy-paste **`03_backtest_<pair>.pine`** (`XAU.BT` / `NQ.BT`) ke TradingView Pine Editor → **Add to chart** → setiap kali upgrade versi, klik **Settings → Defaults → Reset settings**.
+2. Di chart, Anda langsung melihat **shading & label 3 sesi (`ASIA` / `LDN` / `NY`)**, seluruh anotasi struktur ICT, serta **Dashboard Statistik 18-baris** (termasuk baris diagnostik **`Bias | SMT Sync % | Cost`** di baris paling bawah).
 3. Uji opsi optimasi di tab *Inputs*:
    - **`Mode Alignment Bias HTF`**: `1H Only`, `4H Only`, `4H + 1H Aligned`, `D + 4H Aligned`, `D + 4H + 1H Aligned`, `Custom TF`.
    - **`Batal Limit saat Bias Berubah`**: `Mixed / Flip (Ketat)`, `Hard Flip Penuh`, `HTF Induk Saja (4H Flip)`, `Off (Tahan Setelah MSS)`.
