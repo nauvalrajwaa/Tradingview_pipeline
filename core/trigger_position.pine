@@ -2979,7 +2979,7 @@ tbl_pos = switch tbl_pos_in
 var table exec_tbl = table.new(tbl_pos, 2, 13, bgcolor=col_bg, border_color=col_brd, border_width=1, frame_color=col_brd, frame_width=1, force_overlay=true)
 var bool  exec_tbl_merged = false
 
-if barstate.islast
+if barstate.islast or barstate.islastconfirmedhistory
     table.clear(exec_tbl, 0, 0, 1, 12)
     if show_panel
         string bias_tag = switch bias_align_mode
@@ -3009,6 +3009,9 @@ if barstate.islast
         string hdr_st = "1. WAIT SWEEP / IRL"
         color  hdr_c  = col_neut
 
+        bool b_cand_sig = allow_bull and bc_cand.act
+        bool s_cand_sig = allow_bear and sc_cand.act
+
         if not valid_tf
             hdr_st := "TF > " + max_ltf_in + " (TURUNKAN)"
             hdr_c  := col_bear
@@ -3021,7 +3024,7 @@ if barstate.islast
         else if s_pend.active
             hdr_st := "2. WAIT MSS (SELL)"
             hdr_c  := col_trig
-        else if bc_cand.act or sc_cand.act
+        else if b_cand_sig or s_cand_sig
             hdr_st := "CEK DISPLACE (ANTI-RUN)"
             hdr_c  := col_ts
 
@@ -3035,7 +3038,7 @@ if barstate.islast
             table.cell(exec_tbl, 0, 2, "Aturan LTF", text_color=color.silver, bgcolor=col_bg, text_size=font_sz, text_halign=text.align_left)
             table.cell(exec_tbl, 1, 2, "Wajib MSS di TF <= " + max_ltf_in, text_color=col_trig, bgcolor=col_bg, text_size=font_sz, text_halign=text.align_right)
         else
-            bool   chk_bull = plan.exists ? plan.is_bull : (b_pend.active ? true : (s_pend.active ? false : (bc_cand.act ? true : (sc_cand.act ? false : allow_bull))))
+            bool   chk_bull = plan.exists ? plan.is_bull : (b_pend.active ? true : (s_pend.active ? false : (b_cand_sig ? true : (s_cand_sig ? false : allow_bull))))
             string s1_txt = "○ Wait"
             color  s1_col = col_neut
             string s2_txt = "○ Wait"
@@ -3085,8 +3088,8 @@ if barstate.islast
                     s1_col := is_irl_on ? col_entry : (act_p.is_ts ? col_ts : col_bull)
                     s2_txt := "○ Tunggu MSS (" + tf_lbl + ")"
                     s2_col := col_trig
-                else if bc_cand.act or sc_cand.act
-                    string c_src = bc_cand.act ? bc_cand.src : sc_cand.src
+                else if b_cand_sig or s_cand_sig
+                    string c_src = b_cand_sig ? bc_cand.src : sc_cand.src
                     s1_txt := c_src == "IRL" ? "… IRL Cek Disp" : "… Cek Displace"
                     s1_col := col_trig
 

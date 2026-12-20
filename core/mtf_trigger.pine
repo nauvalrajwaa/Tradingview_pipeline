@@ -1918,10 +1918,16 @@ f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, 
                 bool  int_swp = is_b ? int_swp_l  : int_swp_h
                 float swp_p   = is_b ? int_swp_lp : int_swp_hp
                 int   swp_t   = is_b ? int_swp_lt : int_swp_ht
-                if int_swp
+                bool  did_vi  = false
+                if cand.act and eng.idx > cand.bar
+                    f_validate_cand_uni(cand, ev_slot, s, is_b, bh, bl, bc, eng.idx, bt, b_end, is_b ? bull_disp_c : bear_disp_c, is_b ? bull_fvg_now : bear_fvg_now, eng.atr_eff, eng.tf_sec, eng.tf_lbl, in_annot_win and show_swp_lbl, allow_d)
+                    did_vi := true
+                if int_swp and (not cand.act or (is_b ? swp_p < cand.lvl : swp_p > cand.lvl))
                     [ext_v, r_open, r_idx, _rt] = f_run_ext(eng, is_b, bh, bl, bc, bo)
                     cand.arm(swp_p, swp_t, na, "Int", eng.idx, ext_v, r_open, r_idx)
-                f_validate_cand_uni(cand, ev_slot, s, is_b, bh, bl, bc, eng.idx, bt, b_end, is_b ? bull_disp_c : bear_disp_c, is_b ? bull_fvg_now : bear_fvg_now, eng.atr_eff, eng.tf_sec, eng.tf_lbl, in_annot_win and show_swp_lbl, allow_d)
+                    did_vi := false
+                if not did_vi
+                    f_validate_cand_uni(cand, ev_slot, s, is_b, bh, bl, bc, eng.idx, bt, b_end, is_b ? bull_disp_c : bear_disp_c, is_b ? bull_fvg_now : bear_fvg_now, eng.atr_eff, eng.tf_sec, eng.tf_lbl, in_annot_win and show_swp_lbl, allow_d)
 
         if is_mss_tf
             int ok_cnt = 0
@@ -2607,7 +2613,8 @@ if barstate.islast or barstate.islastconfirmedhistory
         color  mtf_c   = (not need_ltf or ltf_pct >= ltf_min_sync_warn) ? col_bull : (ltf_pct >= 50.0 ? col_warn : col_bear)
 
         bool   has_p_act = eng_m15.b_pend.active or eng_m15.s_pend.active or eng_m5.b_pend.active or eng_m5.s_pend.active or eng_m3.b_pend.active or eng_m3.s_pend.active
-        string hdr_st = not valid_tf ? "TF > M15 (!)" : plan.exists ? plan.status : has_p_act ? "WAIT MSS (MTF)" : (bc_erl_cand.act or sc_erl_cand.act or bc_irl_cand.act or sc_irl_cand.act) ? "CEK DISPLACE" : "STANDBY"
+        bool   has_c_act = (allow_bull and (bc_erl_cand.act or bc_irl_cand.act)) or (allow_bear and (sc_erl_cand.act or sc_irl_cand.act))
+        string hdr_st = not valid_tf ? "TF > M15 (!)" : plan.exists ? plan.status : has_p_act ? "WAIT MSS (MTF)" : has_c_act ? "CEK DISPLACE" : "STANDBY"
         color  hdr_c  = not valid_tf ? col_bear : plan.exists ? ((str.contains(plan.status, "SL") or str.contains(plan.status, "INVALID")) ? col_bear : (str.contains(plan.status, "BE") ? col_entry : col_bull)) : has_p_act ? col_trig : col_neut
 
         string q_tag_s = q_hl_cycle == "Daily (6H)" ? "6H" : q_hl_cycle
