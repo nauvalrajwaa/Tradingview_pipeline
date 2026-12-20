@@ -91,6 +91,7 @@ class SetupTrade:
     mss_tf: str = ""
     sweep_src: str = ""
     was_upgraded: bool = False
+    liq_ctx: str = ""
 
 
 def col_ref_to_idx(ref: str) -> int:
@@ -199,8 +200,8 @@ def infer_major_session(sess_detail: str) -> str:
 
 def parse_signal_comment(
     signal: str,
-) -> tuple[str, str, str, str, str, str, float, float, str, str, bool]:
-    """Parse structured `DIR|RANK|SESS|SMT|NARR|ENT|R1:x|R2:y[|MTF:...|SW:...|UPG:...]` entry comments."""
+) -> tuple[str, str, str, str, str, str, float, float, str, str, bool, str]:
+    """Parse structured `DIR|RANK|SESS|SMT|NARR|ENT|R1:x|R2:y[|MTF:...|SW:...|UPG:...|LIQ:...]` entry comments."""
     parts = [p.strip() for p in signal.split("|")]
     if len(parts) >= 8:
         direction = parts[0]
@@ -214,10 +215,13 @@ def parse_signal_comment(
         mss_tf = ""
         sweep_src = ""
         was_upgraded = False
+        liq_ctx = ""
         if len(parts) >= 11:
             mss_tf = parts[8].removeprefix("MTF:").strip()
             sweep_src = parts[9].removeprefix("SW:").strip()
             was_upgraded = parts[10].removeprefix("UPG:").strip() == "1"
+        if len(parts) >= 12:
+            liq_ctx = parts[11].removeprefix("LIQ:").strip()
         return (
             direction,
             rank,
@@ -230,8 +234,9 @@ def parse_signal_comment(
             mss_tf,
             sweep_src,
             was_upgraded,
+            liq_ctx,
         )
-    return "UNKNOWN", "?", "UNKNOWN", "NONE", "NO_NARR", "UNK", 0.0, 0.0, "", "", False
+    return "UNKNOWN", "?", "UNKNOWN", "NONE", "NO_NARR", "UNK", 0.0, 0.0, "", "", False, ""
 
 
 def extract_legs(xlsx_path: Path) -> tuple[list[LegRecord], dict[str, str]]:
@@ -353,7 +358,7 @@ def build_setups(
     for idx, (ent_dt, legs) in enumerate(unique_groups, start=1):
         first = legs[0]
         last = legs[-1]
-        _, rank, sess_det, smt, narr, ent_src, r1, r2, mss_tf, sweep_src, was_upg = (
+        _, rank, sess_det, smt, narr, ent_src, r1, r2, mss_tf, sweep_src, was_upg, liq_ctx = (
             parse_signal_comment(first.entry_signal)
         )
         sess_maj = infer_major_session(sess_det)
@@ -430,6 +435,7 @@ def build_setups(
                 mss_tf=mss_tf,
                 sweep_src=sweep_src,
                 was_upgraded=was_upg,
+                liq_ctx=liq_ctx,
             )
         )
 
@@ -763,6 +769,12 @@ def render_report(
         lines.append(format_breakdown_table("By MSS Timeframe", by_mss_tf))
         lines.append(format_breakdown_table("By Sweep Source TF", by_swp_src_tf))
         lines.append(format_breakdown_table("Same-TF vs Cross-TF Fallback", by_mtf_align))
+
+    if any(t.liq_ctx for t in setups):
+        by_liq_ctx: dict[str, list[SetupTrade]] = defaultdict(list)
+        for t in setups:
+            by_liq_ctx[t.liq_ctx or "UNKNOWN"].append(t)
+        lines.append(format_breakdown_table("By LRLR / HRLR Liquidity Context", by_liq_ctx))
 
     # Exploratory TP2 Cap sensitivity
     lines.extend(
