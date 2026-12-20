@@ -3126,13 +3126,13 @@ f_process_pending_mtf(TfEngine eng, TfEngine htf_eng, PendingSetup pend, TradePr
                             else if obs_irl_ok
                                 obs_p := opp_irl_p
 
-                            [_, near_hrlr_p, _hrlr_src] = f_find_opposing_hrlr(is_bull, ent_p, na, sl_d, eng_atr, eng, htf_eng, opp_irl_p)
+                            [_, near_hrlr_p, hrlr_src] = f_find_opposing_hrlr(is_bull, ent_p, na, sl_d, eng_atr, eng, htf_eng, opp_irl_p)
                             [lrlr_p, lrlr_tag] = f_find_lrlr_target(is_bull, ent_p, min_dist, sl_d, eng_atr, eng, htf_eng, near_hrlr_p, erl_tp, erl_tt)
                             bool from_hrlr = f_check_from_hrlr(is_bull, pend, eng_atr, eng, htf_eng, same_irl_p)
                             bool used_lrlr = false
                             if lrlr_mode != "Off" and not na(lrlr_p)
                                 float rr_lrlr = (is_bull ? (lrlr_p - ent_p) : (ent_p - lrlr_p)) / sl_d
-                                if rr_lrlr >= min_rr and (na(dol_p) or str.contains(lrlr_tag, "EQ") or (is_bull ? lrlr_p < dol_p : lrlr_p > dol_p))
+                                if rr_lrlr >= min_rr and (na(dol_p) or str.contains(lrlr_tag, "EQ") or (is_bull ? lrlr_p <= dol_p : lrlr_p >= dol_p))
                                     dol_p     := lrlr_p
                                     dol_tag   := lrlr_tag
                                     used_lrlr := true
@@ -3157,7 +3157,8 @@ f_process_pending_mtf(TfEngine eng, TfEngine htf_eng, PendingSetup pend, TradePr
                                     if has_dol_obs and dol_obs_mode == "Warn Only"
                                         w_tag := "⚠ DOL Obs"
                                     if hrlr_mode == "Warn Only (Tandai Saja)" and has_hrlr_blk
-                                        w_tag := w_tag != "" ? (w_tag + " | ⚠ HRLR") : "⚠ HRLR"
+                                        string h_warn = hrlr_src != "" ? ("⚠ " + hrlr_src) : "⚠ HRLR"
+                                        w_tag := w_tag != "" ? (w_tag + " | " + h_warn) : h_warn
                                     if gate_soft_warn
                                         w_tag := w_tag != "" ? (w_tag + " | ⚠ " + gate_reason) : ("⚠ " + gate_reason)
 
@@ -3241,7 +3242,7 @@ f_validate_int_cand(CandidateState cand, SweepEvent dst_ev, BacktestStats b, TfE
             cand.reset()
     true
 
-f_validate_erl_irl_cand(CandidateState cand, SweepEvent dst_ev, BacktestStats b, bool is_bull, bool disp_c, bool fvg_now, int b_end, string src_tf_lbl, int src_tf_sec_v) =>
+f_validate_erl_irl_cand(CandidateState cand, SweepEvent dst_ev, BacktestStats b, TfEngine ch_eng, bool is_bull, bool disp_c, bool fvg_now, int b_end, string src_tf_lbl, int src_tf_sec_v) =>
     if cand.act
         cand.ext := is_bull ? math.min(cand.ext, low) : math.max(cand.ext, high)
         bool is_irl_c   = cand.src == "IRL"
@@ -3256,6 +3257,8 @@ f_validate_erl_irl_cand(CandidateState cand, SweepEvent dst_ev, BacktestStats b,
         if valid_trig
             if is_irl_c
                 cand.last_irl_trig := bar_index
+            else if disp_ok
+                f_push_liq_node(is_bull ? ch_eng.hrlr_lo_arr : ch_eng.hrlr_hi_arr, cand.ext, nz(cand.lvl_t, b_end), 2, atr_eff * 0.25, not is_bull)
             string sw_tag = is_irl_c ? "IRL+Disp" : (is_ts_bar ? (disp_ok ? "TS+Disp" : "TS") : "Swp+Disp")
             f_publish_sweep(dst_ev, b, is_bull, src_tf_sec_v, src_tf_lbl, cand.src, sw_tag, is_ts_bar, is_irl_c, disp_ok, cand.lvl, cand.lvl_t, b_end, cand.ext, cand.inv_e)
             cand.reset()
@@ -4036,7 +4039,7 @@ if in_warm_win
                             bool disp_c  = is_b ? ch_bull_disp_c  : ch_bear_disp_c
                             bool fvg_now = is_b ? ch_bull_fvg_now : ch_bear_fvg_now
                             for ci = 0 to 1
-                                f_validate_erl_irl_cand(ci == 0 ? c_erl : c_irl, ci == 0 ? e_erl : e_irl, bt, is_b, disp_c, fvg_now, chart_tc, tf_lbl, cur_tf_sec)
+                                f_validate_erl_irl_cand(ci == 0 ? c_erl : c_irl, ci == 0 ? e_erl : e_irl, bt, ch_eng, is_b, disp_c, fvg_now, chart_tc, tf_lbl, cur_tf_sec)
 
                 if need_ltf and not has_ltf
                     if cur_tf_sec > 60
