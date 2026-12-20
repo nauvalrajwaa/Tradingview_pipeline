@@ -2121,9 +2121,10 @@ type ActivePlan
     float  tp2      = na
     float  rr1      = 0.0
     float  rr2      = 0.0
-    bool   tp1_hit  = false
-    bool   be_moved = false
-    string sess_tag = ""
+    bool   tp1_hit    = false
+    bool   be_moved   = false
+    bool   was_filled = false
+    string sess_tag   = ""
     int    bar      = na
     line   ln_ent   = na
     label  lb_ent   = na
@@ -2178,9 +2179,10 @@ method cleanup(ActivePlan this, bool freeze_it, string end_tag, color end_col) =
                 this.lb_in := na
         else
             if not na(this.lb_ent)
+                string ent_st = this.was_filled ? (end_tag != "" ? ("IN ✓ → " + end_tag) : "IN ✓") : (end_tag != "" ? end_tag : "NO FILL")
                 label.set_x(this.lb_ent, time)
                 label.set_style(this.lb_ent, label.style_label_right)
-                label.set_text(this.lb_ent, "ENT (" + this.ent_src + ")")
+                label.set_text(this.lb_ent, "ENT [" + tf_lbl + "] (" + this.ent_src + ") • " + ent_st)
             if not na(this.lb_sl)
                 label.set_x(this.lb_sl, time)
                 label.set_style(this.lb_sl, label.style_label_right)
@@ -2193,7 +2195,8 @@ method cleanup(ActivePlan this, bool freeze_it, string end_tag, color end_col) =
                 label.set_x(this.lb_tp2, time)
                 label.set_style(this.lb_tp2, label.style_label_right)
                 label.set_text(this.lb_tp2, this.t2_tag)
-        if in_window and end_tag != "" and not na(this.ln_ent)
+        bool is_lvl_end = end_tag == "HIT TP2 ✓" or str.contains(end_tag, "SL") or str.contains(end_tag, "BE")
+        if in_window and end_tag != "" and not na(this.ln_ent) and (is_lvl_end or na(this.lb_ent))
             float  end_y   = this.is_bull ? (high + atr_eff * 0.25) : (low - atr_eff * 0.25)
             string end_sty = this.is_bull ? label.style_label_down : label.style_label_up
             if end_tag == "HIT TP2 ✓" and not na(this.tp2)
@@ -2295,11 +2298,13 @@ if in_calc_win and plan.exists and bar_index > plan.bar
             close_reason := "INVALID (SL)"
             close_col    := col_bear
         else if hit_entry
-            ev_filled := true
+            ev_filled       := true
+            plan.was_filled := true
+            if not na(plan.lb_ent)
+                label.set_text(plan.lb_ent, "◄ ENTRY [" + tf_lbl + "] (" + plan.ent_src + ") " + str.tostring(plan.entry, format.mintick) + " • IN ✓")
             if in_window and not (keep_hist and bt_compact_hist and not barstate.islast) and na(plan.lb_in) and not na(plan.ln_ent)
-                float  in_y   = plan.is_bull ? (low - atr_eff * 0.12) : (high + atr_eff * 0.12)
-                string in_sty = plan.is_bull ? label.style_label_upper_left : label.style_label_lower_left
-                plan.lb_in := label.new(time, in_y, "IN ✓", xloc=xloc.bar_time, style=in_sty, color=color.new(color.black, 100), textcolor=col_entry, size=font_sz, force_overlay=true)
+                string in_sty = plan.is_bull ? label.style_label_up : label.style_label_down
+                plan.lb_in := label.new(time, plan.entry, "IN ✓ [" + tf_lbl + "]", xloc=xloc.bar_time, style=in_sty, color=color.new(color.black, 100), textcolor=col_entry, size=font_sz, force_overlay=true)
             bool close_past_tp2 = plan.is_bull ? (close >= plan.tp2) : (close <= plan.tp2)
             bool close_past_tp1 = plan.is_bull ? (close >= plan.tp1) : (close <= plan.tp1)
             bool close_past_1r  = sl_dist_init > 0 and (plan.is_bull ? (close >= plan.entry + sl_dist_init) : (close <= plan.entry - sl_dist_init))
@@ -2659,9 +2664,10 @@ f_process_pending(PendingSetup pend, ActivePlan p, bool is_bull, float piv_mss, 
                                 p.tp2      := tp2_p
                                 p.rr1      := rr1
                                 p.rr2      := rr2
-                                p.tp1_hit  := false
-                                p.be_moved := false
-                                p.sess_tag := sess_detail_now
+                                p.tp1_hit    := false
+                                p.be_moved   := false
+                                p.was_filled := not is_lim
+                                p.sess_tag   := sess_detail_now
                                 p.bar      := bar_index
                                 sig_created := true
 
@@ -2693,7 +2699,7 @@ f_process_pending(PendingSetup pend, ActivePlan p, bool is_bull, float piv_mss, 
                                     p.ln_tp1 := line.new(time, tp1_p, end_t, tp1_p, xloc=xloc.bar_time, color=col_bull,  width=1, style=ls_tp_sl, force_overlay=true)
                                     p.ln_tp2 := line.new(time, tp2_p, end_t, tp2_p, xloc=xloc.bar_time, color=col_bull,  width=1, style=line.style_dashed, force_overlay=true)
                                     if full_vis
-                                        p.lb_ent := label.new(end_t, ent_p, "◄ ENTRY (" + e_src + ") " + str.tostring(ent_p, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_entry, size=font_sz, force_overlay=true)
+                                        p.lb_ent := label.new(end_t, ent_p, "◄ ENTRY [" + tf_lbl + "] (" + e_src + ") " + str.tostring(ent_p, format.mintick) + (is_lim ? " • WAIT" : " • IN ✓"), xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_entry, size=font_sz, force_overlay=true)
                                         p.lb_sl  := label.new(end_t, sl_p,  "SL " + str.tostring(sl_p, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bear, size=font_sz, force_overlay=true)
                                         p.lb_tp1 := label.new(end_t, tp1_p, t1_lbl + " (1:" + str.tostring(rr1, "0.0") + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bull, size=font_sz, force_overlay=true)
                                         p.lb_tp2 := label.new(end_t, tp2_p, t2_lbl + " (1:" + str.tostring(rr2, "0.0") + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bull, size=font_sz, force_overlay=true)

@@ -1321,13 +1321,14 @@ type ActivePlan
     float    rr2          = 0.0
     bool     tp1_hit      = false
     bool     be_moved     = false
+    bool     was_filled   = false
     TradeVis vis          = na
 
 method is_protected(ActivePlan this) =>
     protect_active and this.exists and (this.status == "FILLED ✓" or this.status == "ACTIVE (MKT)" or this.status == "BE (1:1 R)" or this.status == "TP1 HIT (BE)" or this.status == "TP1 HIT (HOLD)")
 
 method reset_idle(ActivePlan this) =>
-    this.vis := na, this.exists := false, this.status := "STANDBY", this.tp1_hit := false, this.be_moved := false
+    this.vis := na, this.exists := false, this.status := "STANDBY", this.tp1_hit := false, this.be_moved := false, this.was_filled := false
     true
 
 type TrigState
@@ -1431,6 +1432,7 @@ f_freeze_plan_drawings(ActivePlan p, int end_t, string end_tag, color end_col) =
         for ln in array.from(v.ln_ent, v.ln_sl, v.ln_tp1, v.ln_tp2)
             if not na(ln)
                 line.set_x2(ln, end_t)
+        string ent_st = p.was_filled ? (end_tag != "" ? ("IN ✓ → " + end_tag) : "IN ✓") : (end_tag != "" ? end_tag : "NO FILL")
         for li = 0 to 3
             label lb = switch li
                 0 => v.lb_ent
@@ -1438,13 +1440,14 @@ f_freeze_plan_drawings(ActivePlan p, int end_t, string end_tag, color end_col) =
                 2 => v.lb_tp1
                 => v.lb_tp2
             string txt = switch li
-                0 => "ENT (" + p.ent_src + ")"
+                0 => "ENT [" + p.mss_tf + "] (" + p.ent_src + ") • " + ent_st
                 1 => (p.be_moved or str.contains(end_tag, "BE")) ? "BE" : "SL"
                 2 => p.t1_tag
                 => p.t2_tag
             if not na(lb)
                 label.set_x(lb, end_t), label.set_style(lb, label.style_label_right), label.set_text(lb, txt)
-        if end_tag != "" and in_window
+        bool is_lvl_end = end_tag == "HIT TP2 ✓" or str.contains(end_tag, "SL") or str.contains(end_tag, "BE")
+        if end_tag != "" and in_window and (is_lvl_end or na(v.lb_ent))
             float  end_y   = p.is_bull ? (high + atr_eff * 0.25) : (low - atr_eff * 0.25)
             string end_sty = p.is_bull ? label.style_label_down : label.style_label_up
             if end_tag == "HIT TP2 ✓" and not na(p.tp2)
@@ -1523,7 +1526,7 @@ f_open_new_plan(ActivePlan p, TrigState s, TradeProposal prop, bool was_upg) =>
             float  yp = li == 0 ? prop.entry : (li == 1 ? prop.sl : (li == 2 ? prop.tp1 : prop.tp2))
             color  lc = li == 0 ? col_entry  : (li == 1 ? col_bear : col_bull)
             string ls = li == 0 ? line.style_solid : (li == 3 ? line.style_dashed : line.style_dotted)
-            string lt = li == 0 ? ("◄ ENTRY (" + prop.ent_src + ") " + f_px(prop.entry)) : (li == 1 ? ("SL " + f_px(prop.sl)) : (li == 2 ? (prop.t1_lbl + " (1:" + str.tostring(prop.rr1, "0.0") + ")") : (prop.t2_lbl + " (1:" + str.tostring(prop.rr2, "0.0") + ")")))
+            string lt = li == 0 ? ("◄ ENTRY [" + prop.mss_tf + "] (" + prop.ent_src + ") " + f_px(prop.entry) + (is_lim ? " • WAIT" : " • IN ✓")) : (li == 1 ? ("SL " + f_px(prop.sl)) : (li == 2 ? (prop.t1_lbl + " (1:" + str.tostring(prop.rr1, "0.0") + ")") : (prop.t2_lbl + " (1:" + str.tostring(prop.rr2, "0.0") + ")")))
             line   lo = f_ln(time, yp, end_t, lc, ls)
             label  bo = f_lb(end_t, yp, lt, label.style_label_left, lc)
             if li == 0
@@ -1536,7 +1539,7 @@ f_open_new_plan(ActivePlan p, TrigState s, TradeProposal prop, bool was_upg) =>
                 v.ln_tp2 := lo, v.lb_tp2 := bo
         f_push_vis_ring(v)
 
-    ActivePlan.new(true, is_lim ? "WAIT RETEST" : "ACTIVE (MKT)", prop.is_bull, prop.mss_tf_sec, prop.mss_tf, badge, ps.sw_src, ps.sw_tf_sec, ps.sw_tf, ps.sw_gen_id, prop.rank, prop.score, prop.sw_lbl, prop.narr != "" ? prop.narr : "-", prop.conf, prop.c_smt ? prop.smt_raw : "-", prop.sess_detail, prop.ent_src, prop.dol_tag, prop.dol_p, prop.t1_lbl, prop.t2_lbl, prop.warn_tag, base_s, bar_index, prop.entry, prop.sl, prop.sl, prop.tp1, prop.tp2, prop.rr1, prop.rr2, false, false, v)
+    ActivePlan.new(true, is_lim ? "WAIT RETEST" : "ACTIVE (MKT)", prop.is_bull, prop.mss_tf_sec, prop.mss_tf, badge, ps.sw_src, ps.sw_tf_sec, ps.sw_tf, ps.sw_gen_id, prop.rank, prop.score, prop.sw_lbl, prop.narr != "" ? prop.narr : "-", prop.conf, prop.c_smt ? prop.smt_raw : "-", prop.sess_detail, prop.ent_src, prop.dol_tag, prop.dol_p, prop.t1_lbl, prop.t2_lbl, prop.warn_tag, base_s, bar_index, prop.entry, prop.sl, prop.sl, prop.tp1, prop.tp2, prop.rr1, prop.rr2, false, false, not is_lim, v)
 
 f_upgrade_waiting_plan(ActivePlan p, TrigState s, TradeProposal prop) =>
     if keep_hist
@@ -2246,10 +2249,15 @@ if in_calc_win and plan.exists and bar_index > plan.bar and barstate.isconfirmed
         if hit_sl
             should_close := true, close_reason := "INVALID (SL)", close_col := col_bear
         else if hit_entry
-            ev_filled := true
+            ev_filled := true, plan.was_filled := true
             f_mark_gen_filled(ts.filled_gen_ids, plan.sw_gen_id)
-            if not na(plan.vis) and not na(plan.vis.lb_sig)
-                label.set_text(plan.vis.lb_sig, plan.sig_base_txt + " | IN ✓")
+            if not na(plan.vis)
+                if not na(plan.vis.lb_sig)
+                    label.set_text(plan.vis.lb_sig, plan.sig_base_txt + " | IN ✓")
+                if not na(plan.vis.lb_ent)
+                    label.set_text(plan.vis.lb_ent, "◄ ENTRY [" + plan.mss_tf + "] (" + plan.ent_src + ") " + f_px(plan.entry) + " • IN ✓")
+                if in_window and na(plan.vis.lb_in)
+                    plan.vis.lb_in := f_lb(time, plan.entry, "IN ✓ [" + plan.mss_tf + "]", plan.is_bull ? label.style_label_up : label.style_label_down, col_entry)
             bool close_past_tp2 = plan.is_bull ? (close >= plan.tp2) : (close <= plan.tp2)
             bool close_past_tp1 = plan.is_bull ? (close >= plan.tp1) : (close <= plan.tp1)
             bool close_past_1r  = sl_dist_init > 0 and (plan.is_bull ? (close >= plan.entry + sl_dist_init) : (close <= plan.entry - sl_dist_init))
@@ -2677,7 +2685,7 @@ if barstate.islast or barstate.islastconfirmedhistory
 
         if plan.exists
             f_ptc(0, 10, "ENTRY", color.white, al, color.new(col_entry, 84))
-            f_ptc(1, 10, f_px(plan.entry) + " (" + plan.ent_src + ")", col_entry, ar, color.new(col_entry, 84))
+            f_ptc(1, 10, f_px(plan.entry) + " [" + plan.mss_tf + " " + plan.ent_src + "]", col_entry, ar, color.new(col_entry, 84))
             f_ptc(0, 11, plan.be_moved ? "SL (BE)" : "SL", color.silver, al, col_bg)
             f_ptc(1, 11, f_px(plan.sl), plan.be_moved ? col_entry : col_bear, ar, col_bg)
             f_ptc(0, 12, "TP1 / TP2", color.silver, al, col_bg)
