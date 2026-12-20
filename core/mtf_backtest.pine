@@ -2264,7 +2264,7 @@ f_find_lrlr_target(bool is_bull, float ent_p, float min_dist, float sl_d, float 
                         ok_sz := cnt_ahead >= 2
                     if ok_sz
                         float cand_p = f_best_lrlr_from_arr(arr, is_bull, thr, near_hrlr_p, hrlr_pad, lrlr_p)
-                        if cand_p != lrlr_p
+                        if not na(cand_p) and (na(lrlr_p) or cand_p != lrlr_p)
                             lrlr_p   := cand_p
                             lrlr_tag := tier == 0 ? (is_bull ? "LRLR EQH" : "LRLR EQL") : (is_bull ? "LRLR SwH" : "LRLR SwL")
 
@@ -2415,7 +2415,7 @@ f_process_pending_mtf(TfEngine eng, TfEngine htf_eng, PendingSetup pend, Backtes
                                     if ctx.gate_soft_warn
                                         w_tag := w_tag != "" ? (w_tag + " | ⚠ " + ctx.gate_reason) : ("⚠ " + ctx.gate_reason)
 
-                                    string l_ctx = used_lrlr ? (lrlr_tag == "LRLR EQL" ? "LRLR_EQL" : lrlr_tag == "LRLR EQH" ? "LRLR_EQH" : str.contains(lrlr_tag, "Sw") ? "LRLR_SW" : "LRLR_ERL") : from_hrlr ? "HRLR_REJ" : "STD"
+                                    string l_ctx = used_lrlr ? (lrlr_tag == "LRLR EQL" ? "LRLR_EQL" : lrlr_tag == "LRLR EQH" ? "LRLR_EQH" : str.startswith(lrlr_tag, "LRLR Sw") ? "LRLR_SW" : "LRLR_ERL") : from_hrlr ? "HRLR_REJ" : "STD"
 
                                     string smt_cat = not c_smt ? "No SMT" : str.contains(smt_s, "SS ✓") ? "SS ✓" : str.contains(smt_s, "SMT BRK") ? "SMT BRK" : "MANIP/SMT"
                                     prop := TradeProposal.new(true, is_bull, eng.tf_sec, eng.tf_lbl, eng.cur_end, na, na, ent_p, sl_p, tp1_p, tp2_p, rr1, rr2, r_val == 4 ? "S" : r_val == 3 ? "A" : r_val == 2 ? "B" : "C", tot_score, pend.is_irl_tr ? ("IRL+Disp (" + irl_tf_in + ")") : (pend.sw_tag + " (" + pend.sw_src + " " + pend.sw_tf + ")"), c_narr ? narr_s : "", conf_s, smt_s, c_smt, smt_cat, e_src, dol_p, dol_tag != "" ? dol_tag : "-", t1_lbl, t2_lbl, w_tag, l_ctx, pend.copy(), ctx.sess_major, ctx.sess_detail)
@@ -2972,8 +2972,9 @@ if in_warm_win
             if not valid_tf or not allow_d or gate_daily_avd or in_lunch or in_rollover
                 f_expire_dir_sweeps(ev_pool, is_b)
                 for pi = 0 to 2
-                    TfEngine pe = pi == 0 ? eng_m15 : (pi == 1 ? eng_m5 : eng_m3)
-                    (is_b ? pe.b_pend : pe.s_pend).cancel()
+                    TfEngine     pe = pi == 0 ? eng_m15 : (pi == 1 ? eng_m5 : eng_m3)
+                    PendingSetup pp = is_b ? pe.b_pend : pe.s_pend
+                    pp.cancel()
 
     if valid_tf and barstate.isconfirmed
         array<TradeProposal> bar_props = array.new<TradeProposal>(3, na)
