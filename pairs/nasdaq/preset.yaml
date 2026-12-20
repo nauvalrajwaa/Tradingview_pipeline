@@ -67,6 +67,7 @@ trigger:
   sl_buf_mode: "ATR Fraction"
   sl_buf_val: 0.12
   min_sl_atr: 0.6
+  min_sl_action: "Perluas SL ke Min ATR"
   min_sl_pct: 0.0
   max_sl_atr: 3.5
   be_offset_atr: 0.02

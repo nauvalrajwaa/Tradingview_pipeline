@@ -1,6 +1,6 @@
 pair: XAUUSD
 asset_class: metals_fx
-broker_family: OANDA
+broker_family: FXCM
 timezone: America/New_York
 
 compass:
@@ -64,10 +64,11 @@ trigger:
   req_mss_disp: false
   min_fvg_atr: 0.15
   fvg_entry_lvl: "50% CE"
-  sl_buf_mode: "ATR Fraction"
-  sl_buf_val: 0.15
-  min_sl_atr: 0.6
-  min_sl_pct: 0.0
+  sl_buf_mode: "Points"
+  sl_buf_val: 0.5
+  min_sl_atr: 0.0
+  min_sl_action: "Skip Setup"
+  min_sl_pct: 0.10
   max_sl_atr: 3.5
   be_offset_atr: 0.02
   protect_active: true

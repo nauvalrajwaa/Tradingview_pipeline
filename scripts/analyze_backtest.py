@@ -599,20 +599,47 @@ def render_report(
             f"| **Winner vs Loser Duration** | **{mean(win_durs):.1f}b vs {mean(loss_durs):.1f}b** | Winner rata-rata `{mean(win_durs) * tf_min / 60:.1f}j`, Loser `{mean(loss_durs) * tf_min / 60:.1f}j` |"
             if (win_durs and loss_durs)
             else "| **Winner vs Loser Duration** | - | - |",
-            "",
-            "## 2. Friction Stress Test (Realistic Spread + Commission + Slippage)",
-            "",
-            "| Skenario Biaya | Asumsi Cost / Setup | Net R | Avg R | Profit Factor | Max DD (R) |",
+        ]
+    )
+
+    comm_num = parse_float(comm.split()[0]) if comm and comm != "?" else 0.0
+    slip_num = parse_float(slip.split()[0]) if slip and slip != "?" else 0.0
+    has_baked_friction = comm_num > 0.0 or slip_num > 0.0
+
+    if has_baked_friction:
+        stress_header = "## 2. Friction Stress Test (Baked Broker Cost + Additional Stress)"
+        stress_note = (
+            f"> **Baked Cost Active**: Export TradingView ini sudah memotong `Commission = {comm}` "
+            f"dan `Slippage = {slip}` langsung di dalam `Net R`. Baris di bawah menambahkan stress ekstra "
+            "di atas biaya riil tersebut (tanpa *double-counting*)."
+        )
+        stress_rows = (
+            ("Exported Real Cost (1.0× baked)", 0.00),
+            ("Extra Stress (+0.05R / ~2.0×)", 0.05),
+            ("Heavy Extra (+0.10R / ~3.0×)", 0.10),
+            ("Extreme Extra (+0.15R / ~4.0×)", 0.15),
+        )
+    else:
+        stress_header = "## 2. Friction Stress Test (Realistic Spread + Commission + Slippage)"
+        stress_note = ""
+        stress_rows = (
+            ("Raw Export (0×)", 0.00),
+            ("Realistic 1.0× (Gold CFD ~0.10R)", 0.10),
+            ("Stress 1.5× (~0.15R)", 0.15),
+            ("Heavy Stress 2.0× (~0.20R)", 0.20),
+        )
+
+    lines.extend(["", stress_header, ""])
+    if stress_note:
+        lines.extend([stress_note, ""])
+    lines.extend(
+        [
+            "| Skenario Biaya | Tambahan Cost / Setup | Net R | Avg R | Profit Factor | Max DD (R) |",
             "| :--- | :---: | :---: | :---: | :---: | :---: |",
         ]
     )
 
-    for label, cost_r in (
-        ("Raw Export (0×)", 0.00),
-        ("Realistic 1.0× (Gold CFD ~0.10R)", 0.10),
-        ("Stress 1.5× (~0.15R)", 0.15),
-        ("Heavy Stress 2.0× (~0.20R)", 0.20),
-    ):
+    for label, cost_r in stress_rows:
         adj = [r - cost_r for r in r_list]
         ast = compute_stats(adj)
         lines.append(

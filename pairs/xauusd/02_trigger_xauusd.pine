@@ -77,10 +77,10 @@ show_mss_vis     = input.bool(true, "Tampilkan Garis & Label MSS di Chart", grou
 entry_type       = input.string("Limit (Retest PD Array)", "Model Titik ENTRY", options=["Limit (Retest PD Array)", "Market (Close MSS)"], group=grp_core)
 entry_prio       = input.string("FVG Dulu (ICT 2022)", "Prioritas Limit Entry", options=["FVG Dulu (ICT 2022)", "tCISD / iFVG Dulu", "tCISD / iFVG Saja (Tanpa FVG)"], group=grp_core)
 fvg_entry_lvl    = input.string("50% CE", "Level Retest FVG / OTE", options=["Outer Edge", "50% CE", "OTE (0.65)"], group=grp_core)
-sl_buf_mode      = input.string("ATR Fraction", "Mode Buffer SL", options=["ATR Fraction", "Points", "Ticks"], group=grp_core)
-sl_buf_val       = input.float(0.15, "Nilai Buffer SL", minval=0.0, maxval=500.0, step=0.05, group=grp_core)
-min_sl_atr       = input.float(0.6,  "Min Jarak SL (x ATR, 0 = Nonaktif)", minval=0.0, maxval=5.0, step=0.1, group=grp_core)
-min_sl_action    = input.string("Perluas SL ke Min ATR", "Aksi jika SL < Min ATR", options=["Perluas SL ke Min ATR", "Skip Setup"], group=grp_core)
+sl_buf_mode      = input.string("Points", "Mode Buffer SL", options=["ATR Fraction", "Points", "Ticks"], group=grp_core)
+sl_buf_val       = input.float(0.5, "Nilai Buffer SL", minval=0.0, maxval=500.0, step=0.05, group=grp_core)
+min_sl_atr       = input.float(0.0,  "Min Jarak SL (x ATR, 0 = Nonaktif)", minval=0.0, maxval=5.0, step=0.1, group=grp_core)
+min_sl_action    = input.string("Skip Setup", "Aksi jika SL < Min ATR", options=["Perluas SL ke Min ATR", "Skip Setup"], group=grp_core)
 max_sl_atr       = input.float(3.5,  "Max Jarak SL (x ATR, 0 = Nonaktif)", minval=0.0, maxval=15.0, step=0.25, group=grp_core)
 be_trigger_mode  = input.string("TP1 Hit (Partial + BE)", "Mode Trigger True BE", options=["TP1 Hit (Partial + BE)", "1:1 R (Early BE)", "Off (Hold Full ke TP2)"], group=grp_core)
 be_offset_atr    = input.float(0.02, "Offset True BE saat Hit TP1 (x ATR)", minval=0.0, maxval=0.5, step=0.01, group=grp_core)
@@ -159,7 +159,7 @@ alert_on_tp1  = input.bool(true,  "Kirim Alert saat TP1 / BE Trigger", group=grp
 alert_on_exit = input.bool(false, "Kirim Alert saat Selesai (TP2 / BE / SL)", group=grp_alert)
 
 grp_v64 = "10. Guard Tambahan Essential (v6.4)"
-min_sl_pct = input.float(0.0, "Min Jarak SL (% Harga, 0 = Nonaktif, mis. 0.10)", minval=0.0, maxval=2.0, step=0.02, group=grp_v64)
+min_sl_pct = input.float(0.1, "Min Jarak SL (% Harga, 0 = Nonaktif, mis. 0.10)", minval=0.0, maxval=2.0, step=0.02, group=grp_v64)
 
 // ============================================================================
 // 1B. KONSTANTA, UTILITAS & ANTI-TUMPUK LABEL LANE (6..40 BAR)

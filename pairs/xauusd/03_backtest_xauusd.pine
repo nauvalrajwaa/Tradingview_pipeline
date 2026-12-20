@@ -65,10 +65,10 @@ min_fvg_atr    = input.float(0.15, "Ukuran Min FVG Valid (x ATR)", minval=0.0, m
 entry_type     = input.string("Limit (Retest PD Array)", "Model Titik ENTRY", options=["Limit (Retest PD Array)", "Market (Close MSS)"], group=grp_core)
 entry_prio     = input.string("FVG Dulu (ICT 2022)", "Prioritas Limit Entry", options=["FVG Dulu (ICT 2022)", "tCISD / iFVG Dulu", "tCISD / iFVG Saja (Tanpa FVG)"], group=grp_core)
 fvg_entry_lvl  = input.string("50% CE", "Level Retest FVG / OTE", options=["Outer Edge", "50% CE", "OTE (0.65)"], group=grp_core)
-sl_buf_mode    = input.string("ATR Fraction", "Mode Buffer SL", options=["ATR Fraction", "Points", "Ticks"], group=grp_core)
-sl_buf_val     = input.float(0.15, "Nilai Buffer SL", minval=0.0, maxval=500.0, step=0.05, group=grp_core)
-min_sl_atr     = input.float(0.6,  "Min Jarak SL (x ATR, 0 = Nonaktif)", minval=0.0, maxval=5.0, step=0.1, group=grp_core)
-min_sl_action  = input.string("Perluas SL ke Min ATR", "Aksi jika SL < Min ATR", options=["Perluas SL ke Min ATR", "Skip Setup"], group=grp_core)
+sl_buf_mode    = input.string("Points", "Mode Buffer SL", options=["ATR Fraction", "Points", "Ticks"], group=grp_core)
+sl_buf_val     = input.float(0.5, "Nilai Buffer SL", minval=0.0, maxval=500.0, step=0.05, group=grp_core)
+min_sl_atr     = input.float(0.0,  "Min Jarak SL (x ATR, 0 = Nonaktif)", minval=0.0, maxval=5.0, step=0.1, group=grp_core)
+min_sl_action  = input.string("Skip Setup", "Aksi jika SL < Min ATR", options=["Perluas SL ke Min ATR", "Skip Setup"], group=grp_core)
 max_sl_atr     = input.float(3.5,  "Max Jarak SL (x ATR, 0 = Nonaktif)", minval=0.0, maxval=15.0, step=0.25, group=grp_core)
 be_trigger_mode = input.string("TP1 Hit (Partial + BE)", "Mode Trigger True BE", options=["TP1 Hit (Partial + BE)", "1:1 R (Early BE)", "Off (Hold Full ke TP2)"], group=grp_core)
 tp1_qty_pct     = input.int(50,     "Persentase Partial Close di TP1 (%)", minval=0, maxval=100, step=10, group=grp_core)
@@ -128,7 +128,7 @@ font_sz        = input.int(9,     "Ukuran Font Annotasi", minval=7, maxval=14, g
 show_dashboard = input.bool(true, "Tampilkan Dashboard Statistik Backtest", group=grp_bt)
 
 grp_v32 = "8. Guard Tambahan & Diagnostik Essential (v3.2)"
-min_sl_pct  = input.float(0.0, "Min Jarak SL (% Harga, 0 = Nonaktif, mis. 0.10)", minval=0.0, maxval=2.0, step=0.02, group=grp_v32)
+min_sl_pct  = input.float(0.1, "Min Jarak SL (% Harga, 0 = Nonaktif, mis. 0.10)", minval=0.0, maxval=2.0, step=0.02, group=grp_v32)
 smt_feed_tf = input.string("Chart TF (Default)", "Timeframe Feed Data SMT (Solusi 10K Replay)", options=["Chart TF (Default)", "15m (~5.5 Bln)", "30m (~10.5 Bln)", "60m (~21 Bln, 1H/4H)"], group=grp_v32)
 
 // ============================================================================
@@ -2265,7 +2265,7 @@ f_open_new_trade(ActiveTrade t, BacktestStats b, TradeProposal prop) =>
     t.fill_recorded := false
     t.status        := is_lim ? "WAIT RETEST" : "ACTIVE (MKT)"
 
-    string smt_csv = prop.smt_cat == "SS ✓" ? "SS" : (prop.smt_cat == "SMT BRK" ? "BRK" : (prop.smt_cat == "MANIP/SMT" ? "MANIP" : "NONE"))
+    string smt_csv = prop.smt_cat == "SS ✓" ? "SS" : (prop.smt_cat == "SMT BRK" ? "BRK" : (prop.smt_cat == "MANIP/SMT" ? (str.contains(prop.smt_raw, "MANIP") ? "MANIP" : "SMT") : "NONE"))
     string ord_cmt = (prop.is_bull ? "BUY" : "SELL") + "|" + prop.rank + "|" + prop.sess_detail + "|" + smt_csv + "|" + (prop.narr != "" ? prop.narr : "NO_NARR") + "|" + prop.ent_src + "|R1:" + str.tostring(prop.rr1, "0.0") + "|R2:" + str.tostring(prop.rr2, "0.0")
 
     if is_lim

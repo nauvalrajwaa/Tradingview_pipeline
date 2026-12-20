@@ -1,6 +1,6 @@
 # Backtest Analysis Report — `FX:XAUUSD` (5 minutes)
 
-- **Generated**: `2026-12-20 11:17`
+- **Generated**: `2026-12-20 11:27`
 - **Source Chunks**: 10 file(s) (`01_2025-06-09_to_2025-08-02.xlsx, 02_2025-08-04_to_2025-09-27.xlsx, 03_2025-09-29_to_2025-11-22.xlsx, 04_2025-11-24_to_2026-01-17.xlsx, 05_2026-01-19_to_2026-03-14.xlsx, 06_2026-03-16_to_2026-05-09.xlsx, 07_2026-05-11_to_2026-07-04.xlsx, 08_2026-07-06_to_2026-08-29.xlsx, 09_2026-08-31_to_2026-10-24.xlsx, 10_2026-10-26_to_2026-12-19.xlsx`; duplicates removed: `0`)
 - **Trading Span**: `2025-06-09 21:40` → `2026-12-18 17:10` (~`557` calendar days)
 - **Key Settings**: Gatekeeper=`Hard Block (Stop Signal)` | Bias=`4H + 1H Aligned` | SMT=`Pair (2 Aset)` (`FX:XAGUSD` / `TVC:DXY`) | Commission=`0.003` | Slippage=`20 ticks`
@@ -21,14 +21,16 @@
 | **Avg / Median Holding Time** | **33.7b (2.8j) / 14b** | Timeframe `5 minutes` |
 | **Winner vs Loser Duration** | **57.5b vs 19.3b** | Winner rata-rata `4.8j`, Loser `1.6j` |
 
-## 2. Friction Stress Test (Realistic Spread + Commission + Slippage)
+## 2. Friction Stress Test (Baked Broker Cost + Additional Stress)
 
-| Skenario Biaya | Asumsi Cost / Setup | Net R | Avg R | Profit Factor | Max DD (R) |
+> **Baked Cost Active**: Export TradingView ini sudah memotong `Commission = 0.003` dan `Slippage = 20 ticks` langsung di dalam `Net R`. Baris di bawah menambahkan stress ekstra di atas biaya riil tersebut (tanpa *double-counting*).
+
+| Skenario Biaya | Tambahan Cost / Setup | Net R | Avg R | Profit Factor | Max DD (R) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Raw Export (0×)** | `-0.00R` | +23.26R | +0.38R | 1.58 | -11.35R |
-| **Realistic 1.0× (Gold CFD ~0.10R)** | `-0.10R` | +17.16R | +0.28R | 1.39 | -14.39R |
-| **Stress 1.5× (~0.15R)** | `-0.15R` | +14.11R | +0.23R | 1.31 | -16.04R |
-| **Heavy Stress 2.0× (~0.20R)** | `-0.20R` | +11.06R | +0.18R | 1.23 | -17.71R |
+| **Exported Real Cost (1.0× baked)** | `-0.00R` | +23.26R | +0.38R | 1.58 | -11.35R |
+| **Extra Stress (+0.05R / ~2.0×)** | `-0.05R` | +20.21R | +0.33R | 1.48 | -12.74R |
+| **Heavy Extra (+0.10R / ~3.0×)** | `-0.10R` | +17.16R | +0.28R | 1.39 | -14.39R |
+| **Extreme Extra (+0.15R / ~4.0×)** | `-0.15R` | +14.11R | +0.23R | 1.31 | -16.04R |
 
 ## 3. Trade-by-Trade Audit (Awal sampai Akhir)
 

@@ -2265,7 +2265,7 @@ f_open_new_trade(ActiveTrade t, BacktestStats b, TradeProposal prop) =>
     t.fill_recorded := false
     t.status        := is_lim ? "WAIT RETEST" : "ACTIVE (MKT)"
 
-    string smt_csv = prop.smt_cat == "SS ✓" ? "SS" : (prop.smt_cat == "SMT BRK" ? "BRK" : (prop.smt_cat == "MANIP/SMT" ? "MANIP" : "NONE"))
+    string smt_csv = prop.smt_cat == "SS ✓" ? "SS" : (prop.smt_cat == "SMT BRK" ? "BRK" : (prop.smt_cat == "MANIP/SMT" ? (str.contains(prop.smt_raw, "MANIP") ? "MANIP" : "SMT") : "NONE"))
     string ord_cmt = (prop.is_bull ? "BUY" : "SELL") + "|" + prop.rank + "|" + prop.sess_detail + "|" + smt_csv + "|" + (prop.narr != "" ? prop.narr : "NO_NARR") + "|" + prop.ent_src + "|R1:" + str.tostring(prop.rr1, "0.0") + "|R2:" + str.tostring(prop.rr2, "0.0")
 
     if is_lim

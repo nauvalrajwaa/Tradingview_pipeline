@@ -1,17 +1,16 @@
 # TODO.md — Tradingview_pipeline
 
 ## In Progress
-- [ ] **Fase E4.1 — Freeze XAUUSD M5 Preset & Minor Tooling Fixes (pending user go-ahead)**:
-  - Lock `sl_buf_mode: "Points"`, `sl_buf_val: 0.5`, `min_sl_atr: 0.0`, `min_sl_pct: 0.10`, `min_sl_action: "Skip Setup"` in `pairs/xauusd/preset.yaml` (keeping `H1 IRL`, `FVG Dulu`, `4H+1H`, `ASIA`/`LDNC` active) & rebuild `02_trigger_xauusd.pine` (v6.4) + `03_backtest_xauusd.pine` (v3.2)
-  - Fix `scripts/analyze_backtest.py` friction stress table so it does not double-count baked `Commission > 0` exports, and split `"MANIP"` vs `"SMT"` in `core/backtest_lite.pine` CSV comments
+- [ ] *(Optional 5-Min XAUUSD Check)* Test **`be_trigger_mode = "Off (Hold Full ke TP2)"`** (with `tp1_qty_pct = 50` and/or `0`) on the 4 chunks containing `TP1+BE` trades (`2025-12-15`, `2026-08-25`, `2026-09-18`, `2026-10-27`) using the locked `03_backtest_xauusd.pine` (v3.2)
 - [ ] **Fase E3/E4.2 — Cross-Asset Validation on NASDAQ M5 & Live XAUUSD Paper/Webhook Forward-Test**:
   - Export multi-chunk **NASDAQ (`OANDA:NAS100USD`)** M5 via `pairs/nasdaq/03_backtest_nasdaq.pine` (v3.2, `H1 IRL`, `FVG Dulu`, `Chart TF 5m`, `Cost: ON`, Triad 3-aset `NAS100 + SPX500 + US30`) into `backtest/exports/nasdaq/m5/` toward combined **`N >= 150–200`**
   - Deploy `02_trigger_xauusd.pine` (v6.4) live paper/webhook forward-test (`5m` SMT 100% live, conservative `0.25%–0.50%` external risk/trade)
 
 ## To Do
-- [ ] *(Optional — only after combined XAUUSD + NASDAQ baseline `N >= 150–200`)* Evaluate `be_trigger_mode = "1:1 R"` identically across both pairs
+- [ ] *(Only after combined XAUUSD + NASDAQ baseline `N >= 150–200`)* Evaluate trailing-stop runner rules or `be_trigger_mode` tuning across both assets
 
 ## Done
+- [x] 2026-12-20 **Fase E4.1**: Locked XAUUSD M5 Pure ICT Swing SL preset (`Points 0.5`, `min_sl_atr=0`, `min_sl_pct=0.10`, `Skip Setup`) into `pairs/xauusd/preset.yaml`, rebuilt all 6 bundles (`lint_pine.py` `10/10` clean), split `"MANIP"` vs `"SMT"` CSV tags in `core/backtest_lite.pine`, and fixed baked-friction double-counting in `scripts/analyze_backtest.py`
 - [x] 2026-12-20 **18.3-Month Final XAUUSD M5 Benchmark**: Audited 10 contiguous chunks (`Jun 9, 2025 – Dec 19, 2026`, `N = 61`, `0` drift), verified **Provisional Pass** (`+23.26R` PF `1.58`, unseen blind OOS `Jun–Sep 2025` `+0.55R`, beat `v3.1 @ 1.0×` by `+6.17R` over 14.6m, `0/61` `<0.10%` SL, survives `2.0× + ES20t` at `+18.52R` PF `1.43`, MC `P(DD>10R)=25.4%`), and published `backtest/reports/xauusd_m5_v32_final_h1_pureswing_evaluation.md`
 - [x] 2026-12-20 **Fase E3 Exp 3**: Audited 6-chunk 11.0-month XAUUSD M5 `M15 IRL` + Pure Swing SL (`N = 90`, `+18.78R`, PF `1.30`, MaxDD `-19.83R`, OOS `-16.51R`), proved **`M15 IRL` FAILED** vs `H1 IRL` (`+32.81R` PF `2.49` `p=0.014` on same 11m; displaced 14 valid H1 trades at `71.4%` WR, `p=0.0133`) while **Pure Swing SL (`Points 0.5 + 0 ATR`) verified clean (`+0.73R` on 28 matched, `0/90` `<0.10%`)**, and published `backtest/reports/xauusd_m5_v32_exp3_m15_irl_evaluation.md`
 - [x] 2026-12-20 **Fase E3 Exp 2**: Audited 7-chunk 12.8-month XAUUSD M5 `tCISD / iFVG Dulu` (`N = 54`, `+14.57R`, PF `1.42`, `p=0.269`), proved it **FAILED pure A/B by `-7.21R`** vs `FVG Dulu` (selection-bias trap: 0/11 flipped, 3 rescued micro-SL losers `-3.26R`, 3 lost `FVG50` winners `-9.98R`, `FVG50=0/54` ruling out `tCISD Saja`), kept `FVG Dulu`, and published `backtest/reports/xauusd_m5_v32_exp2_tcisd_evaluation.md`
