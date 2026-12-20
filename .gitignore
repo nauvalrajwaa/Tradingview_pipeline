@@ -14,11 +14,12 @@ venv/
 .pytest_cache/
 .ruff_cache/
 
-# Local exports & sensitive configs
+# Local exports, references & sensitive configs
 .env
 *.local.yaml
 backtest/exports/**/*.csv
 backtest/exports/**/*.xlsx
 backtest/exports/*.csv
 backtest/exports/*.xlsx
+refs/
 logs/
