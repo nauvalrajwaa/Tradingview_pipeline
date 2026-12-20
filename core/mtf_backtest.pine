@@ -3714,8 +3714,12 @@ if in_warm_win
         // (C) Feed chart bar when on M1 or when 1m intrabar data is unavailable (fallback: ONLY >= cur_tf_sec)
         if not need_ltf or not has_ltf
             if need_ltf and not has_ltf
-                eng_m1.has_open := false
-                eng_m3.has_open := false
+                if cur_tf_sec > 60
+                    eng_m1.has_open := false
+                if cur_tf_sec > 180
+                    eng_m3.has_open := false
+                if cur_tf_sec > 300
+                    eng_m5.has_open := false
             if cur_tf_sec <= 60
                 f_feed_bucket(eng_m1, open, high, low, close, time, false, ev_b_m1, ev_s_m1, tmp_b_prop, bt, gate_hard_block, gate_soft_warn, gate_reason, sess_major_now, sess_detail_now, last_bull_erl_t, last_bear_erl_t, last_bull_irl_t, last_bear_irl_t, htf_sf_bot, htf_bf_top, erl_snap)
             if cur_tf_sec <= 180
@@ -3752,13 +3756,12 @@ if in_warm_win
             bool pos_same_dir = strategy.position_size != 0 and ((win_prop.is_bull and strategy.position_size > 0) or (not win_prop.is_bull and strategy.position_size < 0))
             bool is_prot      = strategy.position_size != 0 and (protect_active or pos_same_dir)
             bool mkt_pending  = strategy.position_size == 0 and tr.active and tr.status != "WAIT RETEST" and tr.status != "STANDBY"
-            if is_prot or mkt_pending
-                true
-            else if tr.active and tr.status == "WAIT RETEST" and strategy.position_size == 0
-                if en_htf_auto_upgrade and win_prop.mss_tf_sec > tr.mss_tf_sec and win_prop.is_bull == tr.is_bull
-                    f_upgrade_waiting_trade(tr, bt, win_prop)
-            else
-                f_open_new_trade(tr, bt, win_prop, false)
+            if not is_prot and not mkt_pending
+                if tr.active and tr.status == "WAIT RETEST" and strategy.position_size == 0
+                    if en_htf_auto_upgrade and win_prop.mss_tf_sec > tr.mss_tf_sec and win_prop.is_bull == tr.is_bull
+                        f_upgrade_waiting_trade(tr, bt, win_prop)
+                else
+                    f_open_new_trade(tr, bt, win_prop, false)
 else
     f_sync_active_trade(tr, bt, false, false, false)
 

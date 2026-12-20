@@ -1,13 +1,16 @@
 # TODO.md — Tradingview_pipeline
 
 ## In Progress
+- [ ] **Smoke-Test & Visual Audit `04_mtf_backtest_xauusd.pine` (v1.0) on TradingView**: Paste into TradingView Pine Editor on `FX:XAUUSD` (`M5` / `M3` / `M15`), confirm zero compile/runtime warnings, check `LTF 1m: XX%` sync depth & `[M15←M3]` / `↑UPG` annotations, and run A/B `.xlsx` export against locked `03_backtest_xauusd.pine` (`+23.26R` 18.3m)
 - [ ] **Fase E3/E4.2 — Cross-Asset Validation on NASDAQ M5**: Export multi-chunk **NASDAQ (`OANDA:NAS100USD`)** M5 via `pairs/nasdaq/03_backtest_nasdaq.pine` (v3.2, `H1 IRL`, `FVG Dulu`, `BE On`, `Chart TF 5m`, `Cost: ON`, Triad 3-aset `NAS100 + SPX500 + US30`) into `backtest/exports/nasdaq/m5/` toward combined **`N >= 150–200`**
 - [ ] **XAUUSD M5 Paper / Webhook Forward-Test (Live `5m` SMT Proof)**: Deploy locked `pairs/xauusd/02_trigger_xauusd.pine` (v6.4, `BE On`, Pure Swing SL) strictly in paper/webhook forward-test for 30–50 trades to verify whether live `5m` SMT reproduces `C12` (`+13.51R`) — do NOT deploy full funded capital yet (`22m` MC `P(DD>15R)=20.4%`)
 
 ## To Do
+- [ ] *(If `04_mtf_backtest` outperforms `03_backtest` in multi-chunk A/B)* Mirror Unified MTF engine into live `05_mtf_trigger_{xauusd,nasdaq}.pine` (`indicator()`, zero sizing)
 - [ ] *(Only after combined XAUUSD + NASDAQ baseline `N >= 150–200` + live SMT forward-test)* Re-evaluate exit/trailing/partial parameters (`tp1_qty_pct = 0%` vs `50%`) across both assets
 
 ## Done
+- [x] 2026-12-20 **Unified Multi-TF ICT Backtest Strategy v1.0 (`04_mtf_backtest_{xauusd,nasdaq}.pine`)**: Built `core/mtf_backtest.pine` (`M15>M5>M3` MSS priority, `M15/M5/M3/M1` sweep fallback via gated 1m intrabar bucketing, HTF `WAIT RETEST` auto-upgrade, 22-row dashboard with `LTF 1m Sync %`), ran hostile Pine v6 audit & fixed all 11 findings (incl. `TradeVis` `vis_id`, `turned_run`, `filled_gen_ids`, zero unpassed global UDT writes), wired `build_pairs.py`/`lint_pine.py` (`13/13` clean + `check_udt_equality`) & `analyze_backtest.py` (MTF breakdown tables)
 - [x] 2026-12-20 **22.0-Month Exp 4 (`BE Off`) & Ultra-Blind OOS Audit**: Audited 12 unique contiguous chunks (`Feb 17, 2025 – Dec 19, 2026`, `N = 80`), proved **`BE Off` FAILED 100% (`5/5` reversals hit SL, `-2.03R` pure A/B)** keeping locked `BE On`, exposed `-9.92R` ultra-blind OOS (`Feb–Jun 2025`) & SMT-blind breakeven (`+0.32R` over 71 trades vs `+13.51R` in live-SMT `C12`), downgraded XAUUSD to Paper/Forward-Test Only, and published `backtest/reports/xauusd_m5_v32_exp4_nobe_evaluation.md`
 - [x] 2026-12-20 **Fase E4.1**: Locked XAUUSD M5 Pure ICT Swing SL preset (`Points 0.5`, `min_sl_atr=0`, `min_sl_pct=0.10`, `Skip Setup`) into `pairs/xauusd/preset.yaml`, rebuilt all 6 bundles (`lint_pine.py` `10/10` clean), split `"MANIP"` vs `"SMT"` CSV tags in `core/backtest_lite.pine`, and fixed baked-friction double-counting in `scripts/analyze_backtest.py`
 - [x] 2026-12-20 **18.3-Month Final XAUUSD M5 Benchmark**: Audited 10 contiguous chunks (`Jun 9, 2025 – Dec 19, 2026`, `N = 61`, `0` drift), verified **Provisional Pass** (`+23.26R` PF `1.58`, unseen blind OOS `Jun–Sep 2025` `+0.55R`, beat `v3.1 @ 1.0×` by `+6.17R` over 14.6m, `0/61` `<0.10%` SL, survives `2.0× + ES20t` at `+18.52R` PF `1.43`, MC `P(DD>10R)=25.4%`), and published `backtest/reports/xauusd_m5_v32_final_h1_pureswing_evaluation.md`
