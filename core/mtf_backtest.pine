@@ -1746,7 +1746,8 @@ f_settle_trade(ActiveTrade t, BacktestStats b, array<BucketStats> bkts, string o
             4 => (t.sw_src == "Int" and t.sw_tf_sec > 0 and t.sw_tf_sec < t.mss_tf_sec) ? 14 : -1
             => str.startswith(t.liq_ctx, "LRLR_") ? 15 : -1
         if bi >= 0
-            bkts.get(bi).record(is_tp1_plus, realized_r)
+            BucketStats bkt_cur = bkts.get(bi)
+            bkt_cur.record(is_tp1_plus, realized_r)
 
     if annot_mode != "Stats Only (Tercepat)"
         f_freeze_trade_drawings(t, time, annot_mode == "Full Classic (~42 Trade)")
@@ -2045,8 +2046,17 @@ f_update_all_sweep_ext(array<SweepEvent> pool, float bh, float bl, float bc, int
 f_expire_dir_sweeps(array<SweepEvent> pool, bool is_bull) =>
     int base = is_bull ? 0 : 6
     for i = 0 to 5
-        pool.get(base + i).active := false
+        SweepEvent ev_x = pool.get(base + i)
+        ev_x.active := false
     true
+
+f_run_ext(TfEngine e, bool is_b, float bh, float bl, float bc, float bo) =>
+    bool  fresh_r = is_b ? (not e.down_run_broken and not na(e.down_run_idx) and (e.idx - e.down_run_idx) <= 15) : (not e.up_run_broken and not na(e.up_run_idx) and (e.idx - e.up_run_idx) <= 15)
+    float ext_v   = is_b ? ((bc < bo and fresh_r) ? math.min(bl, e.down_run_low) : bl) : ((bc > bo and fresh_r) ? math.max(bh, e.up_run_high) : bh)
+    float r_open  = fresh_r ? (is_b ? e.down_run_open : e.up_run_open) : na
+    int   r_idx   = fresh_r ? (is_b ? e.down_run_idx  : e.up_run_idx)  : na
+    int   r_t     = fresh_r ? (is_b ? e.down_run_t    : e.up_run_t)    : na
+    [ext_v, r_open, r_idx, r_t]
 
 f_pick_best_sweep_for_tf(array<SweepEvent> pool, bool is_bull, int mss_tf_sec, int cur_end, int mss_tf_ms, array<int> filled_ids) =>
     SweepEvent res = na
@@ -2455,14 +2465,6 @@ f_is_strict_pivot(array<float> buf, int c_idx, int left_n, int right_n, bool is_
                 ok := false
                 break
     ok
-
-f_run_ext(TfEngine e, bool is_b, float bh, float bl, float bc, float bo) =>
-    bool  fresh_r = is_b ? (not e.down_run_broken and not na(e.down_run_idx) and (e.idx - e.down_run_idx) <= 15) : (not e.up_run_broken and not na(e.up_run_idx) and (e.idx - e.up_run_idx) <= 15)
-    float ext_v   = is_b ? ((bc < bo and fresh_r) ? math.min(bl, e.down_run_low) : bl) : ((bc > bo and fresh_r) ? math.max(bh, e.up_run_high) : bh)
-    float r_open  = fresh_r ? (is_b ? e.down_run_open : e.up_run_open) : na
-    int   r_idx   = fresh_r ? (is_b ? e.down_run_idx  : e.up_run_idx)  : na
-    int   r_t     = fresh_r ? (is_b ? e.down_run_t    : e.up_run_t)    : na
-    [ext_v, r_open, r_idx, r_t]
 
 f_step_engine_bar(TfEngine eng, TfEngine htf_eng, float bo, float bh, float bl, float bc, int bt, int b_end, bool is_mss_tf, array<SweepEvent> ev_pool, BacktestStats b, BarCtx ctx) =>
     TradeProposal out_prop = na

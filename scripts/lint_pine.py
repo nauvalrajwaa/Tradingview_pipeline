@@ -601,6 +601,47 @@ def check_udt_equality(lines: list[str], path: Path) -> list[LintIssue]:
     return issues
 
 
+CHAINED_FIELD_ASSIGN_RE = re.compile(r"\)\s*\.\s*[A-Za-z_][A-Za-z0-9_]*\s*(?::=|\+=|-=|\*=|/=)")
+TOP_FUNC_DEF_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s*\([^)]*\)\s*=>")
+FUNC_CALL_RE = re.compile(r"(?<!\.)\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+
+
+def check_chained_assign_and_forward_calls(lines: list[str], path: Path) -> list[LintIssue]:
+    """Flag CE10137 chained field assignments (`).field :=`) and CE10271 forward function calls."""
+    issues: list[LintIssue] = []
+    func_defs: dict[str, int] = {}
+
+    for line_no, raw_line in enumerate(lines, start=1):
+        code = strip_comments_and_strings(raw_line, preserve_strings=False)
+        if CHAINED_FIELD_ASSIGN_RE.search(code) is not None:
+            issues.append(
+                LintIssue(
+                    path,
+                    line_no,
+                    "Illegal Pine v6 chained field assignment (CE10137): assign object to a local variable first",
+                )
+            )
+        def_m = TOP_FUNC_DEF_RE.match(code)
+        if def_m is not None:
+            func_defs.setdefault(def_m.group(1), line_no)
+
+    for line_no, raw_line in enumerate(lines, start=1):
+        code = strip_comments_and_strings(raw_line, preserve_strings=False)
+        for call_m in FUNC_CALL_RE.finditer(code):
+            fn = call_m.group(1)
+            def_line = func_defs.get(fn)
+            if def_line is not None and line_no < def_line:
+                issues.append(
+                    LintIssue(
+                        path,
+                        line_no,
+                        f"Forward call to '{fn}()' before its definition at line {def_line} (CE10271)",
+                    )
+                )
+
+    return issues
+
+
 def lint_pine_file(path: Path) -> list[LintIssue]:
     """Run all file-level static checks on a single `.pine` file."""
     issues: list[LintIssue] = []
@@ -617,6 +658,7 @@ def lint_pine_file(path: Path) -> list[LintIssue]:
     issues.extend(check_series_and_blocks(lines, path))
     issues.extend(check_outer_scalar_mutations(lines, path))
     issues.extend(check_udt_equality(lines, path))
+    issues.extend(check_chained_assign_and_forward_calls(lines, path))
     issues.extend(check_multiline_indent(lines, path))
     issues.extend(check_tostring_formats(lines, path))
 
