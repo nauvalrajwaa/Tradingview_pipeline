@@ -1,16 +1,15 @@
 # TODO.md — Tradingview_pipeline
 
 ## In Progress
-- [ ] **Fase E3 — Controlled Single-Lever A/B Matrix on XAUUSD M5 (`v3.2`, `Bias: 4H+1H`, `Cost: ON`, `smt_feed_tf = Chart TF (Default)` across full 8 chunks / 14.6m)**:
-  - [ ] **Exp 1 (#1 Priority — Anti Micro-SL Floor)**: Export 8 chunks `min_sl_pct = 0.10` + `min_sl_action = "Skip Setup"` into `backtest/exports/xauusd/m5/v32_exp1_minsl_skip/` (targets `0/9` v3.1 + `0/4` v3.2 `<0.10%` failures & `3.3×` friction drag)
-  - [ ] **Exp 2 (Entry Model)**: Export 8 chunks `entry_prio = "tCISD / iFVG Dulu"` (or `"tCISD / iFVG Saja (Tanpa FVG)"`) into `backtest/exports/xauusd/m5/v32_exp2_tcisd/`
-  - [ ] **Exp 3 (Session / M15 IRL / BE)**: Export controlled single-lever runs (`en_ldnc_kz = false`, `en_asia_kz = false` vs `be_trigger_mode = "1:1 R"`, `irl_tf_in = "M15"`)
+- [ ] **Fase E3.1 — Close Full 8-Chunk `Chart TF (5m)` Baseline with `min_sl_pct = 0.10` + `Skip Setup`** (`Bias: 4H+1H`, `Cost: ON`, `smt_feed_tf = Chart TF (Default)`): reuse existing C5 (`Oct 26 – Dec 19`) and export the 7 preceding chunks (`Sep 2025 – Oct 24, 2026`) into `backtest/exports/xauusd/m5/v32_minsl_8ch/` so full 14.6m OOS+IS is clean and free of `60m` confound
+- [ ] **Fase E3 Exp 2 (Entry Model — Top Candidate Across All 3 Regimes)**: Export 8 chunks `entry_prio = "tCISD / iFVG Dulu"` (or `"tCISD / iFVG Saja (Tanpa FVG)"`) on top of `min_sl_pct = 0.10 + Skip Setup` (`Chart TF 5m`, `Cost: ON`) into `backtest/exports/xauusd/m5/v32_exp2_tcisd/`
 
 ## To Do
 - [ ] **Minor Pine Telemetry Fix**: Split `"MANIP"` vs `"SMT"` in `core/backtest_lite.pine` CSV comment (`f_classify_smt`) so future `.xlsx` exports distinguish true Manipulation (`MANIP`) from plain `SMT`
-- [ ] **Fase E3.4 / E4 — Cross-Asset NASDAQ M5 Validation & Final Production Lock**: Export multi-chunk **NASDAQ (`OANDA:NAS100USD`)** M5 via `pairs/nasdaq/03_backtest_nasdaq.pine` (v3.2) into `backtest/exports/nasdaq/m5/` to reach `N >= 150–200`, verify OOS + IS + `1.5×–2.0×` friction survival, then lock only proven levers into `preset.yaml` and rebuild all bundles
+- [ ] **Fase E3 Exp 3 / E4 — Cross-Asset NASDAQ M5 Validation & Final Production Lock**: Export multi-chunk **NASDAQ (`OANDA:NAS100USD`)** M5 via `pairs/nasdaq/03_backtest_nasdaq.pine` (v3.2, `Chart TF 5m`, `Cost: ON`) into `backtest/exports/nasdaq/m5/` to reach `N >= 150–200`, verify OOS + IS + `1.5×–2.0×` friction survival, then lock only proven levers into `preset.yaml` and rebuild all bundles
 
 ## Done
+- [x] 2026-12-20 **Fase E3 Exp 1**: Audited 5-chunk XAUUSD M5 `v3.2` `min_sl_pct = 0.10 + Skip Setup` (`N = 39` RAW `+26.48R` PF `2.26` `p=0.033`; isolated pure effect `N = 38` `+23.58R` [`+3.54R`] PF `2.12` `p=0.0501`, max cost `-49%`, `0` harmed winners), confirmed `tCISD` wins across all 3 regimes while `ASIA` flips positive in unseen OOS, and published `backtest/reports/xauusd_m5_v32_exp1_minsl_evaluation.md`
 - [x] 2026-12-20 **Fase E3.0**: Audited 5-chunk 9.1-month XAUUSD M5 `v3.2` (`60m` SMT + `Cost: ON`, `N = 41`, `+20.04R`, PF `1.82`) head-to-head against `v3.1 (4H+1H)`, quantified exact broker friction (`0.0537R/tr`, `3.3×` drag on `<0.10%` SL `0/4`, `p=0.0012`), proved `60m` SMT underperformed in unbiased `C1–C4` (`-3.55R` vs `+12.26R`), and published `backtest/reports/xauusd_m5_v32_60m_smt_evaluation.md`
 - [x] 2026-12-20 **Fase E2**: Verified live on TradingView Essential M5 Replay (`Sep 2 – Oct 23, 2026`): fixed Bar Replay paused dashboard (`barstate.islast or barstate.islastconfirmedhistory`), proved `5m: 0%` → `15m: 42%` → **`30m: 98%`** (all 4H/1H/90m + `SS ✓ 4H`) → **`60m: 96%`** (4H/1H SMT across ~10 months)
 - [x] 2026-12-20 **Fase E1**: Implemented & hostile-audited `Backtest Strat v3.2` + `Trigger v6.4` (baked realistic friction, `smt_feed_tf`, `irl_tf_in = "M15"`, `tCISD / iFVG Saja`, `min_sl_pct` floor, Row 17 anti-drift/SMT/cost diagnostics, H1/H2/M2/L2 audit fixes), updated presets/docs, rebuilt all 6 bundles (`lint_pine.py` 10/10 clean)
