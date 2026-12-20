@@ -85,7 +85,7 @@ auto_rm_inval   = input.bool(true,  "Auto Hapus Setup Invalid (SL / Missed / Exp
 auto_rm_tp2     = input.bool(true,  "Auto Hapus Setup Setelah Hit TP2 / BE (Selesai)", group=grp_clean)
 max_fill_bars   = input.int(30,     "Batas Kadaluarsa Limit Order (Bar, 0 = Tanpa Batas)", minval=0, maxval=500, group=grp_clean)
 keep_hist       = input.bool(false, "Pertahankan Riwayat Setup Selesai di Chart", group=grp_clean)
-max_trade_vis   = input.int(25,     "Maks Riwayat Plan di Chart (Ring-Buffer)", minval=5, maxval=60, group=grp_clean)
+max_trade_vis   = input.int(25,     "Maks Riwayat Plan di Chart (Ring-Buffer)", minval=5, maxval=40, group=grp_clean)
 
 grp_smt = "6. GxT Triad SMT (SSMT + SMT Break + Strength Switch)"
 smt_mode          = input.string("Pair (2 Aset)", "Mode Mesin SMT", options=["Triad (GxT: 3 Aset)", "Pair (2 Aset)", "Off"], group=grp_smt) // @preset:smt_mode
@@ -1954,10 +1954,12 @@ f_exec_tf_bucket(TfEngine eng, bool do_feed, bool flush_imm, float bo, float bh,
 f_qbox_step(QBoxState qs, int td_k, int td_m) =>
     int    q_step = q_cycle_mode == "6H (Harian Q1-Q4)" ? 360 : (q_cycle_mode == "1H (4H Q1-Q4)" ? 60 : (q_cycle_mode == "4H (Harian 4H)" ? 240 : 90))
     int    q_idx  = int(math.floor(td_m / q_step))
-    int    q_num  = (q_idx % 4) + 1
+    bool   is_4h_q = q_cycle_mode == "4H (Harian 4H)"
+    int    q_num  = is_4h_q ? ((q_idx % 6) + 1) : ((q_idx % 4) + 1)
     int    q_key  = td_k * 100 + q_idx
-    string q_txt  = q_cycle_mode == "6H (Harian Q1-Q4)" ? (q_num == 1 ? "Q1 ASIA" : (q_num == 2 ? "Q2 LDN" : (q_num == 3 ? "Q3 NY" : "Q4 PM"))) : ("Q" + str.tostring(q_num))
-    color  qc     = q_num == 1 ? #787b86 : (q_num == 2 ? #ff9800 : (q_num == 3 ? #089981 : #42a5f5))
+    string q_txt  = q_cycle_mode == "6H (Harian Q1-Q4)" ? (q_num == 1 ? "Q1 ASIA" : (q_num == 2 ? "Q2 LDN" : (q_num == 3 ? "Q3 NY" : "Q4 PM"))) : (is_4h_q ? ("4H-" + str.tostring(q_num)) : ("Q" + str.tostring(q_num)))
+    int    q_cidx = ((q_num - 1) % 4) + 1
+    color  qc     = q_cidx == 1 ? #787b86 : (q_cidx == 2 ? #ff9800 : (q_cidx == 3 ? #089981 : #42a5f5))
     array<QuarterSeg> ring = qs.ring
     if q_key != qs.prev_q_key
         if ring.size() > 0
@@ -2083,7 +2085,8 @@ if in_warm_win
     prev_td_min := td_min, prev_bar_t := time
 
     int q_step_now = q_cycle_mode == "6H (Harian Q1-Q4)" ? 360 : (q_cycle_mode == "1H (4H Q1-Q4)" ? 60 : (q_cycle_mode == "4H (Harian 4H)" ? 240 : 90))
-    cur_q_num := (int(math.floor(td_min / q_step_now)) % 4) + 1
+    int q_mod_now  = q_cycle_mode == "4H (Harian 4H)" ? 6 : 4
+    cur_q_num := (int(math.floor(td_min / q_step_now)) % q_mod_now) + 1
     if in_calc_win and valid_tf and barstate.isconfirmed and (show_q_box or show_q_hl)
         f_qbox_step(qbox, td_key, td_min)
 
@@ -2584,7 +2587,11 @@ if barstate.islast or barstate.islastconfirmedhistory
 
         float  ltf_pct = tot_bars > 0 ? (float(ltf_bars) / float(tot_bars)) * 100.0 : 100.0
         float  smt_pct = tot_bars > 0 ? (float(smt_bars) / float(tot_bars)) * 100.0 : 0.0
-        string mtf_act = (en_mss_m15 and cur_tf_sec <= 900 ? "M15" : "") + (en_mss_m5 and cur_tf_sec <= 300 ? ">M5" : "") + (en_mss_m3 and cur_tf_sec <= 180 ? ">M3" : "")
+        string mtf_act = (en_mss_m15 and cur_tf_sec <= 900) ? "M15" : ""
+        if en_mss_m5 and cur_tf_sec <= 300
+            mtf_act := mtf_act != "" ? (mtf_act + ">M5") : "M5"
+        if en_mss_m3 and cur_tf_sec <= 180
+            mtf_act := mtf_act != "" ? (mtf_act + ">M3") : "M3"
         string mtf_s   = (mtf_act == "" ? "OFF" : mtf_act) + " | LTF 1m: " + str.tostring(not need_ltf ? 100.0 : ltf_pct, "0") + "%"
         color  mtf_c   = (not need_ltf or ltf_pct >= ltf_min_sync_warn) ? col_bull : (ltf_pct >= 50.0 ? col_warn : col_bear)
 
@@ -2596,7 +2603,8 @@ if barstate.islast or barstate.islastconfirmedhistory
         color  gate_c = gate_ok_now ? (gate_daily_caut ? col_warn : col_bull) : (gate_hard_block ? col_bear : (gate_soft_warn ? col_warn : col_neut))
 
         string q_tag_s = q_cycle_mode == "6H (Harian Q1-Q4)" ? "6H" : (q_cycle_mode == "1H (4H Q1-Q4)" ? "1H" : (q_cycle_mode == "4H (Harian 4H)" ? "4H" : "90m"))
-        string q_stat  = "Q" + str.tostring(cur_q_num) + " (" + q_tag_s + ")" + (not na(qbox.pq_hi) and not na(qbox.pq_lo) ? (" | H:" + f_px(qbox.pq_hi) + " L:" + f_px(qbox.pq_lo)) : "")
+        string q_head  = q_cycle_mode == "4H (Harian 4H)" ? ("4H-" + str.tostring(cur_q_num)) : ("Q" + str.tostring(cur_q_num) + " (" + q_tag_s + ")")
+        string q_stat  = q_head + (not na(qbox.pq_hi) and not na(qbox.pq_lo) ? (" | H:" + f_px(qbox.pq_hi) + " L:" + f_px(qbox.pq_lo)) : "")
 
         color bg_hdr = color.new(#1e222d, 5)
         color bg_c   = color.new(#131722, 12)

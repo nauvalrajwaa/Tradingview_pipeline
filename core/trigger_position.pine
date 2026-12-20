@@ -2797,10 +2797,12 @@ var QBoxState qbox = QBoxState.new(ring = array.new<QuarterSeg>())
 f_qbox_step(QBoxState qs, int td_k, int td_m) =>
     int    q_step = q_cycle_mode == "6H (Harian Q1-Q4)" ? 360 : (q_cycle_mode == "1H (4H Q1-Q4)" ? 60 : (q_cycle_mode == "4H (Harian 4H)" ? 240 : 90))
     int    q_idx  = int(math.floor(td_m / q_step))
-    int    q_num  = (q_idx % 4) + 1
+    bool   is_4h_q = q_cycle_mode == "4H (Harian 4H)"
+    int    q_num  = is_4h_q ? ((q_idx % 6) + 1) : ((q_idx % 4) + 1)
     int    q_key  = td_k * 100 + q_idx
-    string q_txt  = q_cycle_mode == "6H (Harian Q1-Q4)" ? (q_num == 1 ? "Q1 ASIA" : (q_num == 2 ? "Q2 LDN" : (q_num == 3 ? "Q3 NY" : "Q4 PM"))) : ("Q" + str.tostring(q_num))
-    color  qc     = q_num == 1 ? #787b86 : (q_num == 2 ? #ff9800 : (q_num == 3 ? #089981 : #42a5f5))
+    string q_txt  = q_cycle_mode == "6H (Harian Q1-Q4)" ? (q_num == 1 ? "Q1 ASIA" : (q_num == 2 ? "Q2 LDN" : (q_num == 3 ? "Q3 NY" : "Q4 PM"))) : (is_4h_q ? ("4H-" + str.tostring(q_num)) : ("Q" + str.tostring(q_num)))
+    int    q_cidx = ((q_num - 1) % 4) + 1
+    color  qc     = q_cidx == 1 ? #787b86 : (q_cidx == 2 ? #ff9800 : (q_cidx == 3 ? #089981 : #42a5f5))
     array<QuarterSeg> ring = qs.ring
     if q_key != qs.prev_q_key
         if ring.size() > 0

@@ -2669,10 +2669,12 @@ var QBoxState qbox = QBoxState.new(ring = array.new<QuarterSeg>())
 f_qbox_step(QBoxState qs, int td_k, int td_m) =>
     int    q_step = q_cycle_mode == "6H (Harian Q1-Q4)" ? 360 : (q_cycle_mode == "1H (4H Q1-Q4)" ? 60 : (q_cycle_mode == "4H (Harian 4H)" ? 240 : 90))
     int    q_idx  = int(math.floor(td_m / q_step))
-    int    q_num  = (q_idx % 4) + 1
+    bool   is_4h_q = q_cycle_mode == "4H (Harian 4H)"
+    int    q_num  = is_4h_q ? ((q_idx % 6) + 1) : ((q_idx % 4) + 1)
     int    q_key  = td_k * 100 + q_idx
-    string q_txt  = q_cycle_mode == "6H (Harian Q1-Q4)" ? (q_num == 1 ? "Q1 ASIA" : (q_num == 2 ? "Q2 LDN" : (q_num == 3 ? "Q3 NY" : "Q4 PM"))) : ("Q" + str.tostring(q_num))
-    color  qc     = q_num == 1 ? #787b86 : (q_num == 2 ? #ff9800 : (q_num == 3 ? #089981 : #42a5f5))
+    string q_txt  = q_cycle_mode == "6H (Harian Q1-Q4)" ? (q_num == 1 ? "Q1 ASIA" : (q_num == 2 ? "Q2 LDN" : (q_num == 3 ? "Q3 NY" : "Q4 PM"))) : (is_4h_q ? ("4H-" + str.tostring(q_num)) : ("Q" + str.tostring(q_num)))
+    int    q_cidx = ((q_num - 1) % 4) + 1
+    color  qc     = q_cidx == 1 ? #787b86 : (q_cidx == 2 ? #ff9800 : (q_cidx == 3 ? #089981 : #42a5f5))
     array<QuarterSeg> ring = qs.ring
     if q_key != qs.prev_q_key
         if ring.size() > 0
@@ -2740,7 +2742,7 @@ f_qbox_render(QBoxState qs) =>
     if show_q_hl and valid_tf and not na(qs.pq_hi) and not na(qs.pq_lo) and not na(qs.pq_t0)
         string q_tag_short = q_cycle_mode == "6H (Harian Q1-Q4)" ? "6H" : (q_cycle_mode == "1H (4H Q1-Q4)" ? "1H" : (q_cycle_mode == "4H (Harian 4H)" ? "4H" : "90m"))
         int x1_q = math.max(qs.pq_t0, first_bar_t)
-        int x2_q = time + bar_ms * 4
+        int x2_q = nz(last_bt_t, time) + bar_ms * 4
         qs.hl_h := line.new(x1_q, qs.pq_hi, x2_q, qs.pq_hi, xloc=xloc.bar_time, color=color.new(#ff9800, 30), width=1, style=line.style_dashed)
         qs.hl_l := line.new(x1_q, qs.pq_lo, x2_q, qs.pq_lo, xloc=xloc.bar_time, color=color.new(#00bcd4, 30), width=1, style=line.style_dashed)
         qs.lb_h := label.new(x2_q, qs.pq_hi, "PQ H (" + q_tag_short + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=color.new(#ff9800, 15), size=font_sz)
