@@ -1665,6 +1665,7 @@ type TfEngine
     float          prev2_h    = na
     float          prev2_l    = na
     int            prev2_t    = na
+    int            prev1_t    = na
     float          atr14      = na
     float          atr50      = na
     float          tr14_sum   = 0.0
@@ -1823,6 +1824,7 @@ method copy_from(TradeProposal dst, TradeProposal src) =>
     true
 
 type TradeVis
+    int   vis_id  = 0
     line  ln_sw   = na
     label lb_sw   = na
     line  ln_cisd = na
@@ -1853,6 +1855,7 @@ type ActiveTrade
     bool     is_bull       = true
     int      mss_tf_sec    = 0
     string   mss_tf        = ""
+    string   sw_src        = ""
     int      sw_tf_sec     = 0
     string   sw_tf         = ""
     int      sw_gen_id     = 0
@@ -1911,9 +1914,13 @@ type BacktestStats
     float  max_dd_r             = 0.0
     int    cur_loss_streak      = 0
     int    max_loss_streak      = 0
-    string last_sig_str         = "-"
-    int    next_sw_gen_id       = 0
-    int    last_filled_sw_gen_id = 0
+    string     last_sig_str   = "-"
+    int        next_sw_gen_id = 0
+    int        next_vis_id    = 0
+    array<int> filled_gen_ids = na
+
+f_new_bt_stats() =>
+    BacktestStats.new(filled_gen_ids = array.new<int>())
 
 var TfEngine eng_m1  = f_new_tf_engine(60,  "M1")
 var TfEngine eng_m3  = f_new_tf_engine(180, "M3")
@@ -1947,7 +1954,7 @@ var TradeProposal tmp_s_prop  = TradeProposal.new()
 var TradeProposal win_prop    = TradeProposal.new()
 
 var ActiveTrade   tr = ActiveTrade.new()
-var BacktestStats bt = BacktestStats.new()
+var BacktestStats bt = f_new_bt_stats()
 
 var array<TradeVis> vis_ring = array.new<TradeVis>()
 
@@ -2017,8 +2024,9 @@ f_delete_vis(TradeVis v) =>
     true
 
 f_push_vis_ring(TradeVis v) =>
-    if max_trade_vis > 0
-        while array.size(vis_ring) >= max_trade_vis
+    int eff_trade_vis = annot_mode == "Full Classic (~42 Trade)" ? math.min(max_trade_vis, 38) : max_trade_vis
+    if eff_trade_vis > 0
+        while array.size(vis_ring) >= eff_trade_vis
             TradeVis old_v = array.shift(vis_ring)
             f_delete_vis(old_v)
         array.push(vis_ring, v)
@@ -2029,7 +2037,8 @@ f_remove_vis_from_ring(TradeVis v) =>
         int sz = array.size(vis_ring)
         if sz > 0
             for i = sz - 1 to 0
-                if array.get(vis_ring, i) == v
+                TradeVis cur_v = array.get(vis_ring, i)
+                if not na(cur_v) and cur_v.vis_id == v.vis_id
                     array.remove(vis_ring, i)
                     break
         f_delete_vis(v)
@@ -2074,9 +2083,11 @@ f_mtf_badge(TradeProposal prop, bool was_upg) =>
     string core = sw_s == prop.mss_tf ? ("[" + prop.mss_tf + "]") : ("[" + prop.mss_tf + "←" + sw_s + "]")
     was_upg ? (core + " ↑UPG") : core
 
-f_emit_trade_drawings(ActiveTrade t, TradeProposal prop, bool is_lim, bool was_upg) =>
+f_emit_trade_drawings(ActiveTrade t, BacktestStats b, TradeProposal prop, bool is_lim, bool was_upg) =>
     if annot_mode != "Stats Only (Tercepat)"
         TradeVis v       = TradeVis.new()
+        b.next_vis_id   += 1
+        v.vis_id        := b.next_vis_id
         bool  is_packed  = annot_mode == "Full Packed (~80 Trade)"
         bool  is_classic = annot_mode == "Full Classic (~42 Trade)"
         bool  draw_evid  = is_packed or is_classic
@@ -2267,7 +2278,7 @@ f_settle_trade(ActiveTrade t, BacktestStats b, string outcome, float realized_r,
     else if t.mss_tf_sec == 180
         mss_m3_st.record(is_tp1_plus, realized_r)
 
-    if t.sw_tf_sec > 0 and t.sw_tf_sec < t.mss_tf_sec
+    if t.sw_src == "Int" and t.sw_tf_sec > 0 and t.sw_tf_sec < t.mss_tf_sec
         swp_ltf_st.record(is_tp1_plus, realized_r)
 
     if annot_mode != "Stats Only (Tercepat)"
@@ -2362,6 +2373,19 @@ f_mark_filled_label(ActiveTrade t) =>
             label.set_text(v.lb_sig, t.sig_base_txt + " | IN ✓")
     true
 
+f_is_gen_filled(array<int> ids, int gid) =>
+    bool found = false
+    if gid > 0 and not na(ids)
+        found := array.includes(ids, gid)
+    found
+
+f_mark_gen_filled(array<int> ids, int gid) =>
+    if gid > 0 and not na(ids) and not array.includes(ids, gid)
+        if array.size(ids) >= 16
+            array.shift(ids)
+        array.push(ids, gid)
+    true
+
 f_sync_active_trade(ActiveTrade t, BacktestStats b, bool win_active, bool bias_flip, bool sess_exp) =>
     if barstate.isconfirmed and t.active and bar_index > t.ord_bar
         [legs_cnt, tot_profit, last_ec, saw_tp1, saw_tp2, saw_be] = f_sum_closed_for_id(t.ent_id, t.closed_at_ord)
@@ -2376,8 +2400,7 @@ f_sync_active_trade(ActiveTrade t, BacktestStats b, bool win_active, bool bias_f
                     t.fill_recorded := true
                     b.n_filled      += 1
                     t.fill_bar      := bar_index
-                    if t.sw_gen_id > 0
-                        b.last_filled_sw_gen_id := t.sw_gen_id
+                    f_mark_gen_filled(b.filled_gen_ids, t.sw_gen_id)
                 f_mark_filled_label(t)
                 bool close_past_tp1 = t.is_bull ? (close >= t.tp1) : (close <= t.tp1)
                 bool close_past_1r  = t.is_bull ? (close >= t.entry + t.sl_d) : (close <= t.entry - t.sl_d)
@@ -2394,8 +2417,7 @@ f_sync_active_trade(ActiveTrade t, BacktestStats b, bool win_active, bool bias_f
                     t.fill_recorded := true
                     b.n_filled      += 1
                     t.fill_bar      := bar_index
-                    if t.sw_gen_id > 0
-                        b.last_filled_sw_gen_id := t.sw_gen_id
+                    f_mark_gen_filled(b.filled_gen_ids, t.sw_gen_id)
                 f_mark_filled_label(t)
                 f_settle_from_broker(t, b, tot_profit, last_ec, saw_tp1, saw_tp2, saw_be)
             else
@@ -2427,8 +2449,7 @@ f_sync_active_trade(ActiveTrade t, BacktestStats b, bool win_active, bool bias_f
                     t.fill_recorded := true
                     b.n_filled      += 1
                     t.fill_bar      := bar_index
-                    if t.sw_gen_id > 0
-                        b.last_filled_sw_gen_id := t.sw_gen_id
+                    f_mark_gen_filled(b.filled_gen_ids, t.sw_gen_id)
                     f_mark_filled_label(t)
                 f_settle_from_broker(t, b, tot_profit, last_ec, saw_tp1, saw_tp2, saw_be)
             else if pos_is_tr
@@ -2436,8 +2457,7 @@ f_sync_active_trade(ActiveTrade t, BacktestStats b, bool win_active, bool bias_f
                     t.fill_recorded := true
                     b.n_filled      += 1
                     t.fill_bar      := bar_index
-                    if t.sw_gen_id > 0
-                        b.last_filled_sw_gen_id := t.sw_gen_id
+                    f_mark_gen_filled(b.filled_gen_ids, t.sw_gen_id)
                     f_mark_filled_label(t)
                     if t.status == "ACTIVE (MKT)"
                         t.status := "FILLED ✓"
@@ -2461,6 +2481,21 @@ f_sync_active_trade(ActiveTrade t, BacktestStats b, bool win_active, bool bias_f
 
 f_open_new_trade(ActiveTrade t, BacktestStats b, TradeProposal prop, bool was_upg) =>
     bool is_lim = entry_type == "Limit (Retest PD Array)"
+    if t.active
+        f_cancel_trade_orders(t)
+        if (t.status == "WAIT RETEST" or t.status == "ACTIVE (MKT)") and strategy.position_size == 0
+            f_finalize_unfilled(t, b, "EXPIRED", "EXPIRED", col_neut)
+        else
+            [legs_p, prof_p, _ec_p, saw_t1_p, _t2_p, _be_p] = f_sum_closed_for_id(t.ent_id, t.closed_at_ord)
+            float pv_old   = math.max(nz(syminfo.pointvalue, 1.0), 1e-6)
+            float rem_qty  = math.abs(strategy.position_size)
+            float open_pnl = rem_qty > 0 ? ((t.is_bull ? (close - t.entry) : (t.entry - close)) * rem_qty * pv_old) : 0.0
+            float real_r   = t.risk_cash > 0 ? ((prof_p + open_pnl) / t.risk_cash) : 0.0
+            if strategy.position_size != 0 and is_lim
+                strategy.close(t.ent_id, comment="REV")
+            bool is_pos = real_r >= 0
+            f_settle_trade(t, b, is_pos ? "BE" : "SL", real_r, t.tp1_hit or saw_t1_p, "REV")
+
     float pv          = math.max(nz(syminfo.pointvalue, 1.0), 1e-6)
     float sl_d        = math.abs(prop.entry - prop.sl)
     float raw_qty     = bt_size_mode == "Normalized 1R (Custom $/Trade)" ? (sl_d > 0 ? bt_risk_usd / (sl_d * pv) : 1.0) : 2.0
@@ -2480,6 +2515,7 @@ f_open_new_trade(ActiveTrade t, BacktestStats b, TradeProposal prop, bool was_up
     t.is_bull       := prop.is_bull
     t.mss_tf_sec    := prop.mss_tf_sec
     t.mss_tf        := prop.mss_tf
+    t.sw_src        := prop.sw_src
     t.sw_tf_sec     := prop.sw_tf_sec
     t.sw_tf         := prop.sw_tf
     t.sw_gen_id     := prop.sw_gen_id
@@ -2529,7 +2565,7 @@ f_open_new_trade(ActiveTrade t, BacktestStats b, TradeProposal prop, bool was_up
         strategy.exit(id1, from_entry=new_id, qty_percent=tp1_qty_pct, limit=prop.tp1, stop=prop.sl, comment_profit="TP1", comment_loss="SL")
         strategy.exit(id2, from_entry=new_id, qty_percent=100, limit=prop.tp2, stop=prop.sl, comment_profit="TP2", comment_loss="SL")
 
-    f_emit_trade_drawings(t, prop, is_lim, was_upg)
+    f_emit_trade_drawings(t, b, prop, is_lim, was_upg)
     true
 
 f_upgrade_waiting_trade(ActiveTrade t, BacktestStats b, TradeProposal prop) =>
@@ -2537,7 +2573,9 @@ f_upgrade_waiting_trade(ActiveTrade t, BacktestStats b, TradeProposal prop) =>
     f_remove_vis_from_ring(t.vis)
     t.vis := na
     if annot_mode != "Stats Only (Tercepat)"
-        TradeVis uv = TradeVis.new()
+        TradeVis uv  = TradeVis.new()
+        b.next_vis_id += 1
+        uv.vis_id     := b.next_vis_id
         float uy = prop.is_bull ? (low - atr_eff * 0.25) : (high + atr_eff * 0.25)
         string us = prop.is_bull ? label.style_label_up : label.style_label_down
         uv.lb_end := label.new(time, uy, "UPG→" + prop.mss_tf, xloc=xloc.bar_time, style=us, color=color.new(color.black, 100), textcolor=col_entry, size=font_sz)
@@ -2605,53 +2643,33 @@ f_update_one_sweep_event(SweepEvent ev, float bh, float bl, float bc, int cur_t,
             ev.ext := ev.is_bull ? math.min(ev.ext, bl) : math.max(ev.ext, bh)
     true
 
-f_update_all_sweep_ext(float bh, float bl, float bc, int cur_t, float exp_atr) =>
-    f_update_one_sweep_event(ev_b_erl, bh, bl, bc, cur_t, exp_atr)
-    f_update_one_sweep_event(ev_b_m15, bh, bl, bc, cur_t, exp_atr)
-    f_update_one_sweep_event(ev_b_m5,  bh, bl, bc, cur_t, exp_atr)
-    f_update_one_sweep_event(ev_b_m3,  bh, bl, bc, cur_t, exp_atr)
-    f_update_one_sweep_event(ev_b_m1,  bh, bl, bc, cur_t, exp_atr)
-    f_update_one_sweep_event(ev_b_irl, bh, bl, bc, cur_t, exp_atr)
-    f_update_one_sweep_event(ev_s_erl, bh, bl, bc, cur_t, exp_atr)
-    f_update_one_sweep_event(ev_s_m15, bh, bl, bc, cur_t, exp_atr)
-    f_update_one_sweep_event(ev_s_m5,  bh, bl, bc, cur_t, exp_atr)
-    f_update_one_sweep_event(ev_s_m3,  bh, bl, bc, cur_t, exp_atr)
-    f_update_one_sweep_event(ev_s_m1,  bh, bl, bc, cur_t, exp_atr)
-    f_update_one_sweep_event(ev_s_irl, bh, bl, bc, cur_t, exp_atr)
-    if eng_m15.b_pend.active
-        eng_m15.b_pend.sl_raw := math.min(eng_m15.b_pend.sl_raw, bl)
-    if eng_m15.s_pend.active
-        eng_m15.s_pend.sl_raw := math.max(eng_m15.s_pend.sl_raw, bh)
-    if eng_m5.b_pend.active
-        eng_m5.b_pend.sl_raw := math.min(eng_m5.b_pend.sl_raw, bl)
-    if eng_m5.s_pend.active
-        eng_m5.s_pend.sl_raw := math.max(eng_m5.s_pend.sl_raw, bh)
-    if eng_m3.b_pend.active
-        eng_m3.b_pend.sl_raw := math.min(eng_m3.b_pend.sl_raw, bl)
-    if eng_m3.s_pend.active
-        eng_m3.s_pend.sl_raw := math.max(eng_m3.s_pend.sl_raw, bh)
+f_update_all_sweep_ext(SweepEvent b_erl, SweepEvent b_m15, SweepEvent b_m5, SweepEvent b_m3, SweepEvent b_m1, SweepEvent b_irl, SweepEvent s_erl, SweepEvent s_m15, SweepEvent s_m5, SweepEvent s_m3, SweepEvent s_m1, SweepEvent s_irl, float bh, float bl, float bc, int cur_t, float atr_ch, float atr_m15, float atr_m5, float atr_m3, float atr_m1) =>
+    f_update_one_sweep_event(b_erl, bh, bl, bc, cur_t, atr_ch)
+    f_update_one_sweep_event(b_m15, bh, bl, bc, cur_t, atr_m15)
+    f_update_one_sweep_event(b_m5,  bh, bl, bc, cur_t, atr_m5)
+    f_update_one_sweep_event(b_m3,  bh, bl, bc, cur_t, atr_m3)
+    f_update_one_sweep_event(b_m1,  bh, bl, bc, cur_t, atr_m1)
+    f_update_one_sweep_event(b_irl, bh, bl, bc, cur_t, atr_ch)
+    f_update_one_sweep_event(s_erl, bh, bl, bc, cur_t, atr_ch)
+    f_update_one_sweep_event(s_m15, bh, bl, bc, cur_t, atr_m15)
+    f_update_one_sweep_event(s_m5,  bh, bl, bc, cur_t, atr_m5)
+    f_update_one_sweep_event(s_m3,  bh, bl, bc, cur_t, atr_m3)
+    f_update_one_sweep_event(s_m1,  bh, bl, bc, cur_t, atr_m1)
+    f_update_one_sweep_event(s_irl, bh, bl, bc, cur_t, atr_ch)
     true
 
-f_expire_dir_sweeps(bool is_bull) =>
-    if is_bull
-        ev_b_erl.active := false
-        ev_b_m15.active := false
-        ev_b_m5.active  := false
-        ev_b_m3.active  := false
-        ev_b_m1.active  := false
-        ev_b_irl.active := false
-    else
-        ev_s_erl.active := false
-        ev_s_m15.active := false
-        ev_s_m5.active  := false
-        ev_s_m3.active  := false
-        ev_s_m1.active  := false
-        ev_s_irl.active := false
+f_expire_dir_sweeps(SweepEvent e_erl, SweepEvent e_m15, SweepEvent e_m5, SweepEvent e_m3, SweepEvent e_m1, SweepEvent e_irl) =>
+    e_erl.active := false
+    e_m15.active := false
+    e_m5.active  := false
+    e_m3.active  := false
+    e_m1.active  := false
+    e_irl.active := false
     true
 
-f_ev_eligible(SweepEvent ev, int mss_tf_sec, int cur_end, int mss_tf_ms, int last_filled_gen_id) =>
+f_ev_eligible(SweepEvent ev, int mss_tf_sec, int cur_end, int mss_tf_ms, array<int> filled_ids) =>
     bool used_here = mss_tf_sec == 900 ? ev.used_m15 : (mss_tf_sec == 300 ? ev.used_m5 : ev.used_m3)
-    ev.active and not used_here and ev.gen_id != last_filled_gen_id and ev.trig_t <= cur_end and (cur_end - ev.trig_t) <= max_wait_mss * mss_tf_ms
+    ev.active and not used_here and not f_is_gen_filled(filled_ids, ev.gen_id) and ev.trig_t <= cur_end and (cur_end - ev.trig_t) <= max_wait_mss * mss_tf_ms
 
 f_mark_ev_used(SweepEvent ev, int mss_tf_sec) =>
     if mss_tf_sec == 900
@@ -2662,7 +2680,7 @@ f_mark_ev_used(SweepEvent ev, int mss_tf_sec) =>
         ev.used_m3 := true
     true
 
-f_pick_best_sweep_for_tf(bool is_bull, int mss_tf_sec, int cur_end, int mss_tf_ms, int last_filled_gen_id) =>
+f_pick_best_sweep_for_tf(bool is_bull, int mss_tf_sec, int cur_end, int mss_tf_ms, array<int> filled_ids) =>
     SweepEvent res = na
     SweepEvent e_erl = is_bull ? ev_b_erl : ev_s_erl
     SweepEvent e_m15 = is_bull ? ev_b_m15 : ev_s_m15
@@ -2671,34 +2689,34 @@ f_pick_best_sweep_for_tf(bool is_bull, int mss_tf_sec, int cur_end, int mss_tf_m
     SweepEvent e_m1  = is_bull ? ev_b_m1  : ev_s_m1
     SweepEvent e_irl = is_bull ? ev_b_irl : ev_s_irl
 
-    if f_ev_eligible(e_erl, mss_tf_sec, cur_end, mss_tf_ms, last_filled_gen_id)
+    if f_ev_eligible(e_erl, mss_tf_sec, cur_end, mss_tf_ms, filled_ids)
         res := e_erl
     else if mss_tf_sec == 900
-        if f_ev_eligible(e_m15, mss_tf_sec, cur_end, mss_tf_ms, last_filled_gen_id)
+        if f_ev_eligible(e_m15, mss_tf_sec, cur_end, mss_tf_ms, filled_ids)
             res := e_m15
-        else if en_swp_m5 and f_ev_eligible(e_m5, mss_tf_sec, cur_end, mss_tf_ms, last_filled_gen_id)
+        else if en_swp_m5 and f_ev_eligible(e_m5, mss_tf_sec, cur_end, mss_tf_ms, filled_ids)
             res := e_m5
-        else if en_swp_m3 and f_ev_eligible(e_m3, mss_tf_sec, cur_end, mss_tf_ms, last_filled_gen_id)
+        else if en_swp_m3 and f_ev_eligible(e_m3, mss_tf_sec, cur_end, mss_tf_ms, filled_ids)
             res := e_m3
-        else if en_swp_m1 and f_ev_eligible(e_m1, mss_tf_sec, cur_end, mss_tf_ms, last_filled_gen_id)
+        else if en_swp_m1 and f_ev_eligible(e_m1, mss_tf_sec, cur_end, mss_tf_ms, filled_ids)
             res := e_m1
-        else if enable_irl_tap and f_ev_eligible(e_irl, mss_tf_sec, cur_end, mss_tf_ms, last_filled_gen_id)
+        else if enable_irl_tap and f_ev_eligible(e_irl, mss_tf_sec, cur_end, mss_tf_ms, filled_ids)
             res := e_irl
     else if mss_tf_sec == 300
-        if f_ev_eligible(e_m5, mss_tf_sec, cur_end, mss_tf_ms, last_filled_gen_id)
+        if f_ev_eligible(e_m5, mss_tf_sec, cur_end, mss_tf_ms, filled_ids)
             res := e_m5
-        else if en_swp_m3 and f_ev_eligible(e_m3, mss_tf_sec, cur_end, mss_tf_ms, last_filled_gen_id)
+        else if en_swp_m3 and f_ev_eligible(e_m3, mss_tf_sec, cur_end, mss_tf_ms, filled_ids)
             res := e_m3
-        else if en_swp_m1 and f_ev_eligible(e_m1, mss_tf_sec, cur_end, mss_tf_ms, last_filled_gen_id)
+        else if en_swp_m1 and f_ev_eligible(e_m1, mss_tf_sec, cur_end, mss_tf_ms, filled_ids)
             res := e_m1
-        else if enable_irl_tap and f_ev_eligible(e_irl, mss_tf_sec, cur_end, mss_tf_ms, last_filled_gen_id)
+        else if enable_irl_tap and f_ev_eligible(e_irl, mss_tf_sec, cur_end, mss_tf_ms, filled_ids)
             res := e_irl
     else if mss_tf_sec == 180
-        if f_ev_eligible(e_m3, mss_tf_sec, cur_end, mss_tf_ms, last_filled_gen_id)
+        if f_ev_eligible(e_m3, mss_tf_sec, cur_end, mss_tf_ms, filled_ids)
             res := e_m3
-        else if en_swp_m1 and f_ev_eligible(e_m1, mss_tf_sec, cur_end, mss_tf_ms, last_filled_gen_id)
+        else if en_swp_m1 and f_ev_eligible(e_m1, mss_tf_sec, cur_end, mss_tf_ms, filled_ids)
             res := e_m1
-        else if enable_irl_tap and f_ev_eligible(e_irl, mss_tf_sec, cur_end, mss_tf_ms, last_filled_gen_id)
+        else if enable_irl_tap and f_ev_eligible(e_irl, mss_tf_sec, cur_end, mss_tf_ms, filled_ids)
             res := e_irl
     res
 
@@ -2804,14 +2822,14 @@ f_nearest_erl_local(bool find_high, float ref_p, float min_dist, ErlSnap erl) =>
             best_t := "PWL"
     [best_p, best_t]
 
-f_process_pending_mtf(TfEngine eng, PendingSetup pend, TradeProposal prop, bool is_bull, float bh, float bl, float bc, int bt_open, float piv_mss, int piv_mss_t, bool disp_c, bool fvg_now, float fvg_top_now, float fvg_bot_now, int last_erl_t, int last_irl_t, float opp_irl_p, bool gate_hard_block, bool gate_soft_warn, string gate_reason, string sess_major, string sess_detail, ErlSnap erl) =>
+f_process_pending_mtf(TfEngine eng, PendingSetup pend, TradeProposal prop, array<int> filled_ids, bool is_bull, float bh, float bl, float bc, int bt_open, float piv_mss, int piv_mss_t, bool disp_c, bool fvg_now, float fvg_top_now, float fvg_bot_now, int last_erl_t, int last_irl_t, float opp_irl_p, bool gate_hard_block, bool gate_soft_warn, string gate_reason, string sess_major, string sess_detail, ErlSnap erl) =>
     prop.ok := false
     if pend.active
         float eng_atr    = eng.atr_eff
         float eng_sl_buf = sl_buf_mode == "ATR Fraction" ? (eng_atr * sl_buf_val) : (sl_buf_mode == "Points" ? sl_buf_val : (sl_buf_val * syminfo.mintick))
         bool  turned_run = is_bull ? (bc < pend.sl_raw and (pend.sl_raw - bc) > eng_atr * (run_atr_max * 0.75)) : (bc > pend.sl_raw and (bc - pend.sl_raw) > eng_atr * (run_atr_max * 0.75))
         bool  time_exp   = (eng.cur_end - pend.start_t) > max_wait_mss * eng.tf_ms
-        if turned_run or time_exp
+        if f_is_gen_filled(filled_ids, pend.sw_gen_id) or turned_run or time_exp
             pend.cancel()
         else
             pend.sl_raw := is_bull ? math.min(pend.sl_raw, bl) : math.max(pend.sl_raw, bh)
@@ -2878,8 +2896,8 @@ f_process_pending_mtf(TfEngine eng, PendingSetup pend, TradeProposal prop, bool 
                         bool  sl_cap_ok = sl_min_ok and (eff_max_sl_d <= 0 or sl_d <= eff_max_sl_d)
                         float min_dist  = math.max(sl_d * 1.2, eng_atr * 0.3)
 
-                        bool has_erl = pend.sw_src == "ERL" or (not na(last_erl_t) and (eng.cur_end - last_erl_t) <= (max_wait_mss + 2) * eng.tf_ms)
-                        bool has_irl = pend.is_irl_tr or (not na(last_irl_t) and (eng.cur_end - last_irl_t) <= (max_wait_mss + 2) * eng.tf_ms)
+                        bool has_erl = pend.sw_src == "ERL" or (not na(last_erl_t) and last_erl_t <= eng.cur_end and (eng.cur_end - last_erl_t) <= (max_wait_mss + 2) * eng.tf_ms)
+                        bool has_irl = pend.is_irl_tr or (not na(last_irl_t) and last_irl_t <= eng.cur_end and (eng.cur_end - last_irl_t) <= (max_wait_mss + 2) * eng.tf_ms)
 
                         [erl_tp, erl_tt] = f_nearest_erl_local(is_bull, ent_p, min_dist, erl)
                         [narr_s, dol_p, dol_tag] = f_resolve_narr_dol(is_bull, ent_p, min_dist, has_erl, has_irl, erl_tp, erl_tt, opp_irl_p, "IRL " + irl_tf_in)
@@ -2995,12 +3013,12 @@ f_validate_int_cand(CandidateState cand, SweepEvent dst_ev, BacktestStats b, TfE
             cand.reset()
     true
 
-f_validate_erl_irl_cand(CandidateState cand, SweepEvent dst_ev, BacktestStats b, bool is_bull, bool disp_c, bool fvg_now, float cisd_o_ch, bool cisd_ok_ch, int b_end, string src_tf_lbl, int src_tf_sec_v) =>
+f_validate_erl_irl_cand(CandidateState cand, SweepEvent dst_ev, BacktestStats b, bool is_bull, bool disp_c, bool fvg_now, int b_end, string src_tf_lbl, int src_tf_sec_v) =>
     if cand.act
         cand.ext := is_bull ? math.min(cand.ext, low) : math.max(cand.ext, high)
         bool is_irl_c   = cand.src == "IRL"
         bool is_time_x  = (bar_index - cand.bar) > max_reclaim_bars
-        bool cisd_now   = cisd_ok_ch and not na(cisd_o_ch) and (is_bull ? close > cisd_o_ch : close < cisd_o_ch)
+        bool cisd_now   = not na(cand.cisd_o) and bar_index > cand.cisd_b and (is_bull ? close > cand.cisd_o : close < cand.cisd_o)
         bool disp_ok    = disp_c or fvg_now or cisd_now
         bool is_run_bad = is_irl_c ? (not na(cand.inv_e) and (is_bull ? close < cand.inv_e : close > cand.inv_e)) : (is_bull ? (close < cand.lvl and (cand.lvl - close) > atr_eff * run_atr_max) : (close > cand.lvl and (close - cand.lvl) > atr_eff * run_atr_max))
         bool is_ts_bar  = not is_irl_c and bar_index == cand.bar and (is_bull ? (low < cand.lvl and close > cand.lvl) : (high > cand.lvl and close < cand.lvl))
@@ -3173,7 +3191,7 @@ f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, 
             if not allow_bull
                 eng.b_pend.cancel()
             else if not gate_hard_block
-                SweepEvent best_b = f_pick_best_sweep_for_tf(true, eng.tf_sec, b_end, eng.tf_ms, b.last_filled_sw_gen_id)
+                SweepEvent best_b = f_pick_best_sweep_for_tf(true, eng.tf_sec, b_end, eng.tf_ms, b.filled_gen_ids)
                 if not na(best_b)
                     if not eng.b_pend.active or f_sweep_prio(best_b) > eng.b_pend.sw_prio
                         f_attach_sweep_to_pend(eng, eng.b_pend, best_b, true)
@@ -3181,13 +3199,13 @@ f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, 
             if not allow_bear
                 eng.s_pend.cancel()
             else if not gate_hard_block
-                SweepEvent best_s = f_pick_best_sweep_for_tf(false, eng.tf_sec, b_end, eng.tf_ms, b.last_filled_sw_gen_id)
+                SweepEvent best_s = f_pick_best_sweep_for_tf(false, eng.tf_sec, b_end, eng.tf_ms, b.filled_gen_ids)
                 if not na(best_s)
                     if not eng.s_pend.active or f_sweep_prio(best_s) > eng.s_pend.sw_prio
                         f_attach_sweep_to_pend(eng, eng.s_pend, best_s, false)
 
-            bool b_ok = f_process_pending_mtf(eng, eng.b_pend, tmp_b_prop, true,  bh, bl, bc, bt, piv_mss_h, piv_mss_t, bull_disp_c, bull_fvg_now, bl, eng.prev2_h, last_b_erl_t, last_b_irl_t, opp_b_irl_p, gate_hard_block, gate_soft_warn, gate_reason, sess_major, sess_detail, erl)
-            bool s_ok = f_process_pending_mtf(eng, eng.s_pend, tmp_s_prop, false, bh, bl, bc, bt, piv_mss_l, piv_mss_t, bear_disp_c, bear_fvg_now, eng.prev2_l, bh, last_s_erl_t, last_s_irl_t, opp_s_irl_p, gate_hard_block, gate_soft_warn, gate_reason, sess_major, sess_detail, erl)
+            bool b_ok = f_process_pending_mtf(eng, eng.b_pend, tmp_b_prop, b.filled_gen_ids, true,  bh, bl, bc, bt, piv_mss_h, piv_mss_t, bull_disp_c, bull_fvg_now, bl, eng.prev2_h, last_b_erl_t, last_b_irl_t, opp_b_irl_p, gate_hard_block, gate_soft_warn, gate_reason, sess_major, sess_detail, erl)
+            bool s_ok = f_process_pending_mtf(eng, eng.s_pend, tmp_s_prop, b.filled_gen_ids, false, bh, bl, bc, bt, piv_mss_l, piv_mss_t, bear_disp_c, bear_fvg_now, eng.prev2_l, bh, last_s_erl_t, last_s_irl_t, opp_s_irl_p, gate_hard_block, gate_soft_warn, gate_reason, sess_major, sess_detail, erl)
 
             if b_ok and not s_ok
                 out_prop.copy_from(tmp_b_prop)
@@ -3208,11 +3226,12 @@ f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, 
 
         eng.prev2_h := eng.prev1_h
         eng.prev2_l := eng.prev1_l
-        eng.prev2_t := eng.last_bar_t - eng.tf_ms
+        eng.prev2_t := eng.prev1_t
         eng.prev1_o := bo
         eng.prev1_c := bc
         eng.prev1_h := bh
         eng.prev1_l := bl
+        eng.prev1_t := bt
         eng.prev_c  := bc
     true
 
@@ -3606,7 +3625,7 @@ if in_warm_win
         bc_erl_cand.reset()
         bc_irl_cand.reset()
         if not valid_tf or not allow_bull or gate_daily_avd or in_lunch or in_rollover
-            f_expire_dir_sweeps(true)
+            f_expire_dir_sweeps(ev_b_erl, ev_b_m15, ev_b_m5, ev_b_m3, ev_b_m1, ev_b_irl)
             eng_m15.b_pend.cancel()
             eng_m5.b_pend.cancel()
             eng_m3.b_pend.cancel()
@@ -3615,7 +3634,7 @@ if in_warm_win
         sc_erl_cand.reset()
         sc_irl_cand.reset()
         if not valid_tf or not allow_bear or gate_daily_avd or in_lunch or in_rollover
-            f_expire_dir_sweeps(false)
+            f_expire_dir_sweeps(ev_s_erl, ev_s_m15, ev_s_m5, ev_s_m3, ev_s_m1, ev_s_irl)
             eng_m15.s_pend.cancel()
             eng_m5.s_pend.cancel()
             eng_m3.s_pend.cancel()
@@ -3635,7 +3654,7 @@ if in_warm_win
         bar_prop_3.post_mss_l   := na
         win_prop.ok             := false
 
-        float exp_atr_ref = use_mss_15 and not na(eng_m15.atr_eff) ? eng_m15.atr_eff : (use_mss_5 and not na(eng_m5.atr_eff) ? eng_m5.atr_eff : atr_eff)
+        TfEngine ch_eng = cur_tf_sec == 60 ? eng_m1 : (cur_tf_sec == 180 ? eng_m3 : (cur_tf_sec == 300 ? eng_m5 : eng_m15))
 
         // (A) Feed intrabar 1m bars if on M3/M5/M15 and 1m data is available
         if need_ltf and has_ltf
@@ -3650,11 +3669,13 @@ if in_warm_win
                     continue
                 last_m1_t := t_i
                 int m1_end = (int(math.floor(t_i / 60000)) + 1) * 60000
-                f_update_all_sweep_ext(h_i, l_i, c_i, m1_end, exp_atr_ref)
+                f_update_all_sweep_ext(ev_b_erl, ev_b_m15, ev_b_m5, ev_b_m3, ev_b_m1, ev_b_irl, ev_s_erl, ev_s_m15, ev_s_m5, ev_s_m3, ev_s_m1, ev_s_irl, h_i, l_i, c_i, m1_end, nz(ch_eng.atr_eff, atr_eff), nz(eng_m15.atr_eff, atr_eff), nz(eng_m5.atr_eff, atr_eff), nz(eng_m3.atr_eff, atr_eff), nz(eng_m1.atr_eff, atr_eff))
 
-                f_feed_bucket(eng_m1,  o_i, h_i, l_i, c_i, t_i, false,      ev_b_m1,  ev_s_m1,  tmp_b_prop,  bt, gate_hard_block, gate_soft_warn, gate_reason, sess_major_now, sess_detail_now, last_bull_erl_t, last_bear_erl_t, last_bull_irl_t, last_bear_irl_t, htf_sf_bot, htf_bf_top, erl_snap)
-                f_flush_bucket(eng_m1, false, ev_b_m1, ev_s_m1, tmp_b_prop, bt, gate_hard_block, gate_soft_warn, gate_reason, sess_major_now, sess_detail_now, last_bull_erl_t, last_bear_erl_t, last_bull_irl_t, last_bear_irl_t, htf_sf_bot, htf_bf_top, erl_snap)
-                f_feed_bucket(eng_m3,  o_i, h_i, l_i, c_i, t_i, use_mss_3,  ev_b_m3,  ev_s_m3,  bar_prop_3,  bt, gate_hard_block, gate_soft_warn, gate_reason, sess_major_now, sess_detail_now, last_bull_erl_t, last_bear_erl_t, last_bull_irl_t, last_bear_irl_t, htf_sf_bot, htf_bf_top, erl_snap)
+                if en_swp_m1
+                    f_feed_bucket(eng_m1,  o_i, h_i, l_i, c_i, t_i, false,      ev_b_m1,  ev_s_m1,  tmp_b_prop,  bt, gate_hard_block, gate_soft_warn, gate_reason, sess_major_now, sess_detail_now, last_bull_erl_t, last_bear_erl_t, last_bull_irl_t, last_bear_irl_t, htf_sf_bot, htf_bf_top, erl_snap)
+                    f_flush_bucket(eng_m1, false, ev_b_m1, ev_s_m1, tmp_b_prop, bt, gate_hard_block, gate_soft_warn, gate_reason, sess_major_now, sess_detail_now, last_bull_erl_t, last_bear_erl_t, last_bull_irl_t, last_bear_irl_t, htf_sf_bot, htf_bf_top, erl_snap)
+                if en_swp_m3 or use_mss_3 or cur_tf_sec == 180
+                    f_feed_bucket(eng_m3,  o_i, h_i, l_i, c_i, t_i, use_mss_3,  ev_b_m3,  ev_s_m3,  bar_prop_3,  bt, gate_hard_block, gate_soft_warn, gate_reason, sess_major_now, sess_detail_now, last_bull_erl_t, last_bear_erl_t, last_bull_irl_t, last_bear_irl_t, htf_sf_bot, htf_bf_top, erl_snap)
                 f_feed_bucket(eng_m5,  o_i, h_i, l_i, c_i, t_i, use_mss_5,  ev_b_m5,  ev_s_m5,  bar_prop_5,  bt, gate_hard_block, gate_soft_warn, gate_reason, sess_major_now, sess_detail_now, last_bull_erl_t, last_bear_erl_t, last_bull_irl_t, last_bear_irl_t, htf_sf_bot, htf_bf_top, erl_snap)
                 f_feed_bucket(eng_m15, o_i, h_i, l_i, c_i, t_i, use_mss_15, ev_b_m15, ev_s_m15, bar_prop_15, bt, gate_hard_block, gate_soft_warn, gate_reason, sess_major_now, sess_detail_now, last_bull_erl_t, last_bear_erl_t, last_bull_irl_t, last_bear_irl_t, htf_sf_bot, htf_bf_top, erl_snap)
                 f_record_post_mss(bar_prop_15, h_i, l_i, t_i)
@@ -3662,34 +3683,42 @@ if in_warm_win
                 f_record_post_mss(bar_prop_3,  h_i, l_i, t_i)
 
         // (B) Chart-level ERL / IRL candidate capture & validation + extreme update
-        f_update_all_sweep_ext(high, low, close, chart_tc, exp_atr_ref)
+        f_update_all_sweep_ext(ev_b_erl, ev_b_m15, ev_b_m5, ev_b_m3, ev_b_m1, ev_b_irl, ev_s_erl, ev_s_m15, ev_s_m5, ev_s_m3, ev_s_m1, ev_s_irl, high, low, close, chart_tc, nz(ch_eng.atr_eff, atr_eff), nz(eng_m15.atr_eff, atr_eff), nz(eng_m5.atr_eff, atr_eff), nz(eng_m3.atr_eff, atr_eff), nz(eng_m1.atr_eff, atr_eff))
         bool ch_bull_fvg_now = bar_index >= 2 and low > h_2 and c_1 > o_1 and (low - h_2) >= atr_eff * min_fvg_atr
         bool ch_bear_fvg_now = bar_index >= 2 and high < l_2 and c_1 < o_1 and (l_2 - high) >= atr_eff * min_fvg_atr
         bool ch_bull_disp_c  = close > open and (close - open) >= atr_eff * disp_atr_mult
         bool ch_bear_disp_c  = close < open and (open - close) >= atr_eff * disp_atr_mult
 
-        TfEngine ch_eng = cur_tf_sec == 60 ? eng_m1 : (cur_tf_sec == 180 ? eng_m3 : (cur_tf_sec == 300 ? eng_m5 : eng_m15))
         if not gate_hard_block
             if allow_bull
+                bool  ch_dn_ok = not ch_eng.down_run_broken and not na(ch_eng.down_run_idx) and (ch_eng.idx - ch_eng.down_run_idx) <= 15
+                float b_ext_v  = (close < open and ch_dn_ok) ? math.min(low, ch_eng.down_run_low) : low
+                float b_cisd_o = ch_dn_ok ? ch_eng.down_run_open : na
+                int   b_cisd_b = ch_dn_ok ? (bar_index - math.max(ch_eng.idx - ch_eng.down_run_idx, 0)) : na
                 if erl_hit_l_now and not na(erl_l_price)
-                    bc_erl_cand.arm(erl_l_price, erl_l_time, na, "ERL", bar_index, low, na, na, na, na, na, na, na, na, na)
+                    bc_erl_cand.arm(erl_l_price, erl_l_time, na, "ERL", bar_index, b_ext_v, na, na, na, b_cisd_o, na, b_cisd_b, na, na, na)
                 if enable_irl_tap and in_bull_irl_now and not bc_irl_cand.act and (bar_index - bc_irl_cand.last_irl_trig) > (max_reclaim_bars + 2)
-                    bc_irl_cand.arm(htf_bf_top, math.max(nz(htf_bf_t, time), first_bar_t), htf_bf_bot, "IRL", bar_index, low, na, na, na, na, na, na, na, na, na)
-                bool ch_dn_ok = not ch_eng.down_run_broken and not na(ch_eng.down_run_idx) and ch_eng.idx > ch_eng.down_run_idx
-                f_validate_erl_irl_cand(bc_erl_cand, ev_b_erl, bt, true, ch_bull_disp_c, ch_bull_fvg_now, ch_eng.down_run_open, ch_dn_ok, chart_tc, tf_lbl, cur_tf_sec)
-                f_validate_erl_irl_cand(bc_irl_cand, ev_b_irl, bt, true, ch_bull_disp_c, ch_bull_fvg_now, ch_eng.down_run_open, ch_dn_ok, chart_tc, tf_lbl, cur_tf_sec)
+                    bc_irl_cand.arm(htf_bf_top, math.max(nz(htf_bf_t, time), first_bar_t), htf_bf_bot, "IRL", bar_index, b_ext_v, na, na, na, b_cisd_o, na, b_cisd_b, na, na, na)
+                f_validate_erl_irl_cand(bc_erl_cand, ev_b_erl, bt, true, ch_bull_disp_c, ch_bull_fvg_now, chart_tc, tf_lbl, cur_tf_sec)
+                f_validate_erl_irl_cand(bc_irl_cand, ev_b_irl, bt, true, ch_bull_disp_c, ch_bull_fvg_now, chart_tc, tf_lbl, cur_tf_sec)
 
             if allow_bear
+                bool  ch_up_ok = not ch_eng.up_run_broken and not na(ch_eng.up_run_idx) and (ch_eng.idx - ch_eng.up_run_idx) <= 15
+                float s_ext_v  = (close > open and ch_up_ok) ? math.max(high, ch_eng.up_run_high) : high
+                float s_cisd_o = ch_up_ok ? ch_eng.up_run_open : na
+                int   s_cisd_b = ch_up_ok ? (bar_index - math.max(ch_eng.idx - ch_eng.up_run_idx, 0)) : na
                 if erl_hit_h_now and not na(erl_h_price)
-                    sc_erl_cand.arm(erl_h_price, erl_h_time, na, "ERL", bar_index, high, na, na, na, na, na, na, na, na, na)
+                    sc_erl_cand.arm(erl_h_price, erl_h_time, na, "ERL", bar_index, s_ext_v, na, na, na, s_cisd_o, na, s_cisd_b, na, na, na)
                 if enable_irl_tap and in_bear_irl_now and not sc_irl_cand.act and (bar_index - sc_irl_cand.last_irl_trig) > (max_reclaim_bars + 2)
-                    sc_irl_cand.arm(htf_sf_bot, math.max(nz(htf_sf_t, time), first_bar_t), htf_sf_top, "IRL", bar_index, high, na, na, na, na, na, na, na, na, na)
-                bool ch_up_ok = not ch_eng.up_run_broken and not na(ch_eng.up_run_idx) and ch_eng.idx > ch_eng.up_run_idx
-                f_validate_erl_irl_cand(sc_erl_cand, ev_s_erl, bt, false, ch_bear_disp_c, ch_bear_fvg_now, ch_eng.up_run_open, ch_up_ok, chart_tc, tf_lbl, cur_tf_sec)
-                f_validate_erl_irl_cand(sc_irl_cand, ev_s_irl, bt, false, ch_bear_disp_c, ch_bear_fvg_now, ch_eng.up_run_open, ch_up_ok, chart_tc, tf_lbl, cur_tf_sec)
+                    sc_irl_cand.arm(htf_sf_bot, math.max(nz(htf_sf_t, time), first_bar_t), htf_sf_top, "IRL", bar_index, s_ext_v, na, na, na, s_cisd_o, na, s_cisd_b, na, na, na)
+                f_validate_erl_irl_cand(sc_erl_cand, ev_s_erl, bt, false, ch_bear_disp_c, ch_bear_fvg_now, chart_tc, tf_lbl, cur_tf_sec)
+                f_validate_erl_irl_cand(sc_irl_cand, ev_s_irl, bt, false, ch_bear_disp_c, ch_bear_fvg_now, chart_tc, tf_lbl, cur_tf_sec)
 
         // (C) Feed chart bar when on M1 or when 1m intrabar data is unavailable (fallback: ONLY >= cur_tf_sec)
         if not need_ltf or not has_ltf
+            if need_ltf and not has_ltf
+                eng_m1.has_open := false
+                eng_m3.has_open := false
             if cur_tf_sec <= 60
                 f_feed_bucket(eng_m1, open, high, low, close, time, false, ev_b_m1, ev_s_m1, tmp_b_prop, bt, gate_hard_block, gate_soft_warn, gate_reason, sess_major_now, sess_detail_now, last_bull_erl_t, last_bear_erl_t, last_bull_irl_t, last_bear_irl_t, htf_sf_bot, htf_bf_top, erl_snap)
             if cur_tf_sec <= 180
@@ -3723,12 +3752,15 @@ if in_warm_win
             win_prop.copy_from(bar_prop_3)
 
         if keep_lim_win and win_prop.ok
-            if strategy.position_size != 0 or (tr.active and tr.status != "WAIT RETEST" and tr.status != "STANDBY")
+            bool pos_same_dir = strategy.position_size != 0 and ((win_prop.is_bull and strategy.position_size > 0) or (not win_prop.is_bull and strategy.position_size < 0))
+            bool is_prot      = strategy.position_size != 0 and (protect_active or pos_same_dir)
+            bool mkt_pending  = strategy.position_size == 0 and tr.active and tr.status != "WAIT RETEST" and tr.status != "STANDBY"
+            if is_prot or mkt_pending
                 true
-            else if tr.active and tr.status == "WAIT RETEST"
+            else if tr.active and tr.status == "WAIT RETEST" and strategy.position_size == 0
                 if en_htf_auto_upgrade and win_prop.mss_tf_sec > tr.mss_tf_sec and win_prop.is_bull == tr.is_bull
                     f_upgrade_waiting_trade(tr, bt, win_prop)
-            else if not tr.active and strategy.position_size == 0
+            else
                 f_open_new_trade(tr, bt, win_prop, false)
 else
     f_sync_active_trade(tr, bt, false, false, false)
@@ -3762,7 +3794,8 @@ if barstate.islast or barstate.islastconfirmedhistory
         int    n_closed = bt.n_tp2 + bt.n_be + bt.n_sl
         float  wr_tp1   = n_closed > 0 ? (float(bt.n_tp1_plus) / float(n_closed)) * 100.0 : 0.0
         float  wr_tp2   = n_closed > 0 ? (float(bt.n_tp2) / float(n_closed)) * 100.0 : 0.0
-        float  fill_pct = bt.n_signals > 0 ? (float(bt.n_filled) / float(bt.n_signals)) * 100.0 : 0.0
+        int    eff_sigs = math.max(bt.n_signals - bt.n_upgraded, 0)
+        float  fill_pct = eff_sigs > 0 ? (float(bt.n_filled) / float(eff_sigs)) * 100.0 : 0.0
         float  pf_val   = bt.gross_loss_r > 0 ? (bt.gross_win_r / bt.gross_loss_r) : (bt.gross_win_r > 0 ? 99.9 : 0.0)
         float  avg_r    = n_closed > 0 ? (bt.net_r / float(n_closed)) : 0.0
         color  net_col  = bt.net_r >= 0 ? col_bull : col_bear
@@ -3812,7 +3845,7 @@ if barstate.islast or barstate.islastconfirmedhistory
         table.cell(bt_tbl, 2, 2, str.tostring(bt.n_tp2) + "W " + str.tostring(bt.n_be) + "BE " + str.tostring(bt.n_sl) + "L", text_color=color.silver, text_size=font_sz, text_halign=text.align_right)
 
         table.cell(bt_tbl, 0, 3, "Signals / Fill", text_color=color.silver, text_size=font_sz, text_halign=text.align_left)
-        table.cell(bt_tbl, 1, 3, str.tostring(bt.n_signals) + " / " + str.tostring(bt.n_filled) + " (" + str.tostring(fill_pct, "0") + "%)", text_color=color.white, text_size=font_sz, text_halign=text.align_right)
+        table.cell(bt_tbl, 1, 3, str.tostring(eff_sigs) + " / " + str.tostring(bt.n_filled) + " (" + str.tostring(fill_pct, "0") + "%)", text_color=color.white, text_size=font_sz, text_halign=text.align_right)
         table.cell(bt_tbl, 2, 3, "M:" + str.tostring(bt.n_missed) + " E:" + str.tostring(bt.n_expired) + " I:" + str.tostring(bt.n_inval) + " U:" + str.tostring(bt.n_upgraded), text_color=color.silver, text_size=font_sz, text_halign=text.align_right)
 
         table.cell(bt_tbl, 0, 4, "Max DD / Loss Strk", text_color=color.silver, text_size=font_sz, text_halign=text.align_left)

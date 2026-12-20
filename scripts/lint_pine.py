@@ -475,6 +475,132 @@ def check_tostring_formats(lines: list[str], path: Path) -> list[LintIssue]:
     return issues
 
 
+TYPE_DECL_RE = re.compile(r"^\s*type\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+ARRAY_GET_EQ_RE = re.compile(
+    r"\barray\.get\s*\(\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)\s*,[^)]*\)\s*(?:==|!=)"
+    r"|(?:==|!=)\s*array\.get\s*\(\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)\s*,"
+)
+NON_UDT_DECL_RE = re.compile(
+    r"^(?:var\s+)?(?:int|float|bool|string|color|line|label|box|table|array<[^>]+>|matrix<[^>]+>|map<[^>]+>)\s+"
+    r"([A-Za-z_][A-Za-z0-9_]*)\b"
+)
+
+
+def check_udt_equality(lines: list[str], path: Path) -> list[LintIssue]:
+    """Flag illegal Pine v6 `==` / `!=` comparisons directly on UDT instances."""
+    issues: list[LintIssue] = []
+    udts: set[str] = set()
+    for raw_line in lines:
+        code = strip_comments_and_strings(raw_line, preserve_strings=False)
+        t_match = TYPE_DECL_RE.match(code)
+        if t_match is not None:
+            udts.add(t_match.group(1))
+
+    if not udts:
+        return issues
+
+    udt_alt = "|".join(sorted(udts, key=len, reverse=True))
+    udt_arr_re = re.compile(rf"\barray<(?:{udt_alt})>\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+    udt_var_re = re.compile(rf"^(?:var\s+)?(?:{udt_alt})\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+    udt_param_re = re.compile(rf"^(?:{udt_alt})\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+    fn_sig_re = re.compile(
+        r"^(?:export\s+)?(?:method\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)\s*=>"
+    )
+
+    udt_arrays: set[str] = set()
+    udt_globals: set[str] = set()
+    for raw_line in lines:
+        code = strip_comments_and_strings(raw_line, preserve_strings=False)
+        for arr_m in udt_arr_re.finditer(code):
+            udt_arrays.add(arr_m.group(1))
+        if code and not code[0].isspace():
+            g_m = udt_var_re.match(code.strip())
+            if g_m is not None:
+                udt_globals.add(g_m.group(1))
+
+    in_fn = False
+    fn_udt_vars: set[str] = set()
+    fn_shadow_vars: set[str] = set()
+
+    for line_no, raw_line in enumerate(lines, start=1):
+        code = strip_comments_and_strings(raw_line, preserve_strings=False)
+        stripped = code.strip()
+        if not stripped:
+            continue
+
+        indent = len(code) - len(code.lstrip(" "))
+        if indent == 0:
+            fn_m = fn_sig_re.match(stripped)
+            if fn_m is not None:
+                in_fn = True
+                fn_udt_vars = set()
+                fn_shadow_vars = set()
+                for arg in fn_m.group(2).split(","):
+                    arg_s = arg.strip()
+                    p_m = udt_param_re.match(arg_s)
+                    if p_m is not None:
+                        fn_udt_vars.add(p_m.group(1))
+                    else:
+                        parts = arg_s.split()
+                        if parts:
+                            fn_shadow_vars.add(parts[-1].split("=")[0])
+            else:
+                in_fn = False
+                fn_udt_vars = set()
+                fn_shadow_vars = set()
+        elif in_fn:
+            u_m = udt_var_re.match(stripped)
+            if u_m is not None:
+                fn_udt_vars.add(u_m.group(1))
+            else:
+                nu_m = NON_UDT_DECL_RE.match(stripped)
+                if nu_m is not None:
+                    fn_shadow_vars.add(nu_m.group(1))
+                else:
+                    sh_m = LOCAL_SHADOW_RE.match(stripped)
+                    if sh_m is not None:
+                        fn_shadow_vars.add(sh_m.group(1))
+
+        flagged_line = False
+        for ag_m in ARRAY_GET_EQ_RE.finditer(stripped):
+            arr_expr = ag_m.group(1) or ag_m.group(2)
+            arr_leaf = arr_expr.split(".")[-1]
+            if arr_leaf in udt_arrays:
+                issues.append(
+                    LintIssue(
+                        path,
+                        line_no,
+                        f"Illegal Pine v6 UDT comparison using '=='/'!=' on array.get({arr_expr}, ...); compare an ID field instead",
+                    )
+                )
+                flagged_line = True
+                break
+
+        if flagged_line:
+            continue
+
+        active_udt_vars = (
+            (udt_globals - fn_shadow_vars) | fn_udt_vars if in_fn else udt_globals
+        )
+        if active_udt_vars:
+            var_alt = "|".join(re.escape(v) for v in sorted(active_udt_vars, key=len, reverse=True))
+            udt_eq_re = re.compile(
+                rf"(?<![.\w])({var_alt})\s*(?:==|!=)|(?:==|!=)\s*(?<![.\w])({var_alt})(?![.\w])"
+            )
+            eq_m = udt_eq_re.search(stripped)
+            if eq_m is not None:
+                var_name = eq_m.group(1) or eq_m.group(2)
+                issues.append(
+                    LintIssue(
+                        path,
+                        line_no,
+                        f"Illegal Pine v6 UDT comparison using '=='/'!=' on '{var_name}'; compare scalar fields or use na({var_name})",
+                    )
+                )
+
+    return issues
+
+
 def lint_pine_file(path: Path) -> list[LintIssue]:
     """Run all file-level static checks on a single `.pine` file."""
     issues: list[LintIssue] = []
@@ -490,6 +616,7 @@ def lint_pine_file(path: Path) -> list[LintIssue]:
     issues.extend(check_security_calls(lines, path))
     issues.extend(check_series_and_blocks(lines, path))
     issues.extend(check_outer_scalar_mutations(lines, path))
+    issues.extend(check_udt_equality(lines, path))
     issues.extend(check_multiline_indent(lines, path))
     issues.extend(check_tostring_formats(lines, path))
 
