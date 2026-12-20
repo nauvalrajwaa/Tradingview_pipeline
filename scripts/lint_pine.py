@@ -50,6 +50,7 @@ SHARED_SESSION_AND_GATE_KEYS: tuple[str, ...] = (
 )
 
 DEPRECATED_V5_RE = re.compile(r"(?<![.\w])(study|security|iff|tostring)\s*\(")
+INVALID_BUILTIN_RE = re.compile(r"(?<![.\w])(dayofyear)\s*\(")
 NZ_BOOL_RE = re.compile(r"\bnz\s*\([^)]*,\s*(?:true|false)\s*\)")
 NZ_STRING_RE = re.compile(r'\bnz\s*\([^)]*,\s*(?:"[^"]*"|\'[^\']*\')\s*\)')
 SHORTTITLE_RE = re.compile(r'\bshorttitle\s*=\s*"([^"]*)"')
@@ -750,6 +751,15 @@ def lint_pine_file(path: Path) -> list[LintIssue]:
                     path,
                     line_no,
                     f"Deprecated Pine v4/v5 function '{dep_match.group(1)}()' found",
+                )
+            )
+        inv_match = INVALID_BUILTIN_RE.search(code_no_str)
+        if inv_match is not None:
+            issues.append(
+                LintIssue(
+                    path,
+                    line_no,
+                    f"Non-existent Pine v6 built-in '{inv_match.group(1)}()' found (CE10271)",
                 )
             )
         if NZ_BOOL_RE.search(code_no_str) is not None:

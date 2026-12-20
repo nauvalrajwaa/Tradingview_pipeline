@@ -585,7 +585,8 @@ int ny_hr      = 0
 int ny_min     = 0
 int ny_dow     = 1
 int ny_yr      = 0
-int ny_doy     = 0
+int ny_mon     = 1
+int ny_dom     = 1
 int ny_min_day = 0
 int td_min     = 0
 var int prev_td_min = na
@@ -619,7 +620,8 @@ if in_warm_win
     ny_min     := minute(time, "America/New_York")
     ny_dow     := dayofweek(time, "America/New_York")
     ny_yr      := year(time, "America/New_York")
-    ny_doy     := dayofyear(time, "America/New_York")
+    ny_mon     := month(time, "America/New_York")
+    ny_dom     := dayofmonth(time, "America/New_York")
     ny_min_day := ny_hr * 60 + ny_min
 
     // Trading Day key (anchor 18:00 NY agar Asia + London + NY satu hari trading)
@@ -2829,7 +2831,7 @@ if in_annot_win
     float r_m = r_9 + (en_m ? 1.0 : 0.0)
 
     int w_q = ny_dow == 2 ? 1 : (ny_dow == 3 ? 2 : (ny_dow == 4 ? 3 : (ny_dow == 5 ? 4 : 0)))
-    f_qt_row_step(qt_w, en_w, ny_yr * 1000 + ny_doy, w_q > 0 ? ("Q" + str.tostring(w_q)) : (ny_dow == 6 ? "Fri" : "Other"), f_qt_color(w_q), r_w, 12)
+    f_qt_row_step(qt_w, en_w, ny_yr * 10000 + ny_mon * 100 + ny_dom, w_q > 0 ? ("Q" + str.tostring(w_q)) : (ny_dow == 6 ? "Fri" : "Other"), f_qt_color(w_q), r_w, 12)
 
     int d_q = (int(math.floor(td_min / 360)) % 4) + 1
     string d_txt = d_q == 1 ? "Q1 18-00" : (d_q == 2 ? "Q2 00-06" : (d_q == 3 ? "Q3 06-12" : "Q4 12-18"))
