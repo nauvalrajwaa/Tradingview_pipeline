@@ -88,6 +88,9 @@ class SetupTrade:
     final_bars: int
     outcome: str  # "TP1+TP2" | "TP1+BE" | "TP1+SL" | "TP1_FULL" | "BE" | "SL" | "OTHER"
     legs: tuple[LegRecord, ...]
+    mss_tf: str = ""
+    sweep_src: str = ""
+    was_upgraded: bool = False
 
 
 def col_ref_to_idx(ref: str) -> int:
@@ -194,8 +197,10 @@ def infer_major_session(sess_detail: str) -> str:
     return "NY"
 
 
-def parse_signal_comment(signal: str) -> tuple[str, str, str, str, str, str, float, float]:
-    """Parse structured `DIR|RANK|SESS|SMT|NARR|ENT|R1:x|R2:y` entry comments."""
+def parse_signal_comment(
+    signal: str,
+) -> tuple[str, str, str, str, str, str, float, float, str, str, bool]:
+    """Parse structured `DIR|RANK|SESS|SMT|NARR|ENT|R1:x|R2:y[|MTF:...|SW:...|UPG:...]` entry comments."""
     parts = [p.strip() for p in signal.split("|")]
     if len(parts) >= 8:
         direction = parts[0]
@@ -206,8 +211,27 @@ def parse_signal_comment(signal: str) -> tuple[str, str, str, str, str, str, flo
         entry_src = parts[5]
         r1 = parse_float(parts[6].replace("R1:", ""), 0.0)
         r2 = parse_float(parts[7].replace("R2:", ""), 0.0)
-        return direction, rank, sess_detail, smt, narrative, entry_src, r1, r2
-    return "UNKNOWN", "?", "UNKNOWN", "NONE", "NO_NARR", "UNK", 0.0, 0.0
+        mss_tf = ""
+        sweep_src = ""
+        was_upgraded = False
+        if len(parts) >= 11:
+            mss_tf = parts[8].removeprefix("MTF:").strip()
+            sweep_src = parts[9].removeprefix("SW:").strip()
+            was_upgraded = parts[10].removeprefix("UPG:").strip() == "1"
+        return (
+            direction,
+            rank,
+            sess_detail,
+            smt,
+            narrative,
+            entry_src,
+            r1,
+            r2,
+            mss_tf,
+            sweep_src,
+            was_upgraded,
+        )
+    return "UNKNOWN", "?", "UNKNOWN", "NONE", "NO_NARR", "UNK", 0.0, 0.0, "", "", False
 
 
 def extract_legs(xlsx_path: Path) -> tuple[list[LegRecord], dict[str, str]]:
@@ -329,7 +353,9 @@ def build_setups(
     for idx, (ent_dt, legs) in enumerate(unique_groups, start=1):
         first = legs[0]
         last = legs[-1]
-        _, rank, sess_det, smt, narr, ent_src, r1, r2 = parse_signal_comment(first.entry_signal)
+        _, rank, sess_det, smt, narr, ent_src, r1, r2, mss_tf, sweep_src, was_upg = (
+            parse_signal_comment(first.entry_signal)
+        )
         sess_maj = infer_major_session(sess_det)
 
         total_qty = sum(lg.qty for lg in legs)
@@ -401,6 +427,9 @@ def build_setups(
                 final_bars=max(lg.duration_bars for lg in legs),
                 outcome=outcome,
                 legs=tuple(legs),
+                mss_tf=mss_tf,
+                sweep_src=sweep_src,
+                was_upgraded=was_upg,
             )
         )
 
@@ -714,6 +743,26 @@ def render_report(
     lines.append(format_breakdown_table("By Direction (BUY vs SELL)", by_dir))
     lines.append(format_breakdown_table("By Planned TP1 Target Distance", by_r1_bucket))
     lines.append(format_breakdown_table("By Planned TP2 Target Distance", by_r2_bucket))
+
+    if any(t.mss_tf for t in setups):
+        by_mss_tf: dict[str, list[SetupTrade]] = defaultdict(list)
+        by_swp_src_tf: dict[str, list[SetupTrade]] = defaultdict(list)
+        by_mtf_align: dict[str, list[SetupTrade]] = defaultdict(list)
+        for t in setups:
+            mss_lbl = t.mss_tf or "UNKNOWN"
+            sw_tf = t.sweep_src.split("/")[0].strip() if t.sweep_src else "UNKNOWN"
+            by_mss_tf[mss_lbl].append(t)
+            by_swp_src_tf[sw_tf].append(t)
+            if sw_tf == mss_lbl:
+                align_lbl = "Same-TF"
+            elif sw_tf in ("M1", "M3", "M5", "M15"):
+                align_lbl = "Cross-TF LTF Fallback"
+            else:
+                align_lbl = f"HTF / External ({sw_tf})"
+            by_mtf_align[align_lbl].append(t)
+        lines.append(format_breakdown_table("By MSS Timeframe", by_mss_tf))
+        lines.append(format_breakdown_table("By Sweep Source TF", by_swp_src_tf))
+        lines.append(format_breakdown_table("Same-TF vs Cross-TF Fallback", by_mtf_align))
 
     # Exploratory TP2 Cap sensitivity
     lines.extend(

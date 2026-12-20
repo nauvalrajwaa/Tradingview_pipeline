@@ -54,8 +54,10 @@ NZ_BOOL_RE = re.compile(r"\bnz\s*\([^)]*,\s*(?:true|false)\s*\)")
 NZ_STRING_RE = re.compile(r'\bnz\s*\([^)]*,\s*(?:"[^"]*"|\'[^\']*\')\s*\)')
 SHORTTITLE_RE = re.compile(r'\bshorttitle\s*=\s*"([^"]*)"')
 MAX_SHORTTITLE_LEN = 10
-SECURITY_CALL_RE = re.compile(r"\brequest\.security\s*\(")
-SERIES_SENSITIVE_RE = re.compile(r"\b(ta\.[A-Za-z0-9_]+|request\.security|timeframe\.change)\s*\(")
+SECURITY_CALL_RE = re.compile(r"\brequest\.security(?:_lower_tf)?\s*\(")
+SERIES_SENSITIVE_RE = re.compile(
+    r"\b(ta\.[A-Za-z0-9_]+|request\.security_lower_tf|request\.security|timeframe\.change)\s*\("
+)
 FUNC_DECL_RE = re.compile(r"^(?:export\s+)?(?:method\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(.*\)\s*=>")
 COND_START_RE = re.compile(r"^(?:if|else\s+if|else)\b")
 LOOP_START_RE = re.compile(r"^(?:for|while)\b")
@@ -243,13 +245,13 @@ def check_series_and_blocks(lines: list[str], path: Path) -> list[LintIssue]:
             in_cond = any(kind == "cond" for _, kind, _ in block_stack)
             in_func = any(kind == "func" for _, kind, _ in block_stack)
 
-            if call_name == "request.security":
+            if call_name in ("request.security", "request.security_lower_tf"):
                 if in_loop:
                     issues.append(
                         LintIssue(
                             path,
                             line_no,
-                            "request.security() inside loop block risks runtime/call-budget blowup",
+                            f"{call_name}() inside loop block risks runtime/call-budget blowup",
                         )
                     )
                     continue
@@ -258,7 +260,7 @@ def check_series_and_blocks(lines: list[str], path: Path) -> list[LintIssue]:
                         LintIssue(
                             path,
                             line_no,
-                            "request.security() should not be nested inside user helper functions",
+                            f"{call_name}() should not be nested inside user helper functions",
                         )
                     )
                     continue
@@ -607,7 +609,9 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
     compass_decl, compass_inputs = extract_inputs_and_indicator(compass_path)
     trigger_decl, trigger_inputs = extract_inputs_and_indicator(trigger_path)
     backtest_path = pair_dir / f"03_backtest_{pair}.pine"
+    mtf_backtest_path = pair_dir / f"04_mtf_backtest_{pair}.pine"
     expected_bt_shorttitles = {"xauusd": "XAU.BT", "nasdaq": "NQ.BT"}
+    expected_mtf_shorttitles = {"xauusd": "XAU.MTF", "nasdaq": "NQ.MTF"}
 
     for label, pine_path, decl, inputs, section in (
         ("compass", compass_path, compass_decl, compass_inputs, preset.get("compass", {})),
@@ -641,49 +645,53 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
                     )
                 )
 
-    if backtest_path.is_file() and isinstance(preset.get("trigger"), dict):
-        bt_decl, bt_inputs = extract_inputs_and_indicator(backtest_path)
-        exp_st = expected_bt_shorttitles.get(pair)
-        if exp_st is not None:
-            st_match = SHORTTITLE_RE.search(bt_decl or "")
-            if st_match is None or st_match.group(1) != exp_st:
-                issues.append(
-                    LintIssue(
-                        backtest_path,
-                        None,
-                        f"Expected backtest shorttitle {exp_st!r} in indicator() declaration",
-                    )
-                )
-        for key, expected_val in preset["trigger"].items():
-            if key in ("indicator_decl", "extend_bars"):
-                continue
-            if key not in bt_inputs:
-                issues.append(
-                    LintIssue(
-                        backtest_path,
-                        None,
-                        f"Missing input '{key}' required by preset.yaml trigger section",
-                    )
-                )
-            elif not values_equal(bt_inputs[key], expected_val):
-                issues.append(
-                    LintIssue(
-                        backtest_path,
-                        None,
-                        f"Input '{key}'={bt_inputs[key]!r} mismatches preset.yaml ({expected_val!r})",
-                    )
-                )
-        for key in SHARED_SESSION_AND_GATE_KEYS:
-            if key in compass_inputs and key in bt_inputs:
-                if not values_equal(compass_inputs[key], bt_inputs[key]):
+    for strat_path, st_map in (
+        (backtest_path, expected_bt_shorttitles),
+        (mtf_backtest_path, expected_mtf_shorttitles),
+    ):
+        if strat_path.is_file() and isinstance(preset.get("trigger"), dict):
+            bt_decl, bt_inputs = extract_inputs_and_indicator(strat_path)
+            exp_st = st_map.get(pair)
+            if exp_st is not None:
+                st_match = SHORTTITLE_RE.search(bt_decl or "")
+                if st_match is None or st_match.group(1) != exp_st:
                     issues.append(
                         LintIssue(
-                            backtest_path,
+                            strat_path,
                             None,
-                            f"Compass vs Backtest mismatch on '{key}': "
-                            f"{compass_inputs[key]!r} vs {bt_inputs[key]!r}",
+                            f"Expected strategy shorttitle {exp_st!r} in strategy() declaration",
                         )
                     )
+            for key, expected_val in preset["trigger"].items():
+                if key in ("indicator_decl", "extend_bars"):
+                    continue
+                if key not in bt_inputs:
+                    issues.append(
+                        LintIssue(
+                            strat_path,
+                            None,
+                            f"Missing input '{key}' required by preset.yaml trigger section",
+                        )
+                    )
+                elif not values_equal(bt_inputs[key], expected_val):
+                    issues.append(
+                        LintIssue(
+                            strat_path,
+                            None,
+                            f"Input '{key}'={bt_inputs[key]!r} mismatches preset.yaml ({expected_val!r})",
+                        )
+                    )
+            for key in SHARED_SESSION_AND_GATE_KEYS:
+                if key in compass_inputs and key in bt_inputs:
+                    if not values_equal(compass_inputs[key], bt_inputs[key]):
+                        issues.append(
+                            LintIssue(
+                                strat_path,
+                                None,
+                                f"Compass vs Strategy mismatch on '{key}': "
+                                f"{compass_inputs[key]!r} vs {bt_inputs[key]!r}",
+                            )
+                        )
 
     for key in SHARED_SESSION_AND_GATE_KEYS:
         if key in compass_inputs and key in trigger_inputs:

@@ -24,6 +24,7 @@ COMPONENT_SPECS: tuple[tuple[str, Path, str, str], ...] = (
     ("compass", Path("core/compass_map.pine"), "01_compass_{pair}.pine", "1.Compass"),
     ("trigger", Path("core/trigger_position.pine"), "02_trigger_{pair}.pine", "2.Trigger"),
     ("backtest", Path("core/backtest_lite.pine"), "03_backtest_{pair}.pine", "3.Backtest"),
+    ("mtf_backtest", Path("core/mtf_backtest.pine"), "04_mtf_backtest_{pair}.pine", "4.MTF-BT"),
 )
 
 BACKTEST_PAIR_META: dict[str, tuple[str, str, float, int]] = {
@@ -31,17 +32,30 @@ BACKTEST_PAIR_META: dict[str, tuple[str, str, float, int]] = {
     "nasdaq": ("NQ.BT", "[NQ] Funded Backtest Strat v3.2: ICT Index + 3-Sess + GxT SMT", 0.002, 10),
 }
 
+MTF_BACKTEST_PAIR_META: dict[str, tuple[str, str, float, int]] = {
+    "xauusd": ("XAU.MTF", "[XAU] MTF Backtest v1.0: ICT M15>M5>M3 + SMT", 0.003, 20),
+    "nasdaq": ("NQ.MTF", "[NQ] MTF Backtest v1.0: ICT M15>M5>M3 + GxT SMT", 0.002, 10),
+}
 
-def build_backtest_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]:
-    """Derive `backtest_lite` strategy() preset values from `preset['trigger']`."""
+
+def build_backtest_preset(
+    preset: dict[str, Any], pair: str, component_key: str = "backtest"
+) -> dict[str, Any]:
+    """Derive `backtest_lite` / `mtf_backtest` strategy() preset values from `preset['trigger']`."""
     bt_preset = dict(preset["trigger"])
     bt_preset.pop("extend_bars", None)
-    if pair in BACKTEST_PAIR_META:
-        short_title, full_title, comm_val, slip_ticks = BACKTEST_PAIR_META[pair]
+    is_mtf = component_key == "mtf_backtest"
+    meta_map = MTF_BACKTEST_PAIR_META if is_mtf else BACKTEST_PAIR_META
+    if pair in meta_map:
+        short_title, full_title, comm_val, slip_ticks = meta_map[pair]
     else:
         tag = str(preset.get("pair", pair)).upper()
-        short_title = f"{tag[:7]}.BT"
-        full_title = f"[{tag}] Funded Backtest Strat v3.2: ICT + 3-Sess + GxT SMT"
+        short_title = f"{tag[:6]}.MTF" if is_mtf else f"{tag[:7]}.BT"
+        full_title = (
+            f"[{tag}] MTF Backtest v1.0: ICT M15>M5>M3 + GxT SMT"
+            if is_mtf
+            else f"[{tag}] Funded Backtest Strat v3.2: ICT + 3-Sess + GxT SMT"
+        )
         comm_val = 0.003
         slip_ticks = 20
     bt_preset["indicator_decl"] = (
@@ -273,8 +287,8 @@ def build_pair(repo_root: Path, pair: str, components: set[str] | None = None) -
             continue
         core_path = repo_root / core_rel
         preset_section = (
-            build_backtest_preset(preset, pair)
-            if section_key == "backtest"
+            build_backtest_preset(preset, pair, component_key=section_key)
+            if section_key in ("backtest", "mtf_backtest")
             else preset[section_key]
         )
         compiled = build_component(
