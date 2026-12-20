@@ -2,13 +2,13 @@
 // AUTO-GENERATED PAIR BUNDLE: NASDAQ (2A.Trigger-Single)
 // Source: core/trigger_position.pine + pairs/nasdaq/preset.yaml — DO NOT EDIT MANUALLY
 // Rebuild: python3 scripts/build_pairs.py --pairs nasdaq
-indicator("[NQ] Funded Trigger v6.5: ICT Index + GxT Triad SMT + Gatekeeper", shorttitle="NQ.Trig", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=200, calc_bars_count=0)
+indicator("[NQ] Funded Trigger v6.5: ICT Index + GxT Triad SMT + Gatekeeper", shorttitle="NQ.Trig", overlay=false, max_lines_count=500, max_labels_count=500, max_boxes_count=500, calc_bars_count=0)
 
 // ============================================================================
 // 1. INPUT PENGATURAN
 // ============================================================================
 grp_gate  = "0. Gatekeeper (Sinkron Compass) & Multi-TF Bias"
-gate_mode        = input.string("Hard Block (Stop Signal)", "Mode Gatekeeper", options=["Hard Block (Stop Signal)", "Soft Warning (Tandai Saja)", "Off (Backtest / Bebas)"], group=grp_gate)
+gate_mode        = input.string("Soft Warning (Tandai Saja)", "Mode Gatekeeper", options=["Hard Block (Stop Signal)", "Soft Warning (Tandai Saja)", "Off (Backtest / Bebas)"], group=grp_gate)
 manual_news_avd  = input.bool(false, "Mode Red Folder News (Kunci AVOID: CPI / NFP / FOMC)", group=grp_gate)
 adr_len          = input.int(14,     "Periode Rata-Rata ADR (Hari)", minval=3, maxval=30, group=grp_gate)
 adr_mode         = input.string("CAUTION", "Filter ADR Exhausted", options=["AVOID", "CAUTION", "Off"], group=grp_gate)
@@ -90,11 +90,11 @@ protect_active   = input.bool(true,  "Lindungi Trade Aktif (FILLED / TP1 BE) dar
 bias_inval_mode  = input.string("Mixed / Flip (Ketat)", "Batal Limit saat Bias Berubah", options=["Mixed / Flip (Ketat)", "Hard Flip Penuh", "HTF Induk Saja (4H Flip)", "Off (Tahan Setelah MSS)"], group=grp_clean)
 sess_exp_limit   = input.bool(true,  "Batalkan Limit Order (WAIT RETEST) saat Lunch / Rollover", group=grp_clean)
 sess_exp_scope   = input.string("Lunch + Rollover", "Cakupan Batal Sesi Limit", options=["Lunch + Rollover", "Rollover Saja (Lewati Lunch)", "Off (Hold Antar-Sesi)"], group=grp_clean)
-auto_rm_inval    = input.bool(true,  "Auto Hapus Setup Invalid (SL / Missed / Expired / Bias Flip)", group=grp_clean)
-auto_rm_tp2      = input.bool(true,  "Auto Hapus Setup Setelah Hit TP2 / BE (Selesai)", group=grp_clean)
+auto_rm_inval    = input.bool(false, "Auto Hapus Setup Invalid (SL / Missed / Expired / Bias Flip)", group=grp_clean)
+auto_rm_tp2      = input.bool(false, "Auto Hapus Setup Setelah Hit TP2 / BE (Selesai)", group=grp_clean)
 max_fill_bars    = input.int(30,     "Batas Kadaluarsa Limit Order (Bar, 0 = Tanpa Batas)", minval=0, maxval=500, group=grp_clean)
-keep_hist        = input.bool(false, "Mode Backtest (Bekukan Riwayat Setup + Semua Annotasi)", group=grp_clean)
-bt_compact_hist  = input.bool(true,  "Mode Ringkas saat Backtest (Anti-Timeout, Hemat Objek)", group=grp_clean)
+keep_hist        = input.bool(true,  "Mode Backtest (Bekukan Riwayat Setup + Semua Annotasi)", group=grp_clean)
+bt_compact_hist  = input.bool(false, "Mode Ringkas saat Backtest (Anti-Timeout, Hemat Objek)", group=grp_clean)
 
 grp_smt   = "6. GxT Triad SMT (SSMT + SMT Break + Strength Switch)"
 smt_mode         = input.string("Triad (GxT: 3 Aset)", "Mode Mesin SMT", options=["Triad (GxT: 3 Aset)", "Pair (2 Aset)", "Off"], group=grp_smt)
@@ -166,11 +166,17 @@ conf_ent_buf_mode = input.string("Off", "Mode Buffer Entry tCISD/iFVG", options=
 conf_ent_buf_val  = input.float(0.0, "Nilai Buffer Entry tCISD/iFVG (XAU: 1.0 = 10 Pips)", minval=0.0, maxval=200.0, step=0.1, group=grp_buf)
 
 grp_qbox = "12. Kotak Quarter Horizontal (Verifikasi SSMT)"
-show_q_box   = input.bool(true,  "Tampilkan Kotak Quarter Horizontal di Bawah Chart", group=grp_qbox)
-q_cycle_mode = input.string("90m (Sesi Q1-Q4)", "Siklus Kotak Quarter (SSMT)", options=["90m (Sesi Q1-Q4)", "6H (Harian Q1-Q4)", "1H (4H Q1-Q4)", "4H (Harian 4H)"], group=grp_qbox)
-show_q_hl    = input.bool(true,  "Garis Horizontal High/Low Quarter Lalu (PQ H / PQ L)", group=grp_qbox)
-show_q_vline = input.bool(false, "Garis Vertikal Batas Awal Quarter", group=grp_qbox)
-max_q_vis    = input.int(16,     "Maks Kotak Quarter di Chart (Ring-Buffer)", minval=4, maxval=40, group=grp_qbox)
+show_qt_daily  = input.bool(true,  "Tampilkan Daily Cycle (6H: Q1 Asia / Q2 LDN / Q3 NY / Q4 PM)", group=grp_qbox)
+show_qt_90m    = input.bool(true,  "Tampilkan 90-Min Cycle (Q1-Q4 per Sesi — SSMT)", group=grp_qbox)
+show_qt_micro  = input.bool(true,  "Tampilkan Micro Cycle (22.5m: Q1/1..Q4/4, TF <= M15)", group=grp_qbox)
+show_qt_weekly = input.bool(false, "Tampilkan Weekly Cycle (Sen=Q1..Kam=Q4)", group=grp_qbox)
+show_qt_lbl    = input.bool(true,  "Tampilkan Label Q1-Q4 di Kotak Quarter", group=grp_qbox)
+show_q_hl      = input.bool(true,  "Garis Horizontal PQ H / PQ L di Chart Utama (SSMT)", group=grp_qbox)
+q_hl_cycle     = input.string("90m", "Siklus Garis PQ H / PQ L (Chart Utama)", options=["90m", "Daily (6H)", "1H", "4H"], group=grp_qbox)
+
+grp_ontrack = "13. Anotasi On-Track & Anti-Hapus"
+min_annot_bars  = input.int(500, "Minimal Bar ke Belakang (Anotasi On-Track)", minval=50, maxval=3000, step=50, group=grp_ontrack)
+max_ontrack_vis = input.int(180, "Maks Garis/Label Struktur On-Track (Ring-Buffer)", minval=40, maxval=320, step=20, group=grp_ontrack)
 
 // ============================================================================
 // 1B. KONSTANTA, UTILITAS & ANTI-TUMPUK LABEL LANE (6..40 BAR)
@@ -225,9 +231,11 @@ int    cur_tf_sec   = timeframe.in_seconds()
 bool   valid_tf     = cur_tf_sec <= max_ltf_sec
 int    bar_ms       = math.max(cur_tf_sec * 1000, 60000)
 int    warm_bars    = math.min(math.max(int(math.ceil(172800.0 / math.max(cur_tf_sec, 60))), 160), 960)
-bool   in_window    = max_bars_hist == 0 or (last_bar_index - bar_index <= max_bars_hist)
-bool   in_calc_win  = max_bars_hist == 0 or (last_bar_index - bar_index <= max_bars_hist + 80)
-bool   in_warm_win  = max_bars_hist == 0 or (last_bar_index - bar_index <= max_bars_hist + warm_bars)
+int    eff_hist     = max_bars_hist == 0 ? 0 : math.max(max_bars_hist, min_annot_bars)
+bool   in_annot_win = (last_bar_index - bar_index) <= min_annot_bars
+bool   in_window    = eff_hist == 0 or (last_bar_index - bar_index <= eff_hist)
+bool   in_calc_win  = eff_hist == 0 or (last_bar_index - bar_index <= eff_hist + 80)
+bool   in_warm_win  = eff_hist == 0 or (last_bar_index - bar_index <= eff_hist + warm_bars)
 float  atr_14       = nz(ta.atr(14), syminfo.mintick * 10)
 float  atr_50       = nz(ta.atr(50), atr_14)
 float  atr_eff      = use_smooth_atr ? math.max(atr_14, atr_50 * 0.8) : atr_14
@@ -579,6 +587,8 @@ if bar_index == 0
 int ny_hr      = 0
 int ny_min     = 0
 int ny_dow     = 1
+int ny_yr      = 0
+int ny_doy     = 0
 int ny_min_day = 0
 int td_min     = 0
 var int prev_td_min = na
@@ -611,6 +621,8 @@ if in_warm_win
     ny_hr      := hour(time, "America/New_York")
     ny_min     := minute(time, "America/New_York")
     ny_dow     := dayofweek(time, "America/New_York")
+    ny_yr      := year(time, "America/New_York")
+    ny_doy     := dayofyear(time, "America/New_York")
     ny_min_day := ny_hr * 60 + ny_min
 
     // Trading Day key (anchor 18:00 NY agar Asia + London + NY satu hari trading)
@@ -1469,8 +1481,8 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                         string st_txt         = f_smt_lbl_text(this.bear_status, tag)
                         if na(this.bear_ln)
                             if draw_bear and not na(this.pq_h0_t) and not na(this.cq_h0_t)
-                                this.bear_ln     := line.new(this.pq_h0_t, this.pq_h0, this.cq_h0_t, this.cq_h0, xloc=xloc.bar_time, color=st_col, width=1, style=line.style_solid)
-                                this.bear_lb     := label.new(this.cq_h0_t, this.cq_h0, st_txt, xloc=xloc.bar_time, style=label.style_label_down, color=color.new(color.black, 100), textcolor=st_col, size=font_sz)
+                                this.bear_ln     := line.new(this.pq_h0_t, this.pq_h0, this.cq_h0_t, this.cq_h0, xloc=xloc.bar_time, color=st_col, width=1, style=line.style_solid, force_overlay=true)
+                                this.bear_lb     := label.new(this.cq_h0_t, this.cq_h0, st_txt, xloc=xloc.bar_time, style=label.style_label_down, color=color.new(color.black, 100), textcolor=st_col, size=font_sz, force_overlay=true)
                                 this.bear_lb_sty := label.style_label_down
                                 this.bear_lb_y   := this.cq_h0
                                 f_smt_push_draw(hist_lns, hist_lbs, this.bear_ln, this.bear_lb)
@@ -1629,8 +1641,8 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                         string st_txt         = f_smt_lbl_text(this.bull_status, tag)
                         if na(this.bull_ln)
                             if draw_bull and not na(this.pq_l0_t) and not na(this.cq_l0_t)
-                                this.bull_ln     := line.new(this.pq_l0_t, this.pq_l0, this.cq_l0_t, this.cq_l0, xloc=xloc.bar_time, color=st_col, width=1, style=line.style_solid)
-                                this.bull_lb     := label.new(this.cq_l0_t, this.cq_l0, st_txt, xloc=xloc.bar_time, style=label.style_label_up, color=color.new(color.black, 100), textcolor=st_col, size=font_sz)
+                                this.bull_ln     := line.new(this.pq_l0_t, this.pq_l0, this.cq_l0_t, this.cq_l0, xloc=xloc.bar_time, color=st_col, width=1, style=line.style_solid, force_overlay=true)
+                                this.bull_lb     := label.new(this.cq_l0_t, this.cq_l0, st_txt, xloc=xloc.bar_time, style=label.style_label_up, color=color.new(color.black, 100), textcolor=st_col, size=font_sz, force_overlay=true)
                                 this.bull_lb_sty := label.style_label_up
                                 this.bull_lb_y   := this.cq_l0
                                 f_smt_push_draw(hist_lns, hist_lbs, this.bull_ln, this.bull_lb)
@@ -2082,6 +2094,24 @@ method arm(CandidateState this, float lvl_p, int lvl_tm, float inv_edge, string 
     this.ifvg_b := i_b
     true
 
+var array<line>  ot_lns    = array.new<line>()
+var array<label> ot_lbs    = array.new<label>()
+var array<line>  p_ring_ln = array.new<line>()
+var array<label> p_ring_lb = array.new<label>()
+
+f_push_ontrack(line ln, label lb) =>
+    if max_ontrack_vis > 0
+        while ot_lns.size() >= max_ontrack_vis
+            line  ol = ot_lns.shift()
+            label ob = ot_lbs.shift()
+            if not na(ol)
+                line.delete(ol)
+            if not na(ob)
+                label.delete(ob)
+        ot_lns.push(ln)
+        ot_lbs.push(lb)
+    true
+
 type PendingSetup
     bool   active       = false
     int    start_bar    = na
@@ -2094,56 +2124,22 @@ type PendingSetup
     float  mss_lvl      = na
     int    mss_t        = na
     int    mss_bar      = na
+    bool   mss_drawn    = false
     float  cisd_open    = na
     int    cisd_t       = na
     int    cisd_bar     = na
     bool   cisd_hit     = false
+    bool   cisd_drawn   = false
     float  ifvg_lvl     = na
     int    ifvg_t       = na
     int    ifvg_bar     = na
     bool   ifvg_hit     = false
+    bool   ifvg_drawn   = false
     float  disp_fvg_top = na
     float  disp_fvg_bot = na
-    line   sw_ln        = na
-    label  sw_lb        = na
-    line   cisd_ln      = na
-    label  cisd_lb      = na
-    line   ifvg_ln      = na
-    label  ifvg_lb      = na
-
-method clear_drawings(PendingSetup this) =>
-    if not na(this.sw_ln)
-        line.delete(this.sw_ln)
-        this.sw_ln := na
-    if not na(this.sw_lb)
-        label.delete(this.sw_lb)
-        this.sw_lb := na
-    if not na(this.cisd_ln)
-        line.delete(this.cisd_ln)
-        this.cisd_ln := na
-    if not na(this.cisd_lb)
-        label.delete(this.cisd_lb)
-        this.cisd_lb := na
-    if not na(this.ifvg_ln)
-        line.delete(this.ifvg_ln)
-        this.ifvg_ln := na
-    if not na(this.ifvg_lb)
-        label.delete(this.ifvg_lb)
-        this.ifvg_lb := na
-    true
-
-method detach_drawings(PendingSetup this) =>
-    this.sw_ln   := na
-    this.sw_lb   := na
-    this.cisd_ln := na
-    this.cisd_lb := na
-    this.ifvg_ln := na
-    this.ifvg_lb := na
-    true
 
 method cancel(PendingSetup this) =>
     this.active := false
-    this.clear_drawings()
     true
 
 type ActivePlan
@@ -2173,14 +2169,6 @@ type ActivePlan
     bool   be_moved = false
     string sess_tag = ""
     int    bar      = na
-    line   ln_sw    = na
-    label  lb_sw    = na
-    line   ln_cisd  = na
-    label  lb_cisd  = na
-    line   ln_ifvg  = na
-    label  lb_ifvg  = na
-    line   ln_mss   = na
-    label  lb_mss   = na
     line   ln_ent   = na
     label  lb_ent   = na
     line   ln_sl    = na
@@ -2193,14 +2181,6 @@ type ActivePlan
     label  lb_in    = na
 
 method clear_handles(ActivePlan this) =>
-    this.ln_sw   := na
-    this.lb_sw   := na
-    this.ln_cisd := na
-    this.lb_cisd := na
-    this.ln_ifvg := na
-    this.lb_ifvg := na
-    this.ln_mss  := na
-    this.lb_mss  := na
     this.ln_ent  := na
     this.lb_ent  := na
     this.ln_sl   := na
@@ -2214,6 +2194,7 @@ method clear_handles(ActivePlan this) =>
     true
 
 method cleanup(ActivePlan this, bool freeze_it, string end_tag, color end_col) =>
+    label _end_lb = na
     if freeze_it
         if not na(this.ln_ent)
             line.set_x2(this.ln_ent, time)
@@ -2224,32 +2205,21 @@ method cleanup(ActivePlan this, bool freeze_it, string end_tag, color end_col) =
         if not na(this.ln_tp2)
             line.set_x2(this.ln_tp2, time)
         if bt_compact_hist
-            if not na(this.ln_sw)
-                line.delete(this.ln_sw)
-            if not na(this.lb_sw)
-                label.delete(this.lb_sw)
-            if not na(this.ln_cisd)
-                line.delete(this.ln_cisd)
-            if not na(this.lb_cisd)
-                label.delete(this.lb_cisd)
-            if not na(this.ln_ifvg)
-                line.delete(this.ln_ifvg)
-            if not na(this.lb_ifvg)
-                label.delete(this.lb_ifvg)
-            if not na(this.ln_mss)
-                line.delete(this.ln_mss)
-            if not na(this.lb_mss)
-                label.delete(this.lb_mss)
             if not na(this.lb_ent)
                 label.delete(this.lb_ent)
+                this.lb_ent := na
             if not na(this.lb_sl)
                 label.delete(this.lb_sl)
+                this.lb_sl := na
             if not na(this.lb_tp1)
                 label.delete(this.lb_tp1)
+                this.lb_tp1 := na
             if not na(this.lb_tp2)
                 label.delete(this.lb_tp2)
+                this.lb_tp2 := na
             if not na(this.lb_in)
                 label.delete(this.lb_in)
+                this.lb_in := na
         else
             if not na(this.lb_ent)
                 label.set_x(this.lb_ent, time)
@@ -2267,53 +2237,35 @@ method cleanup(ActivePlan this, bool freeze_it, string end_tag, color end_col) =
                 label.set_x(this.lb_tp2, time)
                 label.set_style(this.lb_tp2, label.style_label_right)
                 label.set_text(this.lb_tp2, this.t2_tag)
+        if in_window and end_tag != "" and not na(this.ln_ent)
+            float  end_y   = this.is_bull ? (high + atr_eff * 0.25) : (low - atr_eff * 0.25)
+            string end_sty = this.is_bull ? label.style_label_down : label.style_label_up
+            if end_tag == "HIT TP2 ✓" and not na(this.tp2)
+                end_y   := this.tp2
+                end_sty := this.is_bull ? label.style_label_down : label.style_label_up
+            else if (str.contains(end_tag, "SL") or str.contains(end_tag, "BE")) and not na(this.sl)
+                end_y   := this.sl
+                end_sty := this.is_bull ? label.style_label_up : label.style_label_down
+            _end_lb := label.new(time, end_y, end_tag, xloc=xloc.bar_time, style=end_sty, color=color.new(color.black, 100), textcolor=end_col, size=font_sz, force_overlay=true)
+        while p_ring_ln.size() >= 100
+            line old_pl = p_ring_ln.shift()
+            if not na(old_pl)
+                line.delete(old_pl)
+        for pl in array.from(this.ln_ent, this.ln_sl, this.ln_tp1, this.ln_tp2)
+            p_ring_ln.push(pl)
+        while p_ring_lb.size() >= 175
+            label old_pb = p_ring_lb.shift()
+            if not na(old_pb)
+                label.delete(old_pb)
+        for pb in array.from(this.lb_sig, this.lb_in, this.lb_ent, this.lb_sl, this.lb_tp1, this.lb_tp2, _end_lb)
+            p_ring_lb.push(pb)
     else
-        if not na(this.ln_sw)
-            line.delete(this.ln_sw)
-        if not na(this.lb_sw)
-            label.delete(this.lb_sw)
-        if not na(this.ln_cisd)
-            line.delete(this.ln_cisd)
-        if not na(this.lb_cisd)
-            label.delete(this.lb_cisd)
-        if not na(this.ln_ifvg)
-            line.delete(this.ln_ifvg)
-        if not na(this.lb_ifvg)
-            label.delete(this.lb_ifvg)
-        if not na(this.ln_mss)
-            line.delete(this.ln_mss)
-        if not na(this.lb_mss)
-            label.delete(this.lb_mss)
-        if not na(this.ln_ent)
-            line.delete(this.ln_ent)
-        if not na(this.lb_ent)
-            label.delete(this.lb_ent)
-        if not na(this.ln_sl)
-            line.delete(this.ln_sl)
-        if not na(this.lb_sl)
-            label.delete(this.lb_sl)
-        if not na(this.ln_tp1)
-            line.delete(this.ln_tp1)
-        if not na(this.lb_tp1)
-            label.delete(this.lb_tp1)
-        if not na(this.ln_tp2)
-            line.delete(this.ln_tp2)
-        if not na(this.lb_tp2)
-            label.delete(this.lb_tp2)
-        if not na(this.lb_sig)
-            label.delete(this.lb_sig)
-        if not na(this.lb_in)
-            label.delete(this.lb_in)
-    if freeze_it and in_window and end_tag != "" and not na(this.ln_ent)
-        float  end_y   = this.is_bull ? (high + atr_eff * 0.25) : (low - atr_eff * 0.25)
-        string end_sty = this.is_bull ? label.style_label_down : label.style_label_up
-        if end_tag == "HIT TP2 ✓" and not na(this.tp2)
-            end_y   := this.tp2
-            end_sty := this.is_bull ? label.style_label_down : label.style_label_up
-        else if (str.contains(end_tag, "SL") or str.contains(end_tag, "BE")) and not na(this.sl)
-            end_y   := this.sl
-            end_sty := this.is_bull ? label.style_label_up : label.style_label_down
-        label _end_lb = label.new(time, end_y, end_tag, xloc=xloc.bar_time, style=end_sty, color=color.new(color.black, 100), textcolor=end_col, size=font_sz)
+        for pl in array.from(this.ln_ent, this.ln_sl, this.ln_tp1, this.ln_tp2)
+            if not na(pl)
+                line.delete(pl)
+        for pb in array.from(this.lb_ent, this.lb_sl, this.lb_tp1, this.lb_tp2, this.lb_sig, this.lb_in)
+            if not na(pb)
+                label.delete(pb)
     this.clear_handles()
     true
 
@@ -2391,7 +2343,7 @@ if in_calc_win and plan.exists and bar_index > plan.bar
             if in_window and not (keep_hist and bt_compact_hist and not barstate.islast) and na(plan.lb_in) and not na(plan.ln_ent)
                 float  in_y   = plan.is_bull ? (low - atr_eff * 0.12) : (high + atr_eff * 0.12)
                 string in_sty = plan.is_bull ? label.style_label_upper_left : label.style_label_lower_left
-                plan.lb_in := label.new(time, in_y, "IN ✓", xloc=xloc.bar_time, style=in_sty, color=color.new(color.black, 100), textcolor=col_entry, size=font_sz)
+                plan.lb_in := label.new(time, in_y, "IN ✓", xloc=xloc.bar_time, style=in_sty, color=color.new(color.black, 100), textcolor=col_entry, size=font_sz, force_overlay=true)
             bool close_past_tp2 = plan.is_bull ? (close >= plan.tp2) : (close <= plan.tp2)
             bool close_past_tp1 = plan.is_bull ? (close >= plan.tp1) : (close <= plan.tp1)
             bool close_past_1r  = sl_dist_init > 0 and (plan.is_bull ? (close >= plan.entry + sl_dist_init) : (close <= plan.entry - sl_dist_init))
@@ -2487,14 +2439,14 @@ if in_calc_win and plan.exists and bar_index > plan.bar
 // 9. SIMETRIS SWEEP / IRL TAP -> tCISD / iFVG -> MSS -> ACTIVE PLAN
 // ============================================================================
 if in_calc_win
-    if not valid_tf or not allow_bull or gate_hard_block
+    if not valid_tf or not allow_bull
         bc_cand.reset()
-        if b_pend.active and (not valid_tf or not allow_bull or gate_daily_avd or in_lunch or in_rollover)
+        if b_pend.active
             b_pend.cancel()
 
-    if not valid_tf or not allow_bear or gate_hard_block
+    if not valid_tf or not allow_bear
         sc_cand.reset()
-        if s_pend.active and (not valid_tf or not allow_bear or gate_daily_avd or in_lunch or in_rollover)
+        if s_pend.active
             s_pend.cancel()
 
 f_capture_candidate(CandidateState cand, PendingSetup pend, bool is_bull, bool erl_hit, float erl_p, int erl_t, bool int_hit, float int_p, int int_t, bool irl_hit, float irl_top, float irl_bot, int irl_t, float run_open, int run_t, int run_bar, float run_ext, bool run_broken, float mss_lvl, int mss_t, int mss_b, float opp_fvg_p, int opp_fvg_t, int opp_fvg_b) =>
@@ -2530,7 +2482,6 @@ f_validate_candidate(CandidateState cand, PendingSetup pend, bool is_bull, bool 
         if valid_trig
             if is_irl_c
                 cand.last_irl_trig := bar_index
-            pend.clear_drawings()
             pend.active       := true
             pend.start_bar    := bar_index
             pend.sw_src       := cand.src
@@ -2542,32 +2493,39 @@ f_validate_candidate(CandidateState cand, PendingSetup pend, bool is_bull, bool 
             pend.mss_lvl      := cand.mss_l
             pend.mss_t        := cand.mss_t
             pend.mss_bar      := cand.mss_b
+            pend.mss_drawn    := false
             pend.cisd_open    := cand.cisd_o
             pend.cisd_t       := cand.cisd_t
             pend.cisd_bar     := cand.cisd_b
             pend.cisd_hit     := cisd_now
+            pend.cisd_drawn   := false
             pend.ifvg_lvl     := cand.ifvg_p
             pend.ifvg_t       := cand.ifvg_t
             pend.ifvg_bar     := cand.ifvg_b
             pend.ifvg_hit     := ifvg_now
+            pend.ifvg_drawn   := false
             pend.disp_fvg_top := fvg_now ? fvg_top_now : na
             pend.disp_fvg_bot := fvg_now ? fvg_bot_now : na
 
-            bool full_vis = not (keep_hist and bt_compact_hist and not barstate.islast)
-            if show_swp_line and in_window and full_vis and not na(cand.lvl_t)
+            if show_swp_line and in_annot_win and not na(cand.lvl_t)
                 int    x1_sw = math.max(cand.lvl_t, first_bar_t)
                 color  sw_c  = is_irl_c ? col_entry : (is_ts_bar ? col_ts : col_trig)
                 string lb_t  = is_irl_c ? ("IRL Tap (" + irl_tf_in + ")") : (pend.sw_tag + " (" + cand.src + " " + tf_lbl + ")")
-                pend.sw_ln := line.new(x1_sw, cand.lvl, time, cand.lvl, xloc=xloc.bar_time, color=sw_c, width=1, style=ls_swp)
-                pend.sw_lb := label.new(time, cand.lvl, lb_t, xloc=xloc.bar_time, style=is_bull ? label.style_label_down : label.style_label_up, color=color.new(color.black, 100), textcolor=sw_c, size=font_sz)
+                line   sw_ln = line.new(x1_sw, cand.lvl, time, cand.lvl, xloc=xloc.bar_time, color=sw_c, width=1, style=ls_swp, force_overlay=true)
+                label  sw_lb = label.new(time, cand.lvl, lb_t, xloc=xloc.bar_time, style=is_bull ? label.style_label_down : label.style_label_up, color=color.new(color.black, 100), textcolor=sw_c, size=font_sz, force_overlay=true)
+                f_push_ontrack(sw_ln, sw_lb)
 
-            if show_conf_vis and in_window and full_vis
+            if show_conf_vis and in_annot_win
                 if cisd_now and not na(cand.cisd_t) and not na(cand.cisd_o)
-                    pend.cisd_ln := line.new(cand.cisd_t, cand.cisd_o, time, cand.cisd_o, xloc=xloc.bar_time, color=col_conf, width=1, style=line.style_dashed)
-                    pend.cisd_lb := label.new(cand.cisd_t, cand.cisd_o, "tCISD (" + tf_lbl + ")", xloc=xloc.bar_time, style=label.style_label_right, color=color.new(color.black, 100), textcolor=col_conf, size=font_sz)
+                    pend.cisd_drawn := true
+                    line  c_ln = line.new(cand.cisd_t, cand.cisd_o, time, cand.cisd_o, xloc=xloc.bar_time, color=col_conf, width=1, style=line.style_dashed, force_overlay=true)
+                    label c_lb = label.new(cand.cisd_t, cand.cisd_o, "tCISD (" + tf_lbl + ")", xloc=xloc.bar_time, style=label.style_label_right, color=color.new(color.black, 100), textcolor=col_conf, size=font_sz, force_overlay=true)
+                    f_push_ontrack(c_ln, c_lb)
                 if ifvg_now and not na(cand.ifvg_t) and not na(cand.ifvg_p)
-                    pend.ifvg_ln := line.new(cand.ifvg_t, cand.ifvg_p, time, cand.ifvg_p, xloc=xloc.bar_time, color=col_conf, width=1, style=line.style_dotted)
-                    pend.ifvg_lb := label.new(time, cand.ifvg_p, "iFVG (" + tf_lbl + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_conf, size=font_sz)
+                    pend.ifvg_drawn := true
+                    line  i_ln = line.new(cand.ifvg_t, cand.ifvg_p, time, cand.ifvg_p, xloc=xloc.bar_time, color=col_conf, width=1, style=line.style_dotted, force_overlay=true)
+                    label i_lb = label.new(time, cand.ifvg_p, "iFVG (" + tf_lbl + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_conf, size=font_sz, force_overlay=true)
+                    f_push_ontrack(i_ln, i_lb)
             cand.reset()
         else if is_run_bad or is_time_x
             cand.reset()
@@ -2602,30 +2560,36 @@ f_process_pending(PendingSetup pend, ActivePlan p, bool is_bull, float piv_mss, 
 
             if not pend.cisd_hit and not na(pend.cisd_open) and bar_index > pend.cisd_bar and (is_bull ? close > pend.cisd_open : close < pend.cisd_open)
                 pend.cisd_hit := true
-                if show_conf_vis and in_window and not (keep_hist and bt_compact_hist and not barstate.islast) and not na(pend.cisd_t)
-                    pend.cisd_ln := line.new(pend.cisd_t, pend.cisd_open, time, pend.cisd_open, xloc=xloc.bar_time, color=col_conf, width=1, style=line.style_dashed)
-                    pend.cisd_lb := label.new(pend.cisd_t, pend.cisd_open, "tCISD (" + tf_lbl + ")", xloc=xloc.bar_time, style=label.style_label_right, color=color.new(color.black, 100), textcolor=col_conf, size=font_sz)
+                if not pend.cisd_drawn and show_conf_vis and in_annot_win and not na(pend.cisd_t)
+                    pend.cisd_drawn := true
+                    line  c_ln = line.new(pend.cisd_t, pend.cisd_open, time, pend.cisd_open, xloc=xloc.bar_time, color=col_conf, width=1, style=line.style_dashed, force_overlay=true)
+                    label c_lb = label.new(pend.cisd_t, pend.cisd_open, "tCISD (" + tf_lbl + ")", xloc=xloc.bar_time, style=label.style_label_right, color=color.new(color.black, 100), textcolor=col_conf, size=font_sz, force_overlay=true)
+                    f_push_ontrack(c_ln, c_lb)
 
             if not pend.ifvg_hit and not na(pend.ifvg_lvl) and bar_index > pend.ifvg_bar and (is_bull ? close > pend.ifvg_lvl : close < pend.ifvg_lvl)
                 pend.ifvg_hit := true
-                if show_conf_vis and in_window and not (keep_hist and bt_compact_hist and not barstate.islast) and not na(pend.ifvg_t)
-                    pend.ifvg_ln := line.new(pend.ifvg_t, pend.ifvg_lvl, time, pend.ifvg_lvl, xloc=xloc.bar_time, color=col_conf, width=1, style=line.style_dotted)
-                    pend.ifvg_lb := label.new(time, pend.ifvg_lvl, "iFVG (" + tf_lbl + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_conf, size=font_sz)
+                if not pend.ifvg_drawn and show_conf_vis and in_annot_win and not na(pend.ifvg_t)
+                    pend.ifvg_drawn := true
+                    line  i_ln = line.new(pend.ifvg_t, pend.ifvg_lvl, time, pend.ifvg_lvl, xloc=xloc.bar_time, color=col_conf, width=1, style=line.style_dotted, force_overlay=true)
+                    label i_lb = label.new(time, pend.ifvg_lvl, "iFVG (" + tf_lbl + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_conf, size=font_sz, force_overlay=true)
+                    f_push_ontrack(i_ln, i_lb)
 
             if pend.is_ts and not pend.has_disp and (disp_c or fvg_now or pend.cisd_hit)
                 pend.has_disp := true
                 pend.sw_tag   := "TS+Disp"
-                if not na(pend.sw_lb)
-                    label.set_text(pend.sw_lb, pend.sw_tag + " (" + pend.sw_src + " " + tf_lbl + ")")
 
             bool mss_broke = not na(pend.mss_lvl) and bar_index > pend.mss_bar and (is_bull ? close > pend.mss_lvl : close < pend.mss_lvl)
             bool mss_disp_ok = not req_mss_disp or disp_c or fvg_now
 
             if mss_broke and mss_disp_ok
                 pend.active := false
-                if gate_hard_block or p.is_protected()
-                    pend.clear_drawings()
-                else
+                if not pend.mss_drawn and show_mss_vis and in_annot_win and not na(pend.mss_t)
+                    pend.mss_drawn := true
+                    color m_col = is_bull ? col_bull : col_bear
+                    line  m_ln  = line.new(pend.mss_t, pend.mss_lvl, time, pend.mss_lvl, xloc=xloc.bar_time, color=m_col, width=1, style=line.style_dashed, force_overlay=true)
+                    label m_lb  = label.new(pend.mss_t, pend.mss_lvl, "MSS (" + tf_lbl + ")", xloc=xloc.bar_time, style=label.style_label_right, color=color.new(color.black, 100), textcolor=m_col, size=font_sz, force_overlay=true)
+                    f_push_ontrack(m_ln, m_lb)
+                if not gate_hard_block and not p.is_protected()
                     bool   is_lim = entry_type == "Limit (Retest PD Array)"
                     float  sl_p   = is_bull ? (pend.sl_raw - sl_buf) : (pend.sl_raw + sl_buf)
                     float  ent_p  = close
@@ -2695,7 +2659,6 @@ f_process_pending(PendingSetup pend, ActivePlan p, bool is_bull, float piv_mss, 
                             float rr_chk    = rr_basis == "TP1" ? rr1 : rr2
 
                             if not obs_block and rw1 > 0 and rr_chk >= min_rr
-                                plan_created := true
                                 if p.exists
                                     p.cleanup(keep_hist, "", col_neut)
 
@@ -2703,7 +2666,8 @@ f_process_pending(PendingSetup pend, ActivePlan p, bool is_bull, float piv_mss, 
                                 if has_dol_obs and dol_obs_mode == "Warn Only"
                                     w_tag := "⚠ DOL Obs"
                                 if gate_soft_warn
-                                    w_tag := w_tag != "" ? (w_tag + " | ⚠ " + gate_reason) : ("⚠ " + gate_reason)
+                                    string avd_w = "⚠ AVOID: " + gate_reason
+                                    w_tag := w_tag != "" ? (w_tag + " | " + avd_w) : avd_w
 
                                 p.exists   := true
                                 p.is_bull  := is_bull
@@ -2733,14 +2697,6 @@ f_process_pending(PendingSetup pend, ActivePlan p, bool is_bull, float piv_mss, 
                                 p.bar      := bar_index
                                 sig_created := true
 
-                                p.ln_sw   := pend.sw_ln
-                                p.lb_sw   := pend.sw_lb
-                                p.ln_cisd := pend.cisd_ln
-                                p.lb_cisd := pend.cisd_lb
-                                p.ln_ifvg := pend.ifvg_ln
-                                p.lb_ifvg := pend.ifvg_lb
-                                pend.detach_drawings()
-
                                 if in_window
                                     int    end_t    = time + math.min(math.max(extend_bars, 6), 40) * bar_ms
                                     color  r_col    = r_str == "S" ? col_rank_s : (is_bull ? col_bull : col_bear)
@@ -2750,92 +2706,99 @@ f_process_pending(PendingSetup pend, ActivePlan p, bool is_bull, float piv_mss, 
                                     string dir_tx   = is_bull ? "▲ [" + r_str + "] BUY" : "▼ [" + r_str + "] SELL"
                                     string s_tx     = dir_tx + sess_suf + n_tag + (c_smt ? " +SMT" : "") + w_suf
                                     bool   full_vis = not (keep_hist and bt_compact_hist and not barstate.islast)
-
-                                    if full_vis and show_mss_vis and not na(pend.mss_t)
-                                        p.ln_mss := line.new(pend.mss_t, pend.mss_lvl, time, pend.mss_lvl, xloc=xloc.bar_time, color=r_col, width=1, style=line.style_dashed)
-                                        p.lb_mss := label.new(pend.mss_t, pend.mss_lvl, "MSS (" + tf_lbl + ")", xloc=xloc.bar_time, style=label.style_label_right, color=color.new(color.black, 100), textcolor=r_col, size=font_sz)
+                                    string dol_tt   = not na(dol_p) ? (dol_tag + " @ " + str.tostring(dol_p, format.mintick)) : "StdDev Only"
+                                    string sig_tt   = (
+                                         (is_bull ? "BUY " : "SELL ") + "[" + r_str + " " + str.tostring(tot_score) + "/5] " + p.sw_tag + "\n" +
+                                         "Session: " + sess_detail_now + "\n" +
+                                         "ENT (" + e_src + "): " + str.tostring(ent_p, format.mintick) + " | SL: " + str.tostring(sl_p, format.mintick) + "\n" +
+                                         t1_lbl + ": " + str.tostring(tp1_p, format.mintick) + " (1:" + str.tostring(rr1, "0.0") + ") | " +
+                                         t2_lbl + ": " + str.tostring(tp2_p, format.mintick) + " (1:" + str.tostring(rr2, "0.0") + ")\n" +
+                                         "DOL: " + dol_tt + " | SMT: " + (c_smt ? smt_s : "-") + " | Conf: " + conf_s +
+                                         (w_tag != "" ? ("\nWarn: " + w_tag) : "")
+                                     )
 
                                     float  sig_y   = is_bull ? (low - atr_eff * 0.12) : (high + atr_eff * 0.12)
                                     string sig_sty = is_bull ? label.style_label_upper_right : label.style_label_lower_right
-                                    p.lb_sig := label.new(time, sig_y, s_tx, xloc=xloc.bar_time, style=sig_sty, color=color.new(color.black, 100), textcolor=r_col, size=font_sz)
-                                    p.ln_ent := line.new(time, ent_p, end_t, ent_p, xloc=xloc.bar_time, color=col_entry, width=1, style=ls_entry)
-                                    p.ln_sl  := line.new(time, sl_p,  end_t, sl_p,  xloc=xloc.bar_time, color=col_bear,  width=1, style=ls_tp_sl)
-                                    p.ln_tp1 := line.new(time, tp1_p, end_t, tp1_p, xloc=xloc.bar_time, color=col_bull,  width=1, style=ls_tp_sl)
-                                    p.ln_tp2 := line.new(time, tp2_p, end_t, tp2_p, xloc=xloc.bar_time, color=col_bull,  width=1, style=line.style_dashed)
+                                    p.lb_sig := label.new(time, sig_y, s_tx, xloc=xloc.bar_time, style=sig_sty, color=color.new(color.black, 100), textcolor=r_col, size=font_sz, tooltip=sig_tt, force_overlay=true)
+                                    p.ln_ent := line.new(time, ent_p, end_t, ent_p, xloc=xloc.bar_time, color=col_entry, width=1, style=ls_entry, force_overlay=true)
+                                    p.ln_sl  := line.new(time, sl_p,  end_t, sl_p,  xloc=xloc.bar_time, color=col_bear,  width=1, style=ls_tp_sl, force_overlay=true)
+                                    p.ln_tp1 := line.new(time, tp1_p, end_t, tp1_p, xloc=xloc.bar_time, color=col_bull,  width=1, style=ls_tp_sl, force_overlay=true)
+                                    p.ln_tp2 := line.new(time, tp2_p, end_t, tp2_p, xloc=xloc.bar_time, color=col_bull,  width=1, style=line.style_dashed, force_overlay=true)
                                     if full_vis
-                                        p.lb_ent := label.new(end_t, ent_p, "◄ ENTRY (" + e_src + ") " + str.tostring(ent_p, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_entry, size=font_sz)
-                                        p.lb_sl  := label.new(end_t, sl_p,  "SL " + str.tostring(sl_p, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bear, size=font_sz)
-                                        p.lb_tp1 := label.new(end_t, tp1_p, t1_lbl + " (1:" + str.tostring(rr1, "0.0") + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bull, size=font_sz)
-                                        p.lb_tp2 := label.new(end_t, tp2_p, t2_lbl + " (1:" + str.tostring(rr2, "0.0") + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bull, size=font_sz)
-
-                    if not plan_created
-                        pend.clear_drawings()
+                                        p.lb_ent := label.new(end_t, ent_p, "◄ ENTRY (" + e_src + ") " + str.tostring(ent_p, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_entry, size=font_sz, force_overlay=true)
+                                        p.lb_sl  := label.new(end_t, sl_p,  "SL " + str.tostring(sl_p, format.mintick), xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bear, size=font_sz, force_overlay=true)
+                                        p.lb_tp1 := label.new(end_t, tp1_p, t1_lbl + " (1:" + str.tostring(rr1, "0.0") + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bull, size=font_sz, force_overlay=true)
+                                        p.lb_tp2 := label.new(end_t, tp2_p, t2_lbl + " (1:" + str.tostring(rr2, "0.0") + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bull, size=font_sz, force_overlay=true)
     sig_created
 
 bool sig_buy_valid  = false
 bool sig_sell_valid = false
 
-type QuarterSeg
-    int   t0 = na
-    int   t1 = na
-    int   qn = 1
-    float qh = na
-    float ql = na
-    box   bx = na
-    line  vl = na
+type QtRow
+    int        prev_key = -1
+    array<box> bxs      = na
 
-type QBoxState
-    array<QuarterSeg> ring       = na
-    int               prev_q_key = -1
-    float             pq_hi      = na
-    float             pq_lo      = na
-    int               pq_t0      = na
-    line              hl_h       = na
-    line              hl_l       = na
-    label             lb_h       = na
-    label             lb_l       = na
+type QtHlState
+    int   prev_k = -1
+    int   cur_t0 = na
+    float cur_h  = na
+    float cur_l  = na
+    int   pq_t0  = na
+    float pq_h   = na
+    float pq_l   = na
+    line  hl_h   = na
+    line  hl_l   = na
+    label lb_h   = na
+    label lb_l   = na
 
-var QBoxState qbox = QBoxState.new(ring = array.new<QuarterSeg>())
+var QtRow     qt_w   = QtRow.new(bxs = array.new<box>())
+var QtRow     qt_d   = QtRow.new(bxs = array.new<box>())
+var QtRow     qt_90  = QtRow.new(bxs = array.new<box>())
+var QtRow     qt_mic = QtRow.new(bxs = array.new<box>())
+var QtHlState qhl    = QtHlState.new()
 
-f_qbox_step(QBoxState qs, int td_k, int td_m) =>
-    int    q_step = q_cycle_mode == "6H (Harian Q1-Q4)" ? 360 : (q_cycle_mode == "1H (4H Q1-Q4)" ? 60 : (q_cycle_mode == "4H (Harian 4H)" ? 240 : 90))
-    int    q_idx  = int(math.floor(td_m / q_step))
-    bool   is_4h_q = q_cycle_mode == "4H (Harian 4H)"
-    int    q_num  = is_4h_q ? ((q_idx % 6) + 1) : ((q_idx % 4) + 1)
-    int    q_key  = td_k * 100 + q_idx
-    string q_txt  = q_cycle_mode == "6H (Harian Q1-Q4)" ? (q_num == 1 ? "Q1 ASIA" : (q_num == 2 ? "Q2 LDN" : (q_num == 3 ? "Q3 NY" : "Q4 PM"))) : (is_4h_q ? ("4H-" + str.tostring(q_num)) : ("Q" + str.tostring(q_num)))
-    int    q_cidx = ((q_num - 1) % 4) + 1
-    color  qc     = q_cidx == 1 ? #787b86 : (q_cidx == 2 ? #ff9800 : (q_cidx == 3 ? #089981 : #42a5f5))
-    array<QuarterSeg> ring = qs.ring
-    if q_key != qs.prev_q_key
-        if ring.size() > 0
-            QuarterSeg last_q = ring.get(ring.size() - 1)
-            qs.pq_hi  := last_q.qh
-            qs.pq_lo  := last_q.ql
-            qs.pq_t0  := last_q.t0
-            last_q.t1 := time
-            if not na(last_q.bx)
-                box.set_right(last_q.bx, time)
-        box  n_bx = show_q_box ? box.new(time, low, time + bar_ms, low, xloc=xloc.bar_time, border_color=color.new(qc, 35), border_width=1, bgcolor=color.new(qc, 82), text=q_txt, text_size=font_sz, text_color=qc, text_halign=text.align_center, text_valign=text.align_center) : na
-        line n_vl = (show_q_box and show_q_vline) ? line.new(time, low, time, high, xloc=xloc.bar_time, color=color.new(qc, 70), width=1, style=line.style_dotted) : na
-        ring.push(QuarterSeg.new(time, time + bar_ms, q_num, high, low, n_bx, n_vl))
-        while ring.size() > max_q_vis
-            QuarterSeg old_q = ring.shift()
-            if not na(old_q.bx)
-                box.delete(old_q.bx)
-            if not na(old_q.vl)
-                line.delete(old_q.vl)
-        qs.prev_q_key := q_key
-    else if ring.size() > 0
-        QuarterSeg cur_q = ring.get(ring.size() - 1)
-        cur_q.t1 := time + bar_ms
-        cur_q.qh := math.max(cur_q.qh, high)
-        cur_q.ql := math.min(cur_q.ql, low)
-        if not na(cur_q.bx)
-            box.set_right(cur_q.bx, time + bar_ms)
+f_qt_color(int q_n) =>
+    q_n == 1 ? #8bbcfc : (q_n == 2 ? #F0B884 : (q_n == 3 ? #0CC1C0 : (q_n == 4 ? #ff101080 : #787b86)))
+
+f_qt_row_step(QtRow r, bool en, int key, string txt, color col, float row_top, int max_bx) =>
+    if en and not na(r.bxs)
+        int sz = r.bxs.size()
+        if key != r.prev_key
+            if sz > 0
+                box last_b = r.bxs.get(sz - 1)
+                if not na(last_b)
+                    box.set_right(last_b, time)
+            box nb = box.new(time, row_top, time + bar_ms, row_top - 1.0, xloc=xloc.bar_time, border_color=color.rgb(34, 101, 155), border_width=1, border_style=line.style_dotted, bgcolor=color.new(col, 85), text=show_qt_lbl ? txt : "", text_size=font_sz, text_color=col, text_halign=text.align_center, text_valign=text.align_center, force_overlay=false)
+            r.bxs.push(nb)
+            while r.bxs.size() > max_bx
+                box ob = r.bxs.shift()
+                if not na(ob)
+                    box.delete(ob)
+            r.prev_key := key
+        else if sz > 0
+            box cur_b = r.bxs.get(sz - 1)
+            if not na(cur_b)
+                box.set_right(cur_b, time + bar_ms)
     true
 
-f_qbox_render(QBoxState qs) =>
+f_qt_hl_step(QtHlState qs, int td_k, int td_m) =>
+    int q_step = q_hl_cycle == "Daily (6H)" ? 360 : (q_hl_cycle == "1H" ? 60 : (q_hl_cycle == "4H" ? 240 : 90))
+    int q_key  = td_k * 100 + int(math.floor(td_m / q_step))
+    if q_key != qs.prev_k
+        if not na(qs.cur_h)
+            qs.pq_h  := qs.cur_h
+            qs.pq_l  := qs.cur_l
+            qs.pq_t0 := qs.cur_t0
+        qs.cur_h  := high
+        qs.cur_l  := low
+        qs.cur_t0 := time
+        qs.prev_k := q_key
+    else
+        qs.cur_h := math.max(qs.cur_h, high)
+        qs.cur_l := math.min(qs.cur_l, low)
+    true
+
+f_qt_hl_render(QtHlState qs) =>
     if not na(qs.hl_h)
         line.delete(qs.hl_h)
         qs.hl_h := na
@@ -2848,55 +2811,57 @@ f_qbox_render(QBoxState qs) =>
     if not na(qs.lb_l)
         label.delete(qs.lb_l)
         qs.lb_l := na
-
-    array<QuarterSeg> ring = qs.ring
-    int rsz = ring.size()
-    if rsz > 0 and show_q_box
-        float vis_lo = na
-        float vis_hi = na
-        for qi = 0 to rsz - 1
-            QuarterSeg seg = ring.get(qi)
-            vis_lo := na(vis_lo) ? seg.ql : math.min(vis_lo, seg.ql)
-            vis_hi := na(vis_hi) ? seg.qh : math.max(vis_hi, seg.qh)
-        float q_rng    = math.max(vis_hi - vis_lo, atr_eff * 2.0)
-        float band_top = vis_lo - math.max(q_rng * 0.03, atr_eff * 0.35)
-        float band_bot = band_top - math.max(q_rng * 0.05, atr_eff * 0.50)
-        for qi = 0 to rsz - 1
-            QuarterSeg seg = ring.get(qi)
-            if not na(seg.bx)
-                box.set_top(seg.bx, band_top)
-                box.set_bottom(seg.bx, band_bot)
-            if not na(seg.vl)
-                line.set_y1(seg.vl, band_top)
-                line.set_y2(seg.vl, vis_hi)
-
-    if show_q_hl and valid_tf and not na(qs.pq_hi) and not na(qs.pq_lo) and not na(qs.pq_t0)
-        string q_tag_short = q_cycle_mode == "6H (Harian Q1-Q4)" ? "6H" : (q_cycle_mode == "1H (4H Q1-Q4)" ? "1H" : (q_cycle_mode == "4H (Harian 4H)" ? "4H" : "90m"))
+    if show_q_hl and valid_tf and not na(qs.pq_h) and not na(qs.pq_l) and not na(qs.pq_t0)
+        string q_tag = q_hl_cycle == "Daily (6H)" ? "6H" : q_hl_cycle
         int x1_q = math.max(qs.pq_t0, first_bar_t)
         int x2_q = time + bar_ms * 4
-        qs.hl_h := line.new(x1_q, qs.pq_hi, x2_q, qs.pq_hi, xloc=xloc.bar_time, color=color.new(#ff9800, 30), width=1, style=line.style_dashed)
-        qs.hl_l := line.new(x1_q, qs.pq_lo, x2_q, qs.pq_lo, xloc=xloc.bar_time, color=color.new(#00bcd4, 30), width=1, style=line.style_dashed)
-        qs.lb_h := label.new(x2_q, qs.pq_hi, "PQ H (" + q_tag_short + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=color.new(#ff9800, 15), size=font_sz)
-        qs.lb_l := label.new(x2_q, qs.pq_lo, "PQ L (" + q_tag_short + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=color.new(#00bcd4, 15), size=font_sz)
+        qs.hl_h := line.new(x1_q, qs.pq_h, x2_q, qs.pq_h, xloc=xloc.bar_time, color=color.new(#ff9800, 30), width=1, style=line.style_dashed, force_overlay=true)
+        qs.hl_l := line.new(x1_q, qs.pq_l, x2_q, qs.pq_l, xloc=xloc.bar_time, color=color.new(#00bcd4, 30), width=1, style=line.style_dashed, force_overlay=true)
+        qs.lb_h := label.new(x2_q, qs.pq_h, "PQ H (" + q_tag + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=color.new(#ff9800, 15), size=font_sz, force_overlay=true)
+        qs.lb_l := label.new(x2_q, qs.pq_l, "PQ L (" + q_tag + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=color.new(#00bcd4, 15), size=font_sz, force_overlay=true)
     true
 
+if in_annot_win and barstate.isconfirmed
+    bool en_w = show_qt_weekly
+    bool en_d = show_qt_daily and cur_tf_sec <= 21600
+    bool en_9 = show_qt_90m   and cur_tf_sec <= 5400
+    bool en_m = show_qt_micro and cur_tf_sec <= 900
+    float r_w = en_w ? 1.0 : 0.0
+    float r_d = r_w + (en_d ? 1.0 : 0.0)
+    float r_9 = r_d + (en_9 ? 1.0 : 0.0)
+    float r_m = r_9 + (en_m ? 1.0 : 0.0)
+
+    int w_q = ny_dow == 2 ? 1 : (ny_dow == 3 ? 2 : (ny_dow == 4 ? 3 : (ny_dow == 5 ? 4 : 0)))
+    f_qt_row_step(qt_w, en_w, ny_yr * 1000 + ny_doy, w_q > 0 ? ("Q" + str.tostring(w_q)) : (ny_dow == 6 ? "Fri" : "Other"), f_qt_color(w_q), r_w, 12)
+
+    int d_q = (int(math.floor(td_min / 360)) % 4) + 1
+    string d_txt = d_q == 1 ? "Q1 18-00" : (d_q == 2 ? "Q2 00-06" : (d_q == 3 ? "Q3 06-12" : "Q4 12-18"))
+    f_qt_row_step(qt_d, en_d, td_key * 10 + (d_q - 1), d_txt, f_qt_color(d_q), r_d, 20)
+
+    int q90_idx = int(math.floor(td_min / 90))
+    int q90_num = (q90_idx % 4) + 1
+    f_qt_row_step(qt_90, en_9, td_key * 100 + q90_idx, "Q" + str.tostring(q90_num), f_qt_color(q90_num), r_9, 48)
+
+    int m_in_90 = td_min % 90
+    int sub_q   = m_in_90 < 22 ? 1 : (m_in_90 < 45 ? 2 : (m_in_90 < 67 ? 3 : 4))
+    f_qt_row_step(qt_mic, en_m, td_key * 1000 + q90_idx * 10 + sub_q, "Q" + str.tostring(sub_q) + "/" + str.tostring(q90_num), f_qt_color(sub_q), r_m, 80)
+
 if valid_tf and barstate.isconfirmed
-    if in_calc_win and (show_q_box or show_q_hl)
-        f_qbox_step(qbox, td_key, td_min)
+    if in_calc_win and show_q_hl
+        f_qt_hl_step(qhl, td_key, td_min)
     if in_calc_win
         bool bull_fvg_now = bar_index >= 2 and low > high[2] and close[1] > open[1] and (low - high[2]) >= min_fvg_gap
         bool bear_fvg_now = bar_index >= 2 and high < low[2] and close[1] < open[1] and (low[2] - high) >= min_fvg_gap
         bool bull_disp_c  = close > open and (close - open) >= atr_eff * disp_atr_mult
         bool bear_disp_c  = close < open and (open - close) >= atr_eff * disp_atr_mult
 
-        if not gate_hard_block
-            if allow_bull
-                f_capture_candidate(bc_cand, b_pend, true, erl_hit_l_now, erl_l_price, erl_l_time, int_swp_l, int_swp_lp, int_swp_lt, in_bull_irl_now, htf_bf_top, htf_bf_bot, htf_bf_t, down_run_open, down_run_t, down_run_bar, down_run_low, down_run_broken, last_mss_sh, last_mss_sh_t, last_mss_sh_bar, act_bear_fvg_top, act_bear_fvg_t, act_bear_fvg_bar)
-            if allow_bear
-                f_capture_candidate(sc_cand, s_pend, false, erl_hit_h_now, erl_h_price, erl_h_time, int_swp_h, int_swp_hp, int_swp_ht, in_bear_irl_now, htf_sf_top, htf_sf_bot, htf_sf_t, up_run_open, up_run_t, up_run_bar, up_run_high, up_run_broken, last_mss_sl, last_mss_sl_t, last_mss_sl_bar, act_bull_fvg_bot, act_bull_fvg_t, act_bull_fvg_bar)
+        if allow_bull
+            f_capture_candidate(bc_cand, b_pend, true, erl_hit_l_now, erl_l_price, erl_l_time, int_swp_l, int_swp_lp, int_swp_lt, in_bull_irl_now, htf_bf_top, htf_bf_bot, htf_bf_t, down_run_open, down_run_t, down_run_bar, down_run_low, down_run_broken, last_mss_sh, last_mss_sh_t, last_mss_sh_bar, act_bear_fvg_top, act_bear_fvg_t, act_bear_fvg_bar)
+        if allow_bear
+            f_capture_candidate(sc_cand, s_pend, false, erl_hit_h_now, erl_h_price, erl_h_time, int_swp_h, int_swp_hp, int_swp_ht, in_bear_irl_now, htf_sf_top, htf_sf_bot, htf_sf_t, up_run_open, up_run_t, up_run_bar, up_run_high, up_run_broken, last_mss_sl, last_mss_sl_t, last_mss_sl_bar, act_bull_fvg_bot, act_bull_fvg_t, act_bull_fvg_bar)
 
-            f_validate_candidate(bc_cand, b_pend, true,  bull_disp_c, bull_fvg_now, low,    high[2])
-            f_validate_candidate(sc_cand, s_pend, false, bear_disp_c, bear_fvg_now, low[2], high)
+        f_validate_candidate(bc_cand, b_pend, true,  bull_disp_c, bull_fvg_now, low,    high[2])
+        f_validate_candidate(sc_cand, s_pend, false, bear_disp_c, bear_fvg_now, low[2], high)
 
         sig_buy_valid  := f_process_pending(b_pend, plan, true,  ph_mss, mss_piv_t, bull_disp_c, bull_fvg_now, low,    high[2], last_bull_erl_bar, last_bull_irl_bar, htf_sf_bot)
         sig_sell_valid := f_process_pending(s_pend, plan, false, pl_mss, mss_piv_t, bear_disp_c, bear_fvg_now, low[2], high,    last_bear_erl_bar, last_bear_irl_bar, htf_bf_top)
@@ -2921,7 +2886,7 @@ var box   bx_irl_s = na
 var label lb_irl_s = na
 
 if barstate.islast or barstate.islastconfirmedhistory
-    f_qbox_render(qbox)
+    f_qt_hl_render(qhl)
 
 if barstate.islast
     array.clear(placed_p)
@@ -2963,8 +2928,8 @@ if barstate.islast
         float mid_b = (htf_bf_top + htf_bf_bot) * 0.5
         int   x2_b  = time + f_stagger_x(mid_b, ext_irl, min_v_gap) * bar_ms
         if na(bx_irl_b)
-            bx_irl_b := box.new(x1_b, htf_bf_top, x2_b, htf_bf_bot, xloc=xloc.bar_time, bgcolor=color.new(col_bull, 91), border_color=color.new(col_bull, 55), border_width=1, border_style=line.style_dotted)
-            lb_irl_b := label.new(x2_b, mid_b, "IRL " + irl_tf_in + " (+)", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bull, size=font_sz)
+            bx_irl_b := box.new(x1_b, htf_bf_top, x2_b, htf_bf_bot, xloc=xloc.bar_time, bgcolor=color.new(col_bull, 91), border_color=color.new(col_bull, 55), border_width=1, border_style=line.style_dotted, force_overlay=true)
+            lb_irl_b := label.new(x2_b, mid_b, "IRL " + irl_tf_in + " (+)", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bull, size=font_sz, force_overlay=true)
         else
             box.set_lefttop(bx_irl_b, x1_b, htf_bf_top)
             box.set_rightbottom(bx_irl_b, x2_b, htf_bf_bot)
@@ -2980,8 +2945,8 @@ if barstate.islast
         float mid_s = (htf_sf_top + htf_sf_bot) * 0.5
         int   x2_s  = time + f_stagger_x(mid_s, ext_irl, min_v_gap) * bar_ms
         if na(bx_irl_s)
-            bx_irl_s := box.new(x1_s, htf_sf_top, x2_s, htf_sf_bot, xloc=xloc.bar_time, bgcolor=color.new(col_bear, 91), border_color=color.new(col_bear, 55), border_width=1, border_style=line.style_dotted)
-            lb_irl_s := label.new(x2_s, mid_s, "IRL " + irl_tf_in + " (-)", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bear, size=font_sz)
+            bx_irl_s := box.new(x1_s, htf_sf_top, x2_s, htf_sf_bot, xloc=xloc.bar_time, bgcolor=color.new(col_bear, 91), border_color=color.new(col_bear, 55), border_width=1, border_style=line.style_dotted, force_overlay=true)
+            lb_irl_s := label.new(x2_s, mid_s, "IRL " + irl_tf_in + " (-)", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_bear, size=font_sz, force_overlay=true)
         else
             box.set_lefttop(bx_irl_s, x1_s, htf_sf_top)
             box.set_rightbottom(bx_irl_s, x2_s, htf_sf_bot)
@@ -2996,14 +2961,14 @@ if barstate.islast
         if show_erl_sw
             if not maj_h_s and not na(maj_h) and not na(maj_ht)
                 int   x2_eh = time + f_stagger_x(maj_h, ext_erl_sw, min_v_gap) * bar_ms
-                line  ln_eh = line.new(maj_ht, maj_h, x2_eh, maj_h, xloc=xloc.bar_time, color=col_erl, width=1, style=ls_erl_sw)
-                label lb_eh = label.new(x2_eh, maj_h, "ERL Sw H", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_erl, size=font_sz)
+                line  ln_eh = line.new(maj_ht, maj_h, x2_eh, maj_h, xloc=xloc.bar_time, color=col_erl, width=1, style=ls_erl_sw, force_overlay=true)
+                label lb_eh = label.new(x2_eh, maj_h, "ERL Sw H", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_erl, size=font_sz, force_overlay=true)
                 array.push(live_liq_lns, ln_eh)
                 array.push(live_liq_lbs, lb_eh)
             if not maj_l_s and not na(maj_l) and not na(maj_lt)
                 int   x2_el = time + f_stagger_x(maj_l, ext_erl_sw, min_v_gap) * bar_ms
-                line  ln_el = line.new(maj_lt, maj_l, x2_el, maj_l, xloc=xloc.bar_time, color=col_erl, width=1, style=ls_erl_sw)
-                label lb_el = label.new(x2_el, maj_l, "ERL Sw L", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_erl, size=font_sz)
+                line  ln_el = line.new(maj_lt, maj_l, x2_el, maj_l, xloc=xloc.bar_time, color=col_erl, width=1, style=ls_erl_sw, force_overlay=true)
+                label lb_el = label.new(x2_el, maj_l, "ERL Sw L", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_erl, size=font_sz, force_overlay=true)
                 array.push(live_liq_lns, ln_el)
                 array.push(live_liq_lbs, lb_el)
 
@@ -3012,16 +2977,16 @@ if barstate.islast
                 for i = 0 to array.size(int_lo_arr) - 1
                     LiqNode nd  = array.get(int_lo_arr, i)
                     int     x2i = time + f_stagger_x(nd.price, ext_int_liq, min_v_gap) * bar_ms
-                    line    ln  = line.new(nd.start_t, nd.price, x2i, nd.price, xloc=xloc.bar_time, color=col_trig, width=1, style=ls_int_liq)
-                    label   lb  = label.new(x2i, nd.price, "Int SSL", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_trig, size=font_sz)
+                    line    ln  = line.new(nd.start_t, nd.price, x2i, nd.price, xloc=xloc.bar_time, color=col_trig, width=1, style=ls_int_liq, force_overlay=true)
+                    label   lb  = label.new(x2i, nd.price, "Int SSL", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_trig, size=font_sz, force_overlay=true)
                     array.push(live_liq_lns, ln)
                     array.push(live_liq_lbs, lb)
             if allow_bear and array.size(int_hi_arr) > 0
                 for i = 0 to array.size(int_hi_arr) - 1
                     LiqNode nd  = array.get(int_hi_arr, i)
                     int     x2i = time + f_stagger_x(nd.price, ext_int_liq, min_v_gap) * bar_ms
-                    line    ln  = line.new(nd.start_t, nd.price, x2i, nd.price, xloc=xloc.bar_time, color=col_trig, width=1, style=ls_int_liq)
-                    label   lb  = label.new(x2i, nd.price, "Int BSL", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_trig, size=font_sz)
+                    line    ln  = line.new(nd.start_t, nd.price, x2i, nd.price, xloc=xloc.bar_time, color=col_trig, width=1, style=ls_int_liq, force_overlay=true)
+                    label   lb  = label.new(x2i, nd.price, "Int BSL", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_trig, size=font_sz, force_overlay=true)
                     array.push(live_liq_lns, ln)
                     array.push(live_liq_lbs, lb)
 
@@ -3034,7 +2999,7 @@ tbl_pos = switch tbl_pos_in
     "Bottom Left" => position.bottom_left
     => position.bottom_right
 
-var table exec_tbl = table.new(tbl_pos, 2, 14, bgcolor=col_bg, border_color=col_brd, border_width=1, frame_color=col_brd, frame_width=1)
+var table exec_tbl = table.new(tbl_pos, 2, 14, bgcolor=col_bg, border_color=col_brd, border_width=1, frame_color=col_brd, frame_width=1, force_overlay=true)
 var bool  exec_tbl_merged = false
 
 if barstate.islast
@@ -3086,7 +3051,7 @@ if barstate.islast
             hdr_st := "CEK DISPLACE (ANTI-RUN)"
             hdr_c  := col_ts
 
-        string gate_s = gate_ok_now ? (gate_daily_caut ? "✓ KZ OK (CAUT)" : "✓ KZ OK") : (gate_hard_block ? ("✗ BLOCK: " + gate_reason) : (gate_soft_warn ? ("⚠ WARN: " + gate_reason) : ("OFF (" + gate_reason + ")")))
+        string gate_s = gate_ok_now ? (gate_daily_caut ? "✓ KZ OK (CAUT)" : "✓ KZ OK") : (gate_hard_block ? ("✗ BLOCK: " + gate_reason) : (gate_soft_warn ? ("⚠ AVOID (" + gate_reason + ")") : ("OFF (" + gate_reason + ")")))
         color  gate_c = gate_ok_now ? (gate_daily_caut ? col_warn : col_bull) : (gate_hard_block ? col_bear : (gate_soft_warn ? col_warn : col_neut))
 
         table.cell(exec_tbl, 0, 0, "TRIGGER v6.5 (Min " + str.substring(min_rank_in, 0, 1) + ")", text_color=color.silver, bgcolor=col_hdr, text_size=font_sz, text_halign=text.align_left)

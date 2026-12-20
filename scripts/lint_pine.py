@@ -642,6 +642,78 @@ def check_chained_assign_and_forward_calls(lines: list[str], path: Path) -> list
     return issues
 
 
+DRAWING_CALL_RE = re.compile(r"\b(line\.new|label\.new|box\.new|table\.new|bgcolor)\s*\(")
+INDICATOR_GATE_MODE = "Soft Warning (Tandai Saja)"
+
+
+def check_indicator_overlay_discipline(lines: list[str], path: Path) -> list[LintIssue]:
+    """Verify `overlay=false` indicators tag every main-chart drawing with `force_overlay=true`."""
+    issues: list[LintIssue] = []
+    sanitized = [strip_comments_and_strings(raw, preserve_strings=False) for raw in lines]
+    full_code = "\n".join(sanitized)
+
+    decl_m = re.search(r"(?m)^\s*indicator\s*\([^)]*\)", full_code)
+    if decl_m is None or "overlay=false" not in decl_m.group(0):
+        issues.append(
+            LintIssue(path, 1, "Indicator script MUST declare overlay=false for bottom-pane QT ribbon")
+        )
+
+    line_offsets: list[int] = []
+    offset = 0
+    for ln in sanitized:
+        line_offsets.append(offset)
+        offset += len(ln) + 1
+
+    def offset_to_line(pos: int) -> int:
+        lo, hi = 0, len(line_offsets) - 1
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            if line_offsets[mid] <= pos:
+                lo = mid + 1
+            else:
+                hi = mid - 1
+        return hi + 1
+
+    qt_false_count = 0
+    for m in DRAWING_CALL_RE.finditer(full_code):
+        fn_name = m.group(1)
+        idx = m.end() - 1
+        depth = 0
+        end_idx = idx
+        while end_idx < len(full_code):
+            ch = full_code[end_idx]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            end_idx += 1
+        call_src = full_code[m.start() : end_idx + 1]
+        line_no = offset_to_line(m.start())
+        has_true = re.search(r"\bforce_overlay\s*=\s*true\b", call_src) is not None
+        has_false = re.search(r"\bforce_overlay\s*=\s*false\b", call_src) is not None
+        if fn_name == "box.new" and has_false:
+            qt_false_count += 1
+            if qt_false_count > 1:
+                issues.append(
+                    LintIssue(
+                        path,
+                        line_no,
+                        "Only the bottom-pane QT ribbon box.new() may use force_overlay=false",
+                    )
+                )
+        elif not has_true:
+            issues.append(
+                LintIssue(
+                    path,
+                    line_no,
+                    f"Main-chart {fn_name}() in overlay=false indicator MUST specify force_overlay=true",
+                )
+            )
+    return issues
+
+
 def lint_pine_file(path: Path) -> list[LintIssue]:
     """Run all file-level static checks on a single `.pine` file."""
     issues: list[LintIssue] = []
@@ -663,6 +735,8 @@ def lint_pine_file(path: Path) -> list[LintIssue]:
     issues.extend(check_tostring_formats(lines, path))
 
     is_ind_only = path.name in ("trigger_position.pine", "mtf_trigger.pine") or path.parent.name == "indicators"
+    if is_ind_only:
+        issues.extend(check_indicator_overlay_discipline(lines, path))
     for line_no, raw_line in enumerate(lines, start=1):
         code_no_str = strip_comments_and_strings(raw_line, preserve_strings=False)
         if is_ind_only and re.search(r"\bstrategy\.", code_no_str):
@@ -817,29 +891,39 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
         for key, expected_val in section.items():
             if key == "indicator_decl":
                 continue
+            target_val = INDICATOR_GATE_MODE if (label == "trigger" and key == "gate_mode") else expected_val
             if key not in inputs:
                 issues.append(
                     LintIssue(pine_path, None, f"Missing input '{key}' required by preset.yaml")
                 )
-            elif not values_equal(inputs[key], expected_val):
+            elif not values_equal(inputs[key], target_val):
                 issues.append(
                     LintIssue(
                         pine_path,
                         None,
-                        f"Input '{key}'={inputs[key]!r} mismatches preset.yaml ({expected_val!r})",
+                        f"Input '{key}'={inputs[key]!r} mismatches expected ({target_val!r})",
                     )
                 )
 
-    for bundle_path, st_map, skip_extend in (
-        (mtf_trigger_path, expected_mtf_trig_st, False),
-        (backtest_path, expected_bt_shorttitles, True),
-        (mtf_backtest_path, expected_mtf_shorttitles, True),
+    for bundle_path, st_map, skip_extend, is_ind_bundle in (
+        (mtf_trigger_path, expected_mtf_trig_st, False, True),
+        (backtest_path, expected_bt_shorttitles, True, False),
+        (mtf_backtest_path, expected_mtf_shorttitles, True, False),
     ):
         if not bundle_path.is_file():
             issues.append(LintIssue(bundle_path, None, "Missing generated pair bundle"))
             continue
         if isinstance(preset.get("trigger"), dict):
             bt_decl, bt_inputs = extract_inputs_and_indicator(bundle_path)
+            exp_overlay = "overlay=false" if is_ind_bundle else "overlay=true"
+            if exp_overlay not in (bt_decl or ""):
+                issues.append(
+                    LintIssue(
+                        bundle_path,
+                        None,
+                        f"Expected {exp_overlay} in declaration",
+                    )
+                )
             exp_st = st_map.get(pair)
             if exp_st is not None:
                 st_match = SHORTTITLE_RE.search(bt_decl or "")
@@ -854,6 +938,7 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
             for key, expected_val in preset["trigger"].items():
                 if key == "indicator_decl" or (skip_extend and key == "extend_bars"):
                     continue
+                target_val = INDICATOR_GATE_MODE if (is_ind_bundle and key == "gate_mode") else expected_val
                 if key not in bt_inputs:
                     issues.append(
                         LintIssue(
@@ -862,12 +947,12 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
                             f"Missing input '{key}' required by preset.yaml trigger section",
                         )
                     )
-                elif not values_equal(bt_inputs[key], expected_val):
+                elif not values_equal(bt_inputs[key], target_val):
                     issues.append(
                         LintIssue(
                             bundle_path,
                             None,
-                            f"Input '{key}'={bt_inputs[key]!r} mismatches preset.yaml ({expected_val!r})",
+                            f"Input '{key}'={bt_inputs[key]!r} mismatches expected ({target_val!r})",
                         )
                     )
             for key in SHARED_SESSION_AND_GATE_KEYS:

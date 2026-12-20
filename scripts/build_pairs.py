@@ -44,9 +44,17 @@ MTF_BACKTEST_PAIR_META: dict[str, tuple[str, str, float, int]] = {
 }
 
 
+def build_single_trigger_preset(preset: dict[str, Any]) -> dict[str, Any]:
+    """Derive `trigger_position` indicator() preset values with warning-only gatekeeper."""
+    st_preset = dict(preset["trigger"])
+    st_preset["gate_mode"] = "Soft Warning (Tandai Saja)"
+    return st_preset
+
+
 def build_mtf_trigger_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]:
     """Derive `mtf_trigger` indicator() preset values from `preset['trigger']`."""
     mt_preset = dict(preset["trigger"])
+    mt_preset["gate_mode"] = "Soft Warning (Tandai Saja)"
     if pair in MTF_TRIGGER_PAIR_META:
         short_title, full_title = MTF_TRIGGER_PAIR_META[pair]
     else:
@@ -54,8 +62,8 @@ def build_mtf_trigger_preset(preset: dict[str, Any], pair: str) -> dict[str, Any
         short_title = f"{tag[:5]}.MTF.I"
         full_title = f"[{tag}] Funded MTF Trigger v1.0: ICT M15>M5>M3 + GxT SMT + QBox"
     mt_preset["indicator_decl"] = (
-        f'indicator("{full_title}", shorttitle="{short_title}", overlay=true, '
-        "max_lines_count=500, max_labels_count=500, max_boxes_count=300, calc_bars_count=0)"
+        f'indicator("{full_title}", shorttitle="{short_title}", overlay=false, '
+        "max_lines_count=500, max_labels_count=500, max_boxes_count=500, calc_bars_count=0)"
     )
     return mt_preset
 
@@ -313,7 +321,7 @@ def build_pair(repo_root: Path, pair: str, components: set[str] | None = None) -
         elif section_key == "trigger_mtf":
             preset_section = build_mtf_trigger_preset(preset, pair)
         elif section_key == "trigger_single":
-            preset_section = preset["trigger"]
+            preset_section = build_single_trigger_preset(preset)
         else:
             preset_section = preset[section_key]
         compiled = build_component(
