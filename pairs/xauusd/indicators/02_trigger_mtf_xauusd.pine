@@ -1,41 +1,40 @@
 //@version=6
-// AUTO-GENERATED PAIR BUNDLE: NASDAQ (4.MTF-BT)
-// Source: core/mtf_backtest.pine + pairs/nasdaq/preset.yaml — DO NOT EDIT MANUALLY
-// Rebuild: python3 scripts/build_pairs.py --pairs nasdaq
-strategy("[NQ] MTF Backtest v1.0: ICT M15>M5>M3 + GxT SMT", shorttitle="NQ.MTF", overlay=true, initial_capital=100000, default_qty_type=strategy.fixed, default_qty_value=2, commission_type=strategy.commission.percent, commission_value=0.002, slippage=10, pyramiding=0, margin_long=1, margin_short=1, calc_on_every_tick=false, process_orders_on_close=false, max_lines_count=500, max_labels_count=500, max_boxes_count=500, calc_bars_count=0)
+// AUTO-GENERATED PAIR BUNDLE: XAUUSD (2B.Trigger-MTF)
+// Source: core/mtf_trigger.pine + pairs/xauusd/preset.yaml — DO NOT EDIT MANUALLY
+// Rebuild: python3 scripts/build_pairs.py --pairs xauusd
+indicator("[XAU] Funded MTF Trigger v1.0: ICT M15>M5>M3 + SMT + QBox", shorttitle="XAU.MTF.I", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=300, calc_bars_count=0)
 
 // ============================================================================
-// 1. INPUT PENGATURAN (SINKRON 100% PRESET TRIGGER + ANTI-SHIFT + MTF GROUP 9)
+// 1. INPUT PENGATURAN (SINKRON 100% PRESET TRIGGER + MTF ENGINE + QBOX)
 // ============================================================================
 grp_gate = "0. Gatekeeper (Sinkron Compass) & Multi-TF Bias"
 gate_mode        = input.string("Hard Block (Stop Signal)", "Mode Gatekeeper", options=["Hard Block (Stop Signal)", "Soft Warning (Tandai Saja)", "Off (Backtest / Bebas)"], group=grp_gate)
 manual_news_avd  = input.bool(false, "Mode Red Folder News (Kunci AVOID: CPI / NFP / FOMC)", group=grp_gate)
 adr_len          = input.int(14,     "Periode Rata-Rata ADR (Hari)", minval=3, maxval=30, group=grp_gate)
-adr_mode         = input.string("CAUTION", "Filter ADR Exhausted", options=["AVOID", "CAUTION", "Off"], group=grp_gate)
-adr_avoid_pct    = input.float(100.0, "Ambang ADR Exhausted (%)", minval=50.0, maxval=150.0, step=5.0, group=grp_gate)
+adr_mode         = input.string("AVOID", "Filter ADR Exhausted", options=["AVOID", "CAUTION", "Off"], group=grp_gate)
+adr_avoid_pct    = input.float(85.0, "Ambang ADR Exhausted (%)", minval=50.0, maxval=150.0, step=5.0, group=grp_gate)
 sd_pd_mode       = input.string("AVOID", "Filter Seek & Destroy (PDH + PDL)", options=["AVOID", "CAUTION", "Off"], group=grp_gate)
 sd_asia_mode     = input.string("CAUTION", "Filter Seek & Destroy (Asia H + L)", options=["AVOID", "CAUTION", "Off"], group=grp_gate)
-sd_asia_min_adr  = input.float(20.0, "Min Lebar Asia (% ADR) untuk S&D Asia", minval=0.0, maxval=60.0, step=2.5, group=grp_gate)
+sd_asia_min_adr  = input.float(15.0, "Min Lebar Asia (% ADR) untuk S&D Asia", minval=0.0, maxval=60.0, step=2.5, group=grp_gate)
 avoid_fri_pm     = input.bool(true,  "AVOID Jumat Sore (NY Time)", group=grp_gate)
-fri_pm_hour      = input.int(12,     "Jam Mulai AVOID Jumat (NY Hour)", minval=8, maxval=16, group=grp_gate)
-en_asia_kz       = input.bool(false,  "Aktifkan Asia Kill Zone", group=grp_gate)
+fri_pm_hour      = input.int(11,     "Jam Mulai AVOID Jumat (NY Hour)", minval=8, maxval=16, group=grp_gate)
+en_asia_kz       = input.bool(true,  "Aktifkan Asia Kill Zone", group=grp_gate)
 sess_asia        = input.session("2000-0000", "Jam Asia KZ (NY)", group=grp_gate)
 en_ldn_kz        = input.bool(true,  "Aktifkan London Kill Zone", group=grp_gate)
 sess_ldn         = input.session("0200-0500", "Jam London KZ (NY)", group=grp_gate)
 en_ny_kz         = input.bool(true,  "Aktifkan NY AM Kill Zone", group=grp_gate)
-sess_ny          = input.session("0830-1100", "Jam NY AM KZ (NY)", group=grp_gate)
-en_ldnc_kz       = input.bool(false,  "Aktifkan London Close KZ", group=grp_gate)
+sess_ny          = input.session("0700-1000", "Jam NY AM KZ (NY)", group=grp_gate)
+en_ldnc_kz       = input.bool(true,  "Aktifkan London Close KZ", group=grp_gate)
 sess_ldnc        = input.session("1000-1200", "Jam London Close KZ (NY)", group=grp_gate)
-en_nypm_kz       = input.bool(true, "Aktifkan NY PM Kill Zone", group=grp_gate)
+en_nypm_kz       = input.bool(false, "Aktifkan NY PM Kill Zone", group=grp_gate)
 sess_nypm        = input.session("1330-1600", "Jam NY PM KZ (NY)", group=grp_gate)
 en_sb            = input.bool(true,  "Aktifkan Silver Bullet (03-04, 10-11, 14-15 NY)", group=grp_gate)
 sb_scope         = input.string("Ikuti KZ Aktif", "Cakupan Silver Bullet", options=["Ikuti KZ Aktif", "Semua 3 SB (03, 10, 14 NY)"], group=grp_gate)
-en_macros        = input.bool(true, "Aktifkan ICT Macros (09:50, 10:50, 13:50, 15:15 NY)", group=grp_gate)
-use_prev_rth_erl = input.bool(true, "Lacak Prev RTH H/L (09:30-16:00 NY) sebagai ERL", group=grp_gate)
+en_macros        = input.bool(false, "Aktifkan ICT Macros (09:50, 10:50, 13:50, 15:15 NY)", group=grp_gate)
+use_prev_rth_erl = input.bool(false, "Lacak Prev RTH H/L (09:30-16:00 NY) sebagai ERL", group=grp_gate)
 
 grp_rule = "1. Aturan Baku, Bias Alignment & Filter Rank"
-min_rank_in      = input.string("A (Min 4/5)", "Minimal Rank Setup Dieksekusi", options=["S (Full 5/5)", "A (Min 4/5)", "B (Min 3/5)", "C (Semua Trigger + MSS)"], group=grp_rule)
-max_ltf_in       = input.string("M30", "Maksimal Timeframe LTF (Legacy, MTF Pakai <= M15)", options=["M30", "M15", "M5"], group=grp_rule)
+min_rank_in      = input.string("A (Min 4/5)", "Minimal Rank Setup Ditampilkan", options=["S (Full 5/5)", "A (Min 4/5)", "B (Min 3/5)", "C (Semua Trigger + MSS)"], group=grp_rule)
 dir_mode         = input.string("Auto (Ikuti HTF Bias)", "Filter Arah Setup", options=["Auto (Ikuti HTF Bias)", "Manual: BUY Only", "Manual: SELL Only", "Both (Semua Arah)"], group=grp_rule)
 bias_align_mode  = input.string("4H + 1H Aligned", "Mode Alignment Bias HTF", options=["1H Only", "4H Only", "4H + 1H Aligned", "D + 4H Aligned", "D + 4H + 1H Aligned", "Custom TF"], group=grp_rule)
 htf_bias_tf      = input.timeframe("60", "Timeframe Custom Bias (Mode Custom TF)", group=grp_rule)
@@ -43,60 +42,74 @@ hide_counter_smt = input.bool(true, "Sembunyikan Garis SMT Berlawanan Arah", gro
 
 grp_irl = "2. HTF IRL (Gap / FVG Minimal H1) & IRL Tap"
 irl_tf_in      = input.string("H1", "Timeframe HTF IRL (M15 / H1 / 4H / D)", options=["M15", "H1", "4H", "Daily"], group=grp_irl)
+show_htf_irl   = input.bool(true, "Tampilkan Zona HTF IRL Terdekat (1 Bull + 1 Bear)", group=grp_irl)
 enable_irl_tap = input.bool(true, "Aktifkan Trigger IRL Tap + Displace -> MSS (Tanpa Sweep)", group=grp_irl)
 cap_irl_tap_a  = input.bool(true, "IRL Tap (Tanpa Sweep) Maksimal Rank A (Rank S Wajib Sweep)", group=grp_irl)
+ext_irl        = input.int(16,   "Jarak Label HTF IRL ke Kanan (Bar)", minval=2, maxval=40, group=grp_irl)
 
 grp_liq = "3. Likuiditas, Turtle Soup & Anti-Run"
 sw_len           = input.int(5,    "Panjang Pivot Internal Liquidity (Bar)", minval=2, maxval=20, group=grp_liq)
 max_int_liq      = input.int(2,    "Jumlah Garis Internal Liquidity Aktif per Sisi", minval=1, maxval=4, group=grp_liq)
+show_int_liq     = input.bool(true, "Tandai Garis Internal Liquidity (Int SSL / Int BSL)", group=grp_liq)
+show_erl_sw      = input.bool(true, "Tandai Garis Major Swing ERL (ERL Sw H / L)", group=grp_liq)
+show_swp_lbl     = input.bool(true, "Tandai Garis & Label Sweep Valid / IRL Tap", group=grp_liq)
 req_disp_on_ts   = input.bool(false, "Turtle Soup Wajib Langsung Displace", group=grp_liq)
 max_reclaim_bars = input.int(3,    "Maks Bar Reclaim + Displace (Filter Anti-Run)", minval=1, maxval=8, group=grp_liq)
-use_smooth_atr   = input.bool(true, "Smooth ATR Anti-09:30 NY (max(ATR14, 0.8*ATR50))", group=grp_liq)
-disp_atr_mult    = input.float(0.7, "Kekuatan Body Displacement (x ATR)", minval=0.2, maxval=2.5, step=0.05, group=grp_liq)
-run_atr_max      = input.float(1.35,  "Batas Close Tembus Dianggap RUN (x ATR)", minval=0.3, maxval=4.0, step=0.1, group=grp_liq)
+use_smooth_atr   = input.bool(false, "Smooth ATR Anti-09:30 NY (max(ATR14, 0.8*ATR50))", group=grp_liq)
+disp_atr_mult    = input.float(0.65, "Kekuatan Body Displacement (x ATR)", minval=0.2, maxval=2.5, step=0.05, group=grp_liq)
+run_atr_max      = input.float(1.2,  "Batas Close Tembus Dianggap RUN (x ATR)", minval=0.3, maxval=4.0, step=0.1, group=grp_liq)
 
 grp_core = "4. MSS (LTF), FVG / tCISD / iFVG, Entry, SL & Lifecycle"
-mss_left       = input.int(3,    "Pivot MSS Kiri (Bar)", minval=1, maxval=15, group=grp_core)
-mss_right      = input.int(2,    "Pivot MSS Kanan (Bar)", minval=1, maxval=10, group=grp_core)
-max_wait_mss   = input.int(18,   "Maks Bar Menunggu MSS Setelah Sweep / IRL Tap", minval=3, maxval=60, group=grp_core)
-req_mss_disp   = input.bool(false, "Wajib Displacement/FVG saat Break MSS", group=grp_core)
-fvg_lookback   = input.int(12,   "Maks Usia FVG LTF untuk iFVG (Bar)", minval=3, maxval=40, group=grp_core)
-min_fvg_atr    = input.float(0.15, "Ukuran Min FVG Valid (x ATR)", minval=0.0, maxval=1.0, step=0.05, group=grp_core)
-entry_type     = input.string("Limit (Retest PD Array)", "Model Titik ENTRY", options=["Limit (Retest PD Array)", "Market (Close MSS)"], group=grp_core)
-entry_prio     = input.string("FVG Dulu (ICT 2022)", "Prioritas Limit Entry", options=["FVG Dulu (ICT 2022)", "tCISD / iFVG Dulu", "tCISD / iFVG Saja (Tanpa FVG)"], group=grp_core)
-fvg_entry_lvl  = input.string("50% CE", "Level Retest FVG / OTE", options=["Outer Edge", "50% CE", "OTE (0.65)"], group=grp_core)
-sl_buf_mode    = input.string("ATR Fraction", "Mode Buffer SL", options=["ATR Fraction", "Points", "Ticks"], group=grp_core)
-sl_buf_val     = input.float(0.12, "Nilai Buffer SL", minval=0.0, maxval=500.0, step=0.05, group=grp_core)
-min_sl_atr     = input.float(0.6,  "Min Jarak SL (x ATR, 0 = Nonaktif)", minval=0.0, maxval=5.0, step=0.1, group=grp_core)
-min_sl_action  = input.string("Perluas SL ke Min ATR", "Aksi jika SL < Min ATR", options=["Perluas SL ke Min ATR", "Skip Setup"], group=grp_core)
-max_sl_atr     = input.float(3.5,  "Max Jarak SL (x ATR, 0 = Nonaktif)", minval=0.0, maxval=15.0, step=0.25, group=grp_core)
+mss_left        = input.int(3,    "Pivot MSS Kiri (Bar)", minval=1, maxval=15, group=grp_core)
+mss_right       = input.int(2,    "Pivot MSS Kanan (Bar)", minval=1, maxval=10, group=grp_core)
+max_wait_mss    = input.int(18,   "Maks Bar Menunggu MSS Setelah Sweep / IRL Tap", minval=3, maxval=60, group=grp_core)
+req_mss_disp    = input.bool(false, "Wajib Displacement/FVG saat Break MSS", group=grp_core)
+fvg_lookback    = input.int(12,   "Maks Usia FVG LTF untuk iFVG (Bar)", minval=3, maxval=40, group=grp_core)
+min_fvg_atr     = input.float(0.15, "Ukuran Min FVG Valid (x ATR)", minval=0.0, maxval=1.0, step=0.05, group=grp_core)
+show_conf_lbl   = input.bool(true, "Tampilkan Garis & Label tCISD / iFVG di Chart", group=grp_core)
+show_mss_lbl    = input.bool(true, "Tampilkan Garis & Label MSS di Chart", group=grp_core)
+entry_type      = input.string("Limit (Retest PD Array)", "Model Titik ENTRY", options=["Limit (Retest PD Array)", "Market (Close MSS)"], group=grp_core)
+entry_prio      = input.string("FVG Dulu (ICT 2022)", "Prioritas Limit Entry", options=["FVG Dulu (ICT 2022)", "tCISD / iFVG Dulu", "tCISD / iFVG Saja (Tanpa FVG)"], group=grp_core)
+fvg_entry_lvl   = input.string("50% CE", "Level Retest FVG / OTE", options=["Outer Edge", "50% CE", "OTE (0.65)"], group=grp_core)
+sl_buf_mode     = input.string("Points", "Mode Buffer SL", options=["ATR Fraction", "Points", "Ticks"], group=grp_core)
+sl_buf_val      = input.float(0.5, "Nilai Buffer SL", minval=0.0, maxval=500.0, step=0.05, group=grp_core)
+min_sl_atr      = input.float(0.0,  "Min Jarak SL (x ATR, 0 = Nonaktif)", minval=0.0, maxval=5.0, step=0.1, group=grp_core)
+min_sl_action   = input.string("Skip Setup", "Aksi jika SL < Min ATR", options=["Perluas SL ke Min ATR", "Skip Setup"], group=grp_core)
+max_sl_atr      = input.float(3.5,  "Max Jarak SL (x ATR, 0 = Nonaktif)", minval=0.0, maxval=15.0, step=0.25, group=grp_core)
 be_trigger_mode = input.string("TP1 Hit (Partial + BE)", "Mode Trigger True BE", options=["TP1 Hit (Partial + BE)", "1:1 R (Early BE)", "Off (Hold Full ke TP2)"], group=grp_core)
-tp1_qty_pct     = input.int(50,     "Persentase Partial Close di TP1 (%)", minval=0, maxval=100, step=10, group=grp_core)
 be_offset_atr   = input.float(0.02, "Offset True BE saat Hit TP1 (x ATR)", minval=0.0, maxval=0.5, step=0.01, group=grp_core)
-protect_active  = input.bool(true,  "Lindungi Trade Aktif (FILLED / TP1 BE) dari Overwrite", group=grp_core)
-bias_inval_mode = input.string("Mixed / Flip (Ketat)", "Batal Limit saat Bias Berubah", options=["Mixed / Flip (Ketat)", "Hard Flip Penuh", "HTF Induk Saja (4H Flip)", "Off (Tahan Setelah MSS)"], group=grp_core)
-sess_exp_limit  = input.bool(true,  "Batalkan Limit Order (WAIT RETEST) saat Lunch / Rollover", group=grp_core)
-sess_exp_scope  = input.string("Lunch + Rollover", "Cakupan Batal Sesi Limit", options=["Lunch + Rollover", "Rollover Saja (Lewati Lunch)", "Off (Hold Antar-Sesi)"], group=grp_core)
-max_fill_bars   = input.int(30,     "Batas Kadaluarsa Limit Order (Bar, 0 = Tanpa Batas)", minval=0, maxval=500, group=grp_core)
 
-grp_smt = "5. GxT Triad SMT (SSMT + SMT Break + Strength Switch)"
-smt_mode          = input.string("Triad (GxT: 3 Aset)", "Mode Mesin SMT", options=["Triad (GxT: 3 Aset)", "Pair (2 Aset)", "Off"], group=grp_smt)
-sym_comp1         = input.symbol("OANDA:SPX500USD", "Aset Pembanding 1 (Comp1)", group=grp_smt)
+grp_clean = "5. Proteksi Plan Aktif, Pembersihan & Lifecycle"
+protect_active  = input.bool(true,  "Lindungi Trade Aktif (FILLED / TP1 BE) dari Overwrite", group=grp_clean)
+bias_inval_mode = input.string("Mixed / Flip (Ketat)", "Batal Limit saat Bias Berubah", options=["Mixed / Flip (Ketat)", "Hard Flip Penuh", "HTF Induk Saja (4H Flip)", "Off (Tahan Setelah MSS)"], group=grp_clean)
+sess_exp_limit  = input.bool(true,  "Batalkan Limit Order (WAIT RETEST) saat Lunch / Rollover", group=grp_clean)
+sess_exp_scope  = input.string("Lunch + Rollover", "Cakupan Batal Sesi Limit", options=["Lunch + Rollover", "Rollover Saja (Lewati Lunch)", "Off (Hold Antar-Sesi)"], group=grp_clean)
+auto_rm_inval   = input.bool(true,  "Auto Hapus Setup Invalid (SL / Missed / Expired / Bias Flip)", group=grp_clean)
+auto_rm_tp2     = input.bool(true,  "Auto Hapus Setup Setelah Hit TP2 / BE (Selesai)", group=grp_clean)
+max_fill_bars   = input.int(30,     "Batas Kadaluarsa Limit Order (Bar, 0 = Tanpa Batas)", minval=0, maxval=500, group=grp_clean)
+keep_hist       = input.bool(false, "Pertahankan Riwayat Setup Selesai di Chart", group=grp_clean)
+max_trade_vis   = input.int(25,     "Maks Riwayat Plan di Chart (Ring-Buffer)", minval=5, maxval=60, group=grp_clean)
+
+grp_smt = "6. GxT Triad SMT (SSMT + SMT Break + Strength Switch)"
+smt_mode          = input.string("Pair (2 Aset)", "Mode Mesin SMT", options=["Triad (GxT: 3 Aset)", "Pair (2 Aset)", "Off"], group=grp_smt)
+sym_comp1         = input.symbol("FX:XAGUSD", "Aset Pembanding 1 (Comp1)", group=grp_smt)
 inv_comp1         = input.bool(false, "Balik Korelasi Comp1 (Invert)", group=grp_smt)
-sym_comp2         = input.symbol("OANDA:US30USD", "Aset Pembanding 2 (Comp2 - Triad)", group=grp_smt)
-inv_comp2         = input.bool(false,  "Balik Korelasi Comp2 (Invert, mis. DXY)", group=grp_smt)
+sym_comp2         = input.symbol("TVC:DXY", "Aset Pembanding 2 (Comp2 - Triad)", group=grp_smt)
+inv_comp2         = input.bool(true,  "Balik Korelasi Comp2 (Invert, mis. DXY)", group=grp_smt)
 use_body_smt      = input.bool(false, "Hidden SMT (Gunakan Body Candle)", group=grp_smt)
 smt_prox_pct      = input.float(20.0, "Ambang Close Proximity (% Range Siklus Lalu)", minval=1.0, maxval=50.0, step=1.0, group=grp_smt)
 strict_close_prox = input.bool(true,  "Strict Close Proximity (Tunggu SS / SMT Break / Manip)", group=grp_smt)
 en_smt_break      = input.bool(true,  "Aktifkan SMT Break Reversal (Triad 2-vs-1)", group=grp_smt)
 en_strength_sw    = input.bool(true,  "Aktifkan Strength Switch (SS PSP 2-Bar)", group=grp_smt)
 smt_window        = input.int(12,     "Jendela Confluence SMT (Bar)", minval=3, maxval=50, group=grp_smt)
+show_smt_ln       = input.bool(true,  "Tampilkan Garis SMT di Chart (Ring-Buffer)", group=grp_smt)
+max_smt_vis       = input.int(25,     "Maks Garis SMT di Chart", minval=0, maxval=60, group=grp_smt)
 rm_inval_smt      = input.bool(true,  "Hapus Garis SMT jika Invalid Total", group=grp_smt)
 en_smt_4h         = input.bool(true,  "Aktifkan SMT 4H", group=grp_smt)
 en_smt_1h         = input.bool(true,  "Aktifkan SMT 1H", group=grp_smt)
 en_smt_90m        = input.bool(true,  "Aktifkan SMT Session (90m)", group=grp_smt)
 
-grp_tp = "6. Target TP (Hybrid DOL + StdDev) & Filter R:R"
+grp_tp = "7. Target TP (Hybrid DOL + StdDev) & Filter R:R"
 tp_mode      = input.string("Hybrid (DOL + StdDev)", "Mode Target TP", options=["Hybrid (DOL + StdDev)", "StdDev Saja (-2 & -2.5 SD)", "CRT Opposite Range"], group=grp_tp)
 sd_tp1       = input.float(2.0, "Level StdDev 1 (SD)", minval=0.5, maxval=5.0, step=0.25, group=grp_tp)
 sd_tp2       = input.float(2.5, "Level StdDev 2 (SD)", minval=1.0, maxval=6.0, step=0.25, group=grp_tp)
@@ -108,30 +121,26 @@ cap_tp_adr   = input.bool(false, "Batasi TP Terhadap Sisa ADR Harian", group=grp
 crt_tf       = input.timeframe("60", "Timeframe CRT (Khusus Mode CRT)", group=grp_tp)
 min_rr       = input.float(2.0, "Filter Minimal R:R (Abaikan jika di bawah)", minval=1.0, maxval=5.0, step=0.25, group=grp_tp)
 rr_basis     = input.string("TP1", "Cek Minimal R:R ke", options=["TP1", "TP2"], group=grp_tp)
+extend_bars  = input.int(22,  "Panjang Garis Plan Aktif ke Kanan (Bar, Lane 6..40)", minval=6, maxval=40, group=grp_tp)
 
-grp_bt = "7. Jendela Backtest (Essential 10K), 3-Sesi, Sizing & Statistik"
-bt_bars_win    = input.int(0,     "Jumlah Bar Jendela Backtest (0 = Semua 10K)", minval=0, maxval=10000, step=250, group=grp_bt)
-bt_offset_bars = input.int(0,     "Geser Jendela ke Belakang (Bar Offset, 0 = Terbaru)", minval=0, maxval=9500, step=250, group=grp_bt)
-bt_size_mode   = input.string("Normalized 1R (Custom $/Trade)", "Mode Sizing Strategy Tester", options=["Normalized 1R (Custom $/Trade)", "Fixed 2 Units (Split 1+1)"], group=grp_bt)
-bt_risk_usd    = input.float(100.0, "Nilai 1R Backtest ($ per Trade)", minval=10.0, maxval=10000.0, step=10.0, group=grp_bt)
-annot_mode     = input.string("Full Packed (~80 Trade)", "Mode Annotasi Backtest", options=["Full Packed (~80 Trade)", "Full Classic (~42 Trade)", "Compact (~200 Trade)", "Stats Only (Tercepat)"], group=grp_bt)
-show_sess_bg   = input.bool(true, "Tampilkan Shading 3 Sesi (Asia / London / NY)", group=grp_bt)
-show_sess_lbl  = input.bool(true, "Tampilkan Label Awal 3 Sesi di Chart", group=grp_bt)
-max_sess_vis   = input.int(36,    "Maks Label Sesi di Chart (Ring-Buffer)", minval=0, maxval=150, group=grp_bt)
-show_swp_lbl   = input.bool(true, "Tampilkan Garis & Label Sweep / IRL Tap", group=grp_bt)
-show_conf_lbl  = input.bool(true, "Tampilkan Garis & Label tCISD / iFVG", group=grp_bt)
-show_mss_lbl   = input.bool(true, "Tampilkan Garis & Label MSS", group=grp_bt)
-show_smt_ln    = input.bool(true, "Tampilkan Garis & Label SMT (Ring-Buffer)", group=grp_bt)
-max_smt_vis    = input.int(25,    "Maks Garis SMT di Chart", minval=0, maxval=60, group=grp_bt)
-show_unfilled  = input.bool(true, "Pertahankan Setup Missed / Expired / Invalid di Chart", group=grp_bt)
-font_sz        = input.int(9,     "Ukuran Font Annotasi", minval=7, maxval=14, group=grp_bt)
-show_dashboard = input.bool(true, "Tampilkan Dashboard Statistik Backtest", group=grp_bt)
+grp_vis = "8. Tampilan Visual & Panel Checklist Live"
+max_bars_hist = input.int(1500, "Batas Riwayat Kalkulasi (Bar, 0 = Semua)", minval=0, maxval=10000, group=grp_vis)
+show_panel    = input.bool(true, "Tampilkan Panel Checklist Live MTF", group=grp_vis)
+tbl_pos_in    = input.string("Bottom Right", "Posisi Panel", options=["Bottom Right", "Bottom Left", "Top Right", "Top Left"], group=grp_vis)
+font_sz       = input.int(9, "Ukuran Font", minval=7, maxval=14, group=grp_vis)
 
-grp_v32 = "8. Guard Tambahan & Diagnostik Essential (v3.2)"
-min_sl_pct  = input.float(0.0, "Min Jarak SL (% Harga, 0 = Nonaktif, mis. 0.10)", minval=0.0, maxval=2.0, step=0.02, group=grp_v32)
-smt_feed_tf = input.string("Chart TF (Default)", "Timeframe Feed Data SMT (Solusi 10K Replay)", options=["Chart TF (Default)", "15m (~5.5 Bln)", "30m (~10.5 Bln)", "60m (~21 Bln, 1H/4H)"], group=grp_v32)
+grp_alert = "9. Dynamic Alert & Webhook (Essential)"
+en_dyn_alert  = input.bool(false, "Aktifkan Dynamic Alert (Webhook / Telegram / Discord)", group=grp_alert)
+alert_fmt     = input.string("Teks Rapi (Telegram/App)", "Format Pesan Dynamic Alert", options=["Teks Rapi (Telegram/App)", "JSON (Webhook Bot)"], group=grp_alert)
+alert_on_fill = input.bool(true,  "Kirim Alert saat Limit Terisi (FILLED ✓)", group=grp_alert)
+alert_on_tp1  = input.bool(true,  "Kirim Alert saat TP1 / BE Trigger", group=grp_alert)
+alert_on_exit = input.bool(false, "Kirim Alert saat Selesai (TP2 / BE / SL)", group=grp_alert)
 
-grp_mtf = "9. Multi-TF Alignment (MSS M15>M5>M3 + LTF Sweep Fallback)"
+grp_v65 = "10. Guard Tambahan & SMT Replay (Essential)"
+min_sl_pct  = input.float(0.1, "Min Jarak SL (% Harga, 0 = Nonaktif, mis. 0.10)", minval=0.0, maxval=2.0, step=0.02, group=grp_v65)
+smt_feed_tf = input.string("Chart TF (Default)", "Timeframe Feed Data SMT (Solusi 10K Replay)", options=["Chart TF (Default)", "15m (~5.5 Bln)", "30m (~10.5 Bln)", "60m (~21 Bln, 1H/4H)"], group=grp_v65)
+
+grp_mtf = "11. Multi-TF Alignment (MSS M15>M5>M3 + LTF Sweep Fallback)"
 en_mss_m15          = input.bool(true,  "Aktifkan MSS Timeframe M15 (Prioritas 1)", group=grp_mtf)
 en_mss_m5           = input.bool(true,  "Aktifkan MSS Timeframe M5 (Prioritas 2)", group=grp_mtf)
 en_mss_m3           = input.bool(true,  "Aktifkan MSS Timeframe M3 (Prioritas 3, Chart <= M3)", group=grp_mtf)
@@ -140,18 +149,20 @@ en_swp_m3           = input.bool(true,  "Izinkan Fallback Sweep/TS dari M3 (untu
 en_swp_m1           = input.bool(true,  "Izinkan Fallback Sweep/TS dari M1 (untuk MSS M15/M5/M3)", group=grp_mtf)
 en_htf_auto_upgrade = input.bool(true,  "Auto-Upgrade Limit WAIT RETEST ke MSS TF Lebih Besar", group=grp_mtf)
 ltf_min_sync_warn   = input.float(80.0, "Ambang Peringatan Sync LTF 1m (%)", minval=10.0, maxval=100.0, step=5.0, group=grp_mtf)
-max_trade_vis       = input.int(55,     "Maks Riwayat Trade Digambar (Ring-Buffer)", minval=10, maxval=120, group=grp_mtf)
 
-grp_hrlr = "10. Filter HRLR & Target LRLR (ICT Liquidity Resistance)"
-hrlr_mode        = input.string("Block (Tolak Lawan HRLR)", "Filter HRLR Dekat Setup", options=["Block (Tolak Lawan HRLR)", "Warn Only (Tandai Saja)", "Off"], group=grp_hrlr)
-hrlr_guard_rr    = input.float(1.5,  "Jarak Zona Bahaya HRLR Depan Entry (x R)", minval=0.25, maxval=4.0, step=0.25, group=grp_hrlr)
-hrlr_use_htf_irl = input.bool(true, "Anggap HTF IRL Lawan (Unmitigated) sebagai HRLR", group=grp_hrlr)
-lrlr_mode        = input.string("Target Magnet + Tag", "Mode LRLR (EQL/EQH & Clean Pool)", options=["Target Magnet + Tag", "Wajib LRLR Target (Ketat)", "Off"], group=grp_hrlr)
-lrlr_eq_tol_atr  = input.float(0.25, "Toleransi Equal High/Low LRLR (x ATR)", minval=0.05, maxval=1.0, step=0.05, group=grp_hrlr)
-show_hrlr_lrlr   = input.bool(true,  "Tampilkan Garis HRLR & LRLR (EQL/EQH) Aktif di Chart", group=grp_hrlr)
+grp_buf = "12. Buffer Entry tCISD / iFVG"
+conf_ent_buf_mode = input.string("Points", "Mode Buffer Entry tCISD/iFVG", options=["Off", "Points", "Ticks", "ATR Fraction"], group=grp_buf)
+conf_ent_buf_val  = input.float(1.0, "Nilai Buffer Entry tCISD/iFVG (XAU: 1.0 = 10 Pips)", minval=0.0, maxval=200.0, step=0.1, group=grp_buf)
+
+grp_qbox = "13. Kotak Quarter Horizontal (Verifikasi SSMT)"
+show_q_box   = input.bool(true,  "Tampilkan Kotak Quarter Horizontal di Bawah Chart", group=grp_qbox)
+q_cycle_mode = input.string("90m (Sesi Q1-Q4)", "Siklus Kotak Quarter (SSMT)", options=["90m (Sesi Q1-Q4)", "6H (Harian Q1-Q4)", "1H (4H Q1-Q4)", "4H (Harian 4H)"], group=grp_qbox)
+show_q_hl    = input.bool(true,  "Garis Horizontal High/Low Quarter Lalu (PQ H / PQ L)", group=grp_qbox)
+show_q_vline = input.bool(false, "Garis Vertikal Batas Awal Quarter", group=grp_qbox)
+max_q_vis    = input.int(16,     "Maks Kotak Quarter di Chart (Ring-Buffer)", minval=4, maxval=40, group=grp_qbox)
 
 // ============================================================================
-// 2. KONSTANTA, WARNA SINKRON 2.TRIGGER & WINDOW GATING (UNCONDITIONAL SERIES)
+// 2. KONSTANTA, WARNA & WINDOW GATING (UNCONDITIONAL SERIES)
 // ============================================================================
 color col_rank_s = #00e676
 color col_bull   = #089981
@@ -160,6 +171,7 @@ color col_warn   = #ffb300
 color col_entry  = #00bcd4
 color col_conf   = #ffd54f
 color col_trig   = #ff9800
+color col_erl    = #448aff
 color col_ts     = #e040fb
 color col_neut   = #787b86
 
@@ -175,10 +187,7 @@ f_px(float p) =>
 f_cur_tf_label() =>
     string res = timeframe.period
     if timeframe.isminutes
-        if timeframe.multiplier % 60 == 0
-            res := str.tostring(int(timeframe.multiplier / 60)) + "H"
-        else
-            res := str.tostring(timeframe.multiplier) + "m"
+        res := timeframe.multiplier % 60 == 0 ? (str.tostring(int(timeframe.multiplier / 60)) + "H") : (str.tostring(timeframe.multiplier) + "m")
     else if timeframe.isseconds
         res := str.tostring(timeframe.multiplier) + "s"
     else if timeframe.isdaily
@@ -202,17 +211,16 @@ int    chart_tc     = na(time_close) ? (time + cur_tf_sec * 1000) : time_close
 var int first_bar_t = time
 var string adr_avoid_str = "ADR " + str.tostring(adr_avoid_pct, "0") + "%"
 
-// Jendela Backtest & Warmup otomatis (>= 60 bar M15 bahkan pada chart M1)
 int  dist_end    = last_bar_index - bar_index
-bool in_bt_win   = bt_bars_win == 0 ? (dist_end >= bt_offset_bars) : (dist_end >= bt_offset_bars and dist_end <= bt_offset_bars + bt_bars_win)
+bool in_window   = max_bars_hist == 0 or dist_end <= max_bars_hist
+bool in_calc_win = max_bars_hist == 0 or dist_end <= max_bars_hist + 80
 int  warm_bars   = cur_tf_sec <= 60 ? 900 : (cur_tf_sec <= 180 ? 450 : 300)
-bool in_warm_win = bt_bars_win == 0 ? (dist_end >= bt_offset_bars) : (dist_end >= bt_offset_bars and dist_end <= bt_offset_bars + bt_bars_win + warm_bars)
+bool in_warm_win = max_bars_hist == 0 or dist_end <= max_bars_hist + warm_bars
 
-// Unconditional series-sensitive calls (Pine v6 requirement)
-float atr_14      = nz(ta.atr(14), syminfo.mintick * 10)
-float atr_50      = nz(ta.atr(50), atr_14)
-float atr_eff     = use_smooth_atr ? math.max(atr_14, atr_50 * 0.8) : atr_14
-float eff_sd2     = math.max(sd_tp2, sd_tp1 + 0.25)
+float atr_14  = nz(ta.atr(14), syminfo.mintick * 10)
+float atr_50  = nz(ta.atr(50), atr_14)
+float atr_eff = use_smooth_atr ? math.max(atr_14, atr_50 * 0.8) : atr_14
+float eff_sd2 = math.max(sd_tp2, sd_tp1 + 0.25)
 
 float maj_ph    = ta.pivothigh(high, 15, 15)
 float maj_pl    = ta.pivotlow(low,   15, 15)
@@ -237,11 +245,11 @@ string smt_sel_tf = switch smt_feed_tf
     "30m (~10.5 Bln)"      => "30"
     "60m (~21 Bln, 1H/4H)" => "60"
     => timeframe.period
-int    smt_sel_sec    = timeframe.in_seconds(smt_sel_tf)
-bool   smt_is_chart   = smt_feed_tf == "Chart TF (Default)" or smt_sel_sec <= cur_tf_sec
-string smt_req_tf     = smt_is_chart ? timeframe.period : smt_sel_tf
-int    smt_tf_ms      = math.max((smt_is_chart ? cur_tf_sec : smt_sel_sec) * 1000, 60000)
-string smt_tf_lbl     = smt_is_chart ? tf_lbl : (smt_sel_tf == "60" ? "1H" : (smt_sel_tf + "m"))
+int    smt_sel_sec  = timeframe.in_seconds(smt_sel_tf)
+bool   smt_is_chart = smt_feed_tf == "Chart TF (Default)" or smt_sel_sec <= cur_tf_sec
+string smt_req_tf   = smt_is_chart ? timeframe.period : smt_sel_tf
+int    smt_tf_ms    = math.max((smt_is_chart ? cur_tf_sec : smt_sel_sec) * 1000, 60000)
+string smt_tf_lbl   = smt_is_chart ? tf_lbl : (smt_sel_tf == "60" ? "1H" : (smt_sel_tf + "m"))
 
 bool new_week      = timeframe.change("W")
 bool new_day       = timeframe.change("D")
@@ -304,7 +312,6 @@ f_htf_irl_step(bool en, float c1, float l1, float h1, float o2, float c2, float 
     var array<float> bf_top = array.new<float>()
     var array<float> bf_bot = array.new<float>()
     var array<int>   bf_t   = array.new<int>()
-
     var array<float> sf_top = array.new<float>()
     var array<float> sf_bot = array.new<float>()
     var array<int>   sf_t   = array.new<int>()
@@ -358,13 +365,9 @@ f_htf_daily_bundle(bool en_irl, float adr_prev) =>
     bool pin_v = bar_index >= 2 and high[1] < high[2] and low[1] > low[2]
     [high[1], low[1], adr_prev, high[1] - low[1], pin_v, b, bt, bb, bm, st, sb, sm]
 
-// Call 1: Weekly ERL
 [w_ph_sec, w_pl_sec] = request.security(syminfo.tickerid, "W", [high[1], low[1]], lookahead=barmerge.lookahead_on)
-// Call 2: Daily stats + Bias D + optional Daily IRL
 [d_ph_sec_r, d_pl_sec_r, d_adr_r, d_prev_rng_r, d_prev_in_r, bias_d, d_bt, d_bb, d_bm, d_st, d_sb, d_sm] = request.security(syminfo.tickerid, safe_bias_d, f_htf_daily_bundle(irl_tf_in == "Daily", ta.sma(high - low, adr_len)[1]), lookahead=barmerge.lookahead_on)
-// Call 3: 4H Bias + optional 4H IRL
 [bias_4h, h4_bt, h4_bb, h4_bm, h4_st, h4_sb, h4_sm] = request.security(syminfo.tickerid, safe_bias_4h, f_htf_bias_and_irl(irl_tf_in == "4H"), lookahead=barmerge.lookahead_on)
-// Call 4: 1H Bias + optional 1H IRL
 [bias_1h, h1_bt, h1_bb, h1_bm, h1_st, h1_sb, h1_sm] = request.security(syminfo.tickerid, safe_bias_1h, f_htf_bias_and_irl(irl_tf_in == "H1"), lookahead=barmerge.lookahead_on)
 
 float m15_bt = na
@@ -375,18 +378,12 @@ float m15_sb = na
 int   m15_sm = na
 if irl_tf_in == "M15"
     [mb_t, mb_b, mb_m, ms_t, ms_b, ms_m] = request.security(syminfo.tickerid, safe_irl_m15, f_htf_irl_step(true, close[1], low[1], high[1], open[2], close[2], high[3], low[3], time[3]), lookahead=barmerge.lookahead_on)
-    m15_bt := mb_t
-    m15_bb := mb_b
-    m15_bm := mb_m
-    m15_st := ms_t
-    m15_sb := ms_b
-    m15_sm := ms_m
+    m15_bt := mb_t, m15_bb := mb_b, m15_bm := mb_m, m15_st := ms_t, m15_sb := ms_b, m15_sm := ms_m
 
 int bias_cu = safe_bias_tf3 == safe_bias_1h ? bias_1h : (safe_bias_tf3 == safe_bias_4h ? bias_4h : (safe_bias_tf3 == safe_bias_d ? bias_d : na))
 if bias_align_mode == "Custom TF" and safe_bias_tf3 != safe_bias_1h and safe_bias_tf3 != safe_bias_4h and safe_bias_tf3 != safe_bias_d
     bias_cu := request.security(syminfo.tickerid, safe_bias_tf3, f_htf_bias(), lookahead=barmerge.lookahead_on)
 
-// Gated dynamic SMT requests (0 calls when Off; 1 Pair; 2 Triad)
 float raw_c1o = na
 float raw_c1h = na
 float raw_c1l = na
@@ -395,12 +392,7 @@ int   c1_t    = na
 int   c1_tc   = na
 if smt_mode != "Off"
     [o1_s, h1_s, l1_s, c1_s, t1_s, tc1_s] = request.security(sym_comp1, smt_req_tf, [open, high, low, close, time, time_close], lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-    raw_c1o := o1_s
-    raw_c1h := h1_s
-    raw_c1l := l1_s
-    raw_c1c := c1_s
-    c1_t    := t1_s
-    c1_tc   := tc1_s
+    raw_c1o := o1_s, raw_c1h := h1_s, raw_c1l := l1_s, raw_c1c := c1_s, c1_t := t1_s, c1_tc := tc1_s
 
 float raw_c2o = na
 float raw_c2h = na
@@ -410,14 +402,8 @@ int   c2_t    = na
 int   c2_tc   = na
 if smt_mode == "Triad (GxT: 3 Aset)"
     [o2_s, h2_s, l2_s, c2_s, t2_s, tc2_s] = request.security(sym_comp2, smt_req_tf, [open, high, low, close, time, time_close], lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-    raw_c2o := o2_s
-    raw_c2h := h2_s
-    raw_c2l := l2_s
-    raw_c2c := c2_s
-    c2_t    := t2_s
-    c2_tc   := tc2_s
+    raw_c2o := o2_s, raw_c2h := h2_s, raw_c2l := l2_s, raw_c2c := c2_s, c2_t := t2_s, c2_tc := tc2_s
 
-// Top-level gated 1m intrabar data for M1/M3/M5/M15 exact bucketing
 bool need_ltf = cur_tf_sec > 60 and cur_tf_sec <= 900
 array<float> ltf_o = na
 array<float> ltf_h = na
@@ -426,11 +412,7 @@ array<float> ltf_c = na
 array<int>   ltf_t = na
 if need_ltf
     [ao, ah, al, ac, at] = request.security_lower_tf(syminfo.tickerid, "1", [open, high, low, close, time], ignore_invalid_timeframe=true)
-    ltf_o := ao
-    ltf_h := ah
-    ltf_l := al
-    ltf_c := ac
-    ltf_t := at
+    ltf_o := ao, ltf_h := ah, ltf_l := al, ltf_c := ac, ltf_t := at
 
 bool has_ltf = not need_ltf or (not na(ltf_t) and not na(ltf_o) and not na(ltf_h) and not na(ltf_l) and not na(ltf_c) and ltf_t.size() > 0)
 
@@ -483,20 +465,15 @@ f_get_session_tags(int ny_min_day, bool in_asia_kz, bool in_ldn_kz, bool in_ny_k
     string sess_detail = sess_major + "/OFF"
     string suf         = in_sb ? "/SB" : (in_macros ? "/MAC" : "")
     if in_ny_kz
-        sess_major  := "NY"
-        sess_detail := "NY-AM" + suf
+        sess_major := "NY", sess_detail := "NY-AM" + suf
     else if in_nypm_kz
-        sess_major  := "NY"
-        sess_detail := "NY-PM" + suf
+        sess_major := "NY", sess_detail := "NY-PM" + suf
     else if in_ldnc_kz
-        sess_major  := "NY"
-        sess_detail := "LDNC" + suf
+        sess_major := "NY", sess_detail := "LDNC" + suf
     else if in_ldn_kz
-        sess_major  := "LDN"
-        sess_detail := "LDN" + suf
+        sess_major := "LDN", sess_detail := "LDN" + suf
     else if in_asia_kz
-        sess_major  := "ASIA"
-        sess_detail := "ASIA"
+        sess_major := "ASIA", sess_detail := "ASIA"
     else if in_sb or in_macros
         sess_detail := sess_major + (in_sb ? "/SB" : "/MAC")
     [sess_major, sess_detail]
@@ -507,8 +484,7 @@ f_get_session_tags(int ny_min_day, bool in_asia_kz, bool in_ldn_kz, bool in_ny_k
 var bool pwh_sw = false
 var bool pwl_sw = false
 if new_week
-    pwh_sw := false
-    pwl_sw := false
+    pwh_sw := false, pwl_sw := false
 
 var float cur_d_h  = na
 var int   cur_d_ht = na
@@ -523,23 +499,13 @@ var bool  pdl_sw   = false
 
 if bar_index == 0 or new_day
     if new_day and not na(cur_d_h)
-        pd_h   := cur_d_h
-        pd_ht  := cur_d_ht
-        pd_l   := cur_d_l
-        pd_lt  := cur_d_lt
-        pdh_sw := false
-        pdl_sw := false
-    cur_d_h  := high
-    cur_d_ht := time
-    cur_d_l  := low
-    cur_d_lt := time
+        pd_h := cur_d_h, pd_ht := cur_d_ht, pd_l := cur_d_l, pd_lt := cur_d_lt, pdh_sw := false, pdl_sw := false
+    cur_d_h := high, cur_d_ht := time, cur_d_l := low, cur_d_lt := time
 else
     if high > cur_d_h
-        cur_d_h  := high
-        cur_d_ht := time
+        cur_d_h := high, cur_d_ht := time
     if low < cur_d_l
-        cur_d_l  := low
-        cur_d_lt := time
+        cur_d_l := low, cur_d_lt := time
 
 float act_pdh   = na(pd_h)  ? d_ph_sec : pd_h
 int   act_pdh_t = na(pd_ht) ? t_40     : pd_ht
@@ -554,13 +520,9 @@ var int   maj_lt  = na
 var bool  maj_l_s = true
 
 if not na(maj_ph)
-    maj_h   := maj_ph
-    maj_ht  := maj_piv_t
-    maj_h_s := false
+    maj_h := maj_ph, maj_ht := maj_piv_t, maj_h_s := false
 if not na(maj_pl)
-    maj_l   := maj_pl
-    maj_lt  := maj_piv_t
-    maj_l_s := false
+    maj_l := maj_pl, maj_lt := maj_piv_t, maj_l_s := false
 
 type LiqNode
     float price
@@ -591,13 +553,10 @@ var float prev_crt_l = na
 
 if bar_index == 0 or is_new_crt
     if is_new_crt and not na(cur_crt_h)
-        prev_crt_h := cur_crt_h
-        prev_crt_l := cur_crt_l
-    cur_crt_h := high
-    cur_crt_l := low
+        prev_crt_h := cur_crt_h, prev_crt_l := cur_crt_l
+    cur_crt_h := high, cur_crt_l := low
 else
-    cur_crt_h := math.max(cur_crt_h, high)
-    cur_crt_l := math.min(cur_crt_l, low)
+    cur_crt_h := math.max(cur_crt_h, high), cur_crt_l := math.min(cur_crt_l, low)
 
 f_track_sess_erl(bool in_s, int cur_td, ErlSnap snap, int slot) =>
     var bool  prev_in_s = false
@@ -631,15 +590,9 @@ f_track_sess_erl(bool in_s, int cur_td, ErlSnap snap, int slot) =>
     if hit_l
         l_sw := true
     prev_in_s := in_s
-    snap.live_a.set(slot, in_s)
-    snap.hsw_a.set(slot, h_sw)
-    snap.lsw_a.set(slot, l_sw)
-    snap.hp_a.set(slot, done_h)
-    snap.lp_a.set(slot, done_l)
-    snap.eh_a.set(slot, hit_h)
-    snap.el_a.set(slot, hit_l)
-    snap.ht_a.set(slot, done_ht)
-    snap.lt_a.set(slot, done_lt)
+    snap.live_a.set(slot, in_s), snap.hsw_a.set(slot, h_sw), snap.lsw_a.set(slot, l_sw)
+    snap.hp_a.set(slot, done_h), snap.lp_a.set(slot, done_l), snap.eh_a.set(slot, hit_h)
+    snap.el_a.set(slot, hit_l), snap.ht_a.set(slot, done_ht), snap.lt_a.set(slot, done_lt)
     done_td
 
 f_check_int_sweep(array<LiqNode> arr, bool is_high, float bh, float bl) =>
@@ -654,8 +607,7 @@ f_check_int_sweep(array<LiqNode> arr, bool is_high, float bh, float bl) =>
             if swp
                 hit := true
                 if na(p_o) or (is_high ? nd.price > p_o : nd.price < p_o)
-                    p_o := nd.price
-                    t_o := nd.start_t
+                    p_o := nd.price, t_o := nd.start_t
                 arr.remove(i)
     [hit, p_o, t_o]
 
@@ -674,16 +626,14 @@ f_smt_push_draw(array<line> lns, array<label> lbs, line ln, label lb) =>
                 line.delete(old_ln)
             if not na(old_lb)
                 label.delete(old_lb)
-        lns.push(ln)
-        lbs.push(lb)
+        lns.push(ln), lbs.push(lb)
     true
 
 f_smt_del_draw(array<line> lns, array<label> lbs, line ln, label lb) =>
     if not na(ln)
         int idx = lns.indexof(ln)
         if idx >= 0
-            lns.remove(idx)
-            lbs.remove(idx)
+            lns.remove(idx), lbs.remove(idx)
         line.delete(ln)
     if not na(lb)
         label.delete(lb)
@@ -708,24 +658,13 @@ type SmtSide
     label  lb                = na
 
 method reset_cyc(SmtSide this, bool clear_hist, bool clear_draw) =>
-    this.active    := false
-    this.confirmed := false
-    this.status    := ""
-    this.deep_hit  := false
-    this.psp_armed := false
+    this.active := false, this.confirmed := false, this.status := "", this.deep_hit := false, this.psp_armed := false
     if clear_hist
-        this.invalid           := true
-        this.last_valid_bar    := na
-        this.last_valid_status := ""
+        this.invalid := true, this.last_valid_bar := na, this.last_valid_status := ""
     else
-        this.invalid      := false
-        this.ss_hit       := false
-        this.psp_bar      := na
-        this.psp_lead_idx := -1
-        this.psp_lag_idx  := -1
+        this.invalid := false, this.ss_hit := false, this.psp_bar := na, this.psp_lead_idx := -1, this.psp_lag_idx := -1
     if clear_draw
-        this.ln := na
-        this.lb := na
+        this.ln := na, this.lb := na
     true
 
 type TriadCycle
@@ -776,32 +715,18 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
 
         if na(this.cq_h0) or is_new
             if is_new and not na(this.cq_h0)
-                this.pq_h0   := this.cq_h0
-                this.pq_h0_t := this.cq_h0_t
-                this.pq_l0   := this.cq_l0
-                this.pq_l0_t := this.cq_l0_t
-                this.pq_h1   := this.cq_h1
-                this.pq_l1   := this.cq_l1
-                this.pq_h2   := this.cq_h2
-                this.pq_l2   := this.cq_l2
+                this.pq_h0 := this.cq_h0, this.pq_h0_t := this.cq_h0_t, this.pq_l0 := this.cq_l0, this.pq_l0_t := this.cq_l0_t
+                this.pq_h1 := this.cq_h1, this.pq_l1 := this.cq_l1, this.pq_h2 := this.cq_h2, this.pq_l2 := this.cq_l2
             this.cyc_start_t := time
-            this.cq_h0   := h0
-            this.cq_h0_t := time
-            this.cq_l0   := l0
-            this.cq_l0_t := time
-            this.cq_h1   := s1_ok ? h1 : na
-            this.cq_l1   := s1_ok ? l1 : na
-            this.cq_h2   := (is_triad and s2_ok) ? h2 : na
-            this.cq_l2   := (is_triad and s2_ok) ? l2 : na
-            this.bear.reset_cyc(false, true)
-            this.bull.reset_cyc(false, true)
+            this.cq_h0 := h0, this.cq_h0_t := time, this.cq_l0 := l0, this.cq_l0_t := time
+            this.cq_h1 := s1_ok ? h1 : na, this.cq_l1 := s1_ok ? l1 : na
+            this.cq_h2 := (is_triad and s2_ok) ? h2 : na, this.cq_l2 := (is_triad and s2_ok) ? l2 : na
+            this.bear.reset_cyc(false, true), this.bull.reset_cyc(false, true)
         else
             if h0 > this.cq_h0
-                this.cq_h0   := h0
-                this.cq_h0_t := time
+                this.cq_h0 := h0, this.cq_h0_t := time
             if l0 < this.cq_l0
-                this.cq_l0   := l0
-                this.cq_l0_t := time
+                this.cq_l0 := l0, this.cq_l0_t := time
             if s1_ok
                 this.cq_h1 := na(this.cq_h1) ? h1 : math.max(this.cq_h1, h1)
                 this.cq_l1 := na(this.cq_l1) ? l1 : math.min(this.cq_l1, l1)
@@ -871,12 +796,7 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                             float hl_c = f_pick3(hold_idx, c0, c1, c2)
                             float hl_e = f_pick3(hold_idx, e0, e1, e2)
                             if is_bull ? (sw_c > sw_o and hl_c < hl_o) : (sw_c < sw_o and hl_c > hl_o)
-                                sd.psp_armed    := true
-                                sd.psp_bar      := psp_clk
-                                sd.psp_lead_idx := swp_idx
-                                sd.psp_lag_idx  := hold_idx
-                                sd.psp_lead_ext := sw_e
-                                sd.psp_lag_ext  := hl_e
+                                sd.psp_armed := true, sd.psp_bar := psp_clk, sd.psp_lead_idx := swp_idx, sd.psp_lag_idx := hold_idx, sd.psp_lead_ext := sw_e, sd.psp_lag_ext := hl_e
 
                     if n_sw == 2 and is_triad
                         if en_smt_break
@@ -903,17 +823,13 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                 if do_inval
                     sd.reset_cyc(true, false)
                     if allow_vis and not na(sd.ln)
-                        upd_bull := upd_bull or is_bull
-                        upd_bear := upd_bear or not is_bull
+                        upd_bull := upd_bull or is_bull, upd_bear := upd_bear or not is_bull
                         if rm_inval_smt
                             f_smt_del_draw(hist_lns, hist_lbs, sd.ln, sd.lb)
-                            sd.ln := na
-                            sd.lb := na
+                            sd.ln := na, sd.lb := na
                         else
-                            line.set_style(sd.ln, line.style_dotted)
-                            line.set_color(sd.ln, color.new(s_col, 65))
-                            label.set_textcolor(sd.lb, color.new(s_col, 65))
-                            label.set_text(sd.lb, "x SMT " + tag)
+                            line.set_style(sd.ln, line.style_dotted), line.set_color(sd.ln, color.new(s_col, 65))
+                            label.set_textcolor(sd.lb, color.new(s_col, 65)), label.set_text(sd.lb, "x SMT " + tag)
                 else if ranges_ok and n_sw >= 1 and not sd.invalid
                     string prev_st   = sd.status
                     bool   prev_conf = sd.confirmed
@@ -922,11 +838,9 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                             sd.status := cand_st
                     else if sd.status != "SS ✓" and sd.status != "SMT BRK"
                         sd.status := cand_st
-                    sd.active    := true
-                    sd.confirmed := sd.status != "CLOSE PROX" and sd.status != ""
+                    sd.active := true, sd.confirmed := sd.status != "CLOSE PROX" and sd.status != ""
                     if sd.confirmed
-                        sd.last_valid_bar    := bar_index
-                        sd.last_valid_status := sd.status
+                        sd.last_valid_bar := bar_index, sd.last_valid_status := sd.status
 
                     if allow_vis
                         bool   status_changed = sd.status != prev_st or sd.confirmed != prev_conf
@@ -936,22 +850,18 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                         bool   did_upd        = false
                         if na(sd.ln)
                             if draw_s and not na(pq0_t) and not na(cq0_t)
-                                sd.ln   := line.new(pq0_t, pq0, cq0_t, cq0, xloc=xloc.bar_time, color=st_col, width=1, style=line.style_solid)
-                                sd.lb   := f_lb(cq0_t, cq0, st_txt, is_bull ? label.style_label_up : label.style_label_down, st_col)
+                                sd.ln := line.new(pq0_t, pq0, cq0_t, cq0, xloc=xloc.bar_time, color=st_col, width=1, style=line.style_solid)
+                                sd.lb := f_lb(cq0_t, cq0, st_txt, is_bull ? label.style_label_up : label.style_label_down, st_col)
                                 f_smt_push_draw(hist_lns, hist_lbs, sd.ln, sd.lb)
                                 did_upd := true
                         else if ext_changed or status_changed
                             if ext_changed
-                                line.set_xy2(sd.ln, cq0_t, cq0)
-                                label.set_xy(sd.lb, cq0_t, cq0)
+                                line.set_xy2(sd.ln, cq0_t, cq0), label.set_xy(sd.lb, cq0_t, cq0)
                             if status_changed
-                                line.set_color(sd.ln, st_col)
-                                label.set_textcolor(sd.lb, st_col)
-                                label.set_text(sd.lb, st_txt)
+                                line.set_color(sd.ln, st_col), label.set_textcolor(sd.lb, st_col), label.set_text(sd.lb, st_txt)
                             did_upd := true
                         if did_upd
-                            upd_bull := upd_bull or is_bull
-                            upd_bear := upd_bear or not is_bull
+                            upd_bull := upd_bull or is_bull, upd_bear := upd_bear or not is_bull
 
     [upd_bull, upd_bear]
 
@@ -989,15 +899,13 @@ f_resolve_smt_overlap(bool is_bull) =>
     for i = 0 to 2
         SmtSide s = sds.get(i)
         if s.active and not na(s.lb)
-            label.set_xy(s.lb, ts.get(i), ps.get(i))
-            label.set_style(s.lb, s_ctr)
+            label.set_xy(s.lb, ts.get(i), ps.get(i)), label.set_style(s.lb, s_ctr)
 
     if c41 or c49 or c19
         label.set_style(c41 or c49 ? sd4.lb : sd1.lb, s_lft)
         label.set_style(c41 ? (c49 and c19 ? sd9.lb : sd1.lb) : sd9.lb, s_rgt)
         if c41 and c49 and c19
-            label.set_xy(sd1.lb, t1, p1 + (is_bull ? (-atr_eff * 0.22) : (atr_eff * 0.22)))
-            label.set_style(sd1.lb, s_ctr)
+            label.set_xy(sd1.lb, t1, p1 + (is_bull ? (-atr_eff * 0.22) : (atr_eff * 0.22))), label.set_style(sd1.lb, s_ctr)
     true
 
 get_smt_confluence(bool is_bull) =>
@@ -1011,15 +919,13 @@ get_smt_confluence(bool is_bull) =>
                     string     tag = ti == 0 ? " (4H)" : (ti == 1 ? " (1H)" : " (90m)")
                     SmtSide    sd  = is_bull ? st.bull : st.bear
                     if pass == 0 and sd.confirmed
-                        res     := sd.status + tag
-                        is_conf := true
+                        res := sd.status + tag, is_conf := true
                     else if pass == 1 and not na(sd.last_valid_bar) and sd.last_valid_status != "" and (bar_index - sd.last_valid_bar) <= smt_window
-                        res     := sd.last_valid_status + tag
-                        is_conf := true
+                        res := sd.last_valid_status + tag, is_conf := true
     [res, is_conf]
 
 // ============================================================================
-// 6. NARASI, TARGET TP (HYBRID DOL + STDDEV) & LIMIT ENTRY
+// 6. NARASI, TARGET TP (HYBRID DOL + STDDEV) & LIMIT ENTRY (+ tCISD/iFVG BUF)
 // ============================================================================
 f_resolve_narr_dol(bool is_bull, float ref_p, float min_dist, bool has_erl, bool has_irl, float erl_p, string erl_tag, float opp_irl_p, string irl_tag) =>
     bool   erl_ok  = not na(erl_p)     and (is_bull ? (erl_p - ref_p)     : (ref_p - erl_p))     >= min_dist
@@ -1054,8 +960,7 @@ f_resolve_narr_dol(bool is_bull, float ref_p, float min_dist, bool has_erl, bool
     float  dol_p   = use_irl ? opp_irl_p : (use_erl ? erl_p   : na)
     string dol_tag = use_irl ? irl_tag   : (use_erl ? erl_tag : "")
     if na(dol_p)
-        narr_s  := ""
-        dol_tag := ""
+        narr_s := "", dol_tag := ""
     [narr_s, dol_p, dol_tag]
 
 f_calc_targets(bool is_bull, float ent_p, float sl_p, float mss_lvl, float leg_rng, float dol_p, string dol_tag, float obs_p, float day_h, float day_l, float adr_v, float eng_atr) =>
@@ -1071,10 +976,7 @@ f_calc_targets(bool is_bull, float ent_p, float sl_p, float mss_lvl, float leg_r
     bool   has_dol_obs = false
 
     if tp_mode == "CRT Opposite Range" and not na(prev_crt_h) and not na(prev_crt_l)
-        tp1_p  := (prev_crt_h + prev_crt_l) * 0.5
-        tp2_p  := is_bull ? prev_crt_h : prev_crt_l
-        t1_lbl := "TP1 50%"
-        t2_lbl := "TP2 CRT"
+        tp1_p := (prev_crt_h + prev_crt_l) * 0.5, tp2_p := is_bull ? prev_crt_h : prev_crt_l, t1_lbl := "TP1 50%", t2_lbl := "TP2 CRT"
     else if tp_mode == "Hybrid (DOL + StdDev)" and not na(dol_p) and sl_d > 0
         float rr_dol         = (is_bull ? (dol_p - ent_p) : (ent_p - dol_p)) / sl_d
         bool  near_sd1       = math.abs(dol_p - sd1_p) <= leg_rng * 0.35
@@ -1083,35 +985,29 @@ f_calc_targets(bool is_bull, float ent_p, float sl_p, float mss_lvl, float leg_r
         bool  dol_before_sd2 = is_bull ? (dol_p < sd2_p) : (dol_p > sd2_p)
 
         if near_sd1
-            tp1_p  := dol_p
-            t1_lbl := "TP1 " + dol_tag + "≈SD ★"
-            tp2_p  := is_bull ? math.max(sd2_p, dol_p + leg_rng * 0.5) : math.min(sd2_p, dol_p - leg_rng * 0.5)
+            tp1_p := dol_p, t1_lbl := "TP1 " + dol_tag + "≈SD ★"
+            tp2_p := is_bull ? math.max(sd2_p, dol_p + leg_rng * 0.5) : math.min(sd2_p, dol_p - leg_rng * 0.5)
             t2_lbl := tp2_p != sd2_p ? "TP2 Ext" : d_t2
         else if near_sd2
-            tp2_p  := dol_p
-            t2_lbl := "TP2 " + dol_tag + "≈SD ★"
+            tp2_p := dol_p, t2_lbl := "TP2 " + dol_tag + "≈SD ★"
         else if dol_before_sd1 and rr_dol >= min_rr
-            tp1_p  := dol_p
-            t1_lbl := "TP1 " + dol_tag
+            tp1_p := dol_p, t1_lbl := "TP1 " + dol_tag
         else if dol_before_sd1 and rr_dol < min_rr
             has_dol_obs := true
         else if not dol_before_sd1 and (dol_before_sd2 or rr_dol <= max_dol_rr)
-            tp2_p  := dol_p
-            t2_lbl := "TP2 " + dol_tag
+            tp2_p := dol_p, t2_lbl := "TP2 " + dol_tag
 
     if sl_d > 0
         if max_tp1_rr > 0
             float tp1_cap_p = is_bull ? (ent_p + sl_d * max_tp1_rr) : (ent_p - sl_d * max_tp1_rr)
             if is_bull ? (tp1_p > tp1_cap_p) : (tp1_p < tp1_cap_p)
-                tp1_p  := tp1_cap_p
-                t1_lbl := "TP1 Cap " + str.tostring(max_tp1_rr, "0.##") + "R"
+                tp1_p := tp1_cap_p, t1_lbl := "TP1 Cap " + str.tostring(max_tp1_rr, "0.##") + "R"
         if max_tp2_rr > 0
             float cur_rr1        = (is_bull ? (tp1_p - ent_p) : (ent_p - tp1_p)) / sl_d
             float eff_max_tp2_rr = math.max(max_tp2_rr, cur_rr1 + 0.5)
             float tp2_cap_p      = is_bull ? (ent_p + sl_d * eff_max_tp2_rr) : (ent_p - sl_d * eff_max_tp2_rr)
             if is_bull ? (tp2_p > tp2_cap_p) : (tp2_p < tp2_cap_p)
-                tp2_p  := tp2_cap_p
-                t2_lbl := "TP2 Cap " + str.tostring(eff_max_tp2_rr, "0.##") + "R"
+                tp2_p := tp2_cap_p, t2_lbl := "TP2 Cap " + str.tostring(eff_max_tp2_rr, "0.##") + "R"
         if is_bull ? (tp2_p < tp1_p) : (tp2_p > tp1_p)
             tp2_p := tp1_p
 
@@ -1119,11 +1015,9 @@ f_calc_targets(bool is_bull, float ent_p, float sl_p, float mss_lvl, float leg_r
         float adr_cap = is_bull ? (day_l + adr_v) : (day_h - adr_v)
         if is_bull ? (adr_cap > ent_p) : (adr_cap < ent_p)
             if is_bull ? (tp2_p > adr_cap) : (tp2_p < adr_cap)
-                tp2_p  := adr_cap
-                t2_lbl += " (ADR)"
+                tp2_p := adr_cap, t2_lbl += " (ADR)"
             if is_bull ? (tp1_p > adr_cap) : (tp1_p < adr_cap)
-                tp1_p  := adr_cap
-                t1_lbl += " (ADR)"
+                tp1_p := adr_cap, t1_lbl += " (ADR)"
             if is_bull ? (tp2_p < tp1_p) : (tp2_p > tp1_p)
                 tp2_p := tp1_p
 
@@ -1140,20 +1034,14 @@ f_fvg_target_price(bool is_bull, float close_p, float sl_p, float fvg_top, float
     string tag = "FVG"
     if fvg_entry_lvl == "OTE (0.65)"
         float ote = sl_p + (close_p - sl_p) * 0.35
-        bool  ok  = is_bull ? (ote < close_p and ote > sl_p) : (ote > close_p and ote < sl_p)
-        if ok
-            res := ote
-            tag := "OTE"
+        if is_bull ? (ote < close_p and ote > sl_p) : (ote > close_p and ote < sl_p)
+            res := ote, tag := "OTE"
     else if not na(fvg_top) and not na(fvg_bot)
-        if fvg_entry_lvl == "Outer Edge"
-            res := is_bull ? fvg_top : fvg_bot
-            tag := "FVG"
-        else
-            res := (fvg_top + fvg_bot) * 0.5
-            tag := "FVG50"
+        res := fvg_entry_lvl == "Outer Edge" ? (is_bull ? fvg_top : fvg_bot) : ((fvg_top + fvg_bot) * 0.5)
+        tag := fvg_entry_lvl == "Outer Edge" ? "FVG" : "FVG50"
     [res, tag]
 
-f_pick_limit_entry(bool is_bull, float close_p, float sl_p, float fvg_top, float fvg_bot, bool cisd_ok, float cisd_p, bool ifvg_ok, float ifvg_p, float mss_p) =>
+f_pick_limit_entry(bool is_bull, float close_p, float sl_p, float fvg_top, float fvg_bot, bool cisd_ok, float cisd_p, bool ifvg_ok, float ifvg_p, float mss_p, float conf_ent_buf) =>
     bool   is_only  = entry_prio == "tCISD / iFVG Saja (Tanpa FVG)"
     bool   cisd_1st = is_only or entry_prio == "tCISD / iFVG Dulu"
     float  ent_p    = is_only ? na : (close_p + sl_p) * 0.5
@@ -1167,10 +1055,19 @@ f_pick_limit_entry(bool is_bull, float close_p, float sl_p, float fvg_top, float
             ent_p := cp
             e_src := st == 0 ? "tCISD" : (st == 1 ? "iFVG" : (st == 2 ? fvg_tag : "MSS"))
             break
+    if (e_src == "tCISD" or e_src == "iFVG") and conf_ent_buf > 0 and not na(ent_p)
+        if is_bull
+            float max_lim = close_p - syminfo.mintick
+            if max_lim > ent_p
+                ent_p := math.min(ent_p + conf_ent_buf, max_lim)
+        else
+            float min_lim = close_p + syminfo.mintick
+            if min_lim < ent_p
+                ent_p := math.max(ent_p - conf_ent_buf, min_lim)
     [ent_p, e_src]
 
 // ============================================================================
-// 7. UDT STATE: SWEEP EVENT POOL, TF ENGINE, PROPOSAL, ACTIVE TRADE & STATS
+// 7. UDT STATE: SWEEP EVENT POOL, TF ENGINE, PROPOSAL, ACTIVE PLAN & QBOX
 // ============================================================================
 type CandidateState
     bool   act           = false
@@ -1185,27 +1082,11 @@ type CandidateState
     int    last_irl_trig = -100
 
 method reset(CandidateState this) =>
-    this.act    := false
-    this.lvl    := na
-    this.lvl_t  := na
-    this.inv_e  := na
-    this.src    := ""
-    this.bar    := na
-    this.ext    := na
-    this.cisd_o := na
-    this.cisd_b := na
+    this.act := false, this.lvl := na, this.lvl_t := na, this.inv_e := na, this.src := "", this.bar := na, this.ext := na, this.cisd_o := na, this.cisd_b := na
     true
 
 method arm(CandidateState this, float lvl_p, int lvl_tm, float inv_edge, string source, int cur_idx, float ext_p, float c_o, int c_b) =>
-    this.act    := true
-    this.lvl    := lvl_p
-    this.lvl_t  := lvl_tm
-    this.inv_e  := inv_edge
-    this.src    := source
-    this.bar    := cur_idx
-    this.ext    := ext_p
-    this.cisd_o := c_o
-    this.cisd_b := c_b
+    this.act := true, this.lvl := lvl_p, this.lvl_t := lvl_tm, this.inv_e := inv_edge, this.src := source, this.bar := cur_idx, this.ext := ext_p, this.cisd_o := c_o, this.cisd_b := c_b
     true
 
 type SweepEvent
@@ -1297,12 +1178,6 @@ type TfEngine
     array<int>     t_buf      = na
     array<LiqNode> int_hi_arr  = na
     array<LiqNode> int_lo_arr  = na
-    array<LiqNode> hrlr_hi_arr = na
-    array<LiqNode> hrlr_lo_arr = na
-    array<LiqNode> sw_hi_hist  = na
-    array<LiqNode> sw_lo_hist  = na
-    array<LiqNode> lrlr_hi_arr = na
-    array<LiqNode> lrlr_lo_arr = na
     float          last_mss_sh     = na
     int            last_mss_sh_t   = na
     int            last_mss_sh_idx = na
@@ -1336,9 +1211,6 @@ f_new_tf_engine(int tf_sec, string tf_lbl) =>
          tf_sec = tf_sec, tf_ms = tf_sec * 1000, tf_lbl = tf_lbl,
          h_buf = array.new<float>(), l_buf = array.new<float>(), t_buf = array.new<int>(),
          int_hi_arr = array.new<LiqNode>(), int_lo_arr = array.new<LiqNode>(),
-         hrlr_hi_arr = array.new<LiqNode>(), hrlr_lo_arr = array.new<LiqNode>(),
-         sw_hi_hist = array.new<LiqNode>(), sw_lo_hist = array.new<LiqNode>(),
-         lrlr_hi_arr = array.new<LiqNode>(), lrlr_lo_arr = array.new<LiqNode>(),
          bc_cand = CandidateState.new(), sc_cand = CandidateState.new(),
          b_pend = PendingSetup.new(), s_pend = PendingSetup.new()
      )
@@ -1371,7 +1243,6 @@ type TradeProposal
     string       t1_lbl      = ""
     string       t2_lbl      = ""
     string       warn_tag    = ""
-    string       liq_ctx     = ""
     PendingSetup src         = na
     string       sess_major  = "NY"
     string       sess_detail = "NY"
@@ -1408,90 +1279,55 @@ type TradeVis
     label lb_tp1  = na
     line  ln_tp2  = na
     label lb_tp2  = na
-    box   bx_sl   = na
-    box   bx_tp   = na
     label lb_sig  = na
     label lb_in   = na
     label lb_end  = na
 
-type ActiveTrade
-    bool     active        = false
-    string   status        = "STANDBY"
-    string   ent_id        = ""
-    int      closed_at_ord = 0
-    bool     is_bull       = true
-    int      mss_tf_sec    = 0
-    string   mss_tf        = ""
-    string   sw_src        = ""
-    int      sw_tf_sec     = 0
-    string   sw_tf         = ""
-    int      sw_gen_id     = 0
-    string   rank          = ""
-    string   smt_cat       = "No SMT"
-    string   sess_major    = "NY"
-    string   sess_detail   = "NY"
-    string   ent_src       = ""
-    string   t1_tag        = ""
-    string   t2_tag        = ""
-    string   liq_ctx       = ""
-    string   sig_base_txt  = ""
-    int      ord_bar       = na
-    float    entry         = na
-    float    sl_orig       = na
-    float    sl            = na
-    float    sl_d          = 0.0
-    float    risk_cash     = 0.0
-    float    tp1           = na
-    float    tp2           = na
-    float    rr1           = 0.0
-    float    rr2           = 0.0
-    bool     tp1_hit       = false
-    bool     be_moved      = false
-    bool     fill_recorded = false
-    TradeVis vis           = na
+type ActivePlan
+    bool     exists       = false
+    string   status       = "STANDBY"
+    bool     is_bull      = true
+    int      mss_tf_sec   = 0
+    string   mss_tf       = ""
+    string   badge        = ""
+    string   sw_src       = ""
+    int      sw_tf_sec    = 0
+    string   sw_tf        = ""
+    int      sw_gen_id    = 0
+    string   rank         = ""
+    int      score        = 0
+    string   sw_tag       = ""
+    string   narr         = "-"
+    string   conf         = ""
+    string   smt          = "-"
+    string   sess_tag     = ""
+    string   ent_src      = ""
+    string   dol_tag      = "-"
+    float    dol_p        = na
+    string   t1_tag       = ""
+    string   t2_tag       = ""
+    string   warn_tag     = ""
+    string   sig_base_txt = ""
+    int      bar          = na
+    float    entry        = na
+    float    sl           = na
+    float    sl_init      = na
+    float    tp1          = na
+    float    tp2          = na
+    float    rr1          = 0.0
+    float    rr2          = 0.0
+    bool     tp1_hit      = false
+    bool     be_moved     = false
+    TradeVis vis          = na
 
-method reset_idle(ActiveTrade this) =>
-    this.vis           := na
-    this.active        := false
-    this.status        := "STANDBY"
-    this.ent_id        := ""
-    this.tp1_hit       := false
-    this.be_moved      := false
-    this.fill_recorded := false
+method is_protected(ActivePlan this) =>
+    protect_active and this.exists and (this.status == "FILLED ✓" or this.status == "ACTIVE (MKT)" or this.status == "BE (1:1 R)" or this.status == "TP1 HIT (BE)" or this.status == "TP1 HIT (HOLD)")
+
+method reset_idle(ActivePlan this) =>
+    this.vis := na, this.exists := false, this.status := "STANDBY", this.tp1_hit := false, this.be_moved := false
     true
 
-type BucketStats
-    int   cnt  = 0
-    int   wins = 0
-    float net  = 0.0
-
-method record(BucketStats this, bool is_win, float r_val) =>
-    this.cnt  += 1
-    this.wins += is_win ? 1 : 0
-    this.net  += r_val
-    true
-
-type BacktestStats
-    int    n_signals            = 0
-    int    n_filled             = 0
-    int    n_missed             = 0
-    int    n_expired            = 0
-    int    n_inval              = 0
-    int    n_upgraded           = 0
-    int    n_hrlr_blk           = 0
-    int    n_lrlr_blk           = 0
-    int    n_tp1_plus           = 0
-    int    n_tp2                = 0
-    int    n_be                 = 0
-    int    n_sl                 = 0
-    float  gross_win_r          = 0.0
-    float  gross_loss_r         = 0.0
-    float  net_r                = 0.0
-    float  peak_r               = 0.0
-    float  max_dd_r             = 0.0
-    int    cur_loss_streak      = 0
-    int    max_loss_streak      = 0
-    string     last_sig_str   = "-"
+type TrigState
     int        next_sw_gen_id = 0
     int        next_vis_id    = 0
     array<int> filled_gen_ids = na
@@ -1500,12 +1336,6 @@ f_new_ev_pool() =>
     array<SweepEvent> a = array.new<SweepEvent>()
     for i = 0 to 11
         a.push(SweepEvent.new())
-    a
-
-f_new_bkt_arr() =>
-    array<BucketStats> a = array.new<BucketStats>()
-    for i = 0 to 15
-        a.push(BucketStats.new())
     a
 
 var TfEngine eng_m1  = f_new_tf_engine(60,  "M1")
@@ -1519,13 +1349,34 @@ var CandidateState bc_irl_cand = CandidateState.new()
 var CandidateState sc_irl_cand = CandidateState.new()
 
 var array<SweepEvent> ev_pool = f_new_ev_pool()
-var ActiveTrade   tr = ActiveTrade.new()
-var BacktestStats bt = BacktestStats.new(filled_gen_ids = array.new<int>())
-var array<TradeVis> vis_ring = array.new<TradeVis>()
-var array<BucketStats> bkt_arr = f_new_bkt_arr()
+var ActivePlan        plan    = ActivePlan.new()
+var TrigState         ts      = TrigState.new(filled_gen_ids = array.new<int>())
+var array<TradeVis>   vis_ring = array.new<TradeVis>()
+
+type QuarterSeg
+    int   t0 = na
+    int   t1 = na
+    int   qn = 1
+    float qh = na
+    float ql = na
+    box   bx = na
+    line  vl = na
+
+type QBoxState
+    array<QuarterSeg> ring       = na
+    int               prev_q_key = -1
+    float             pq_hi      = na
+    float             pq_lo      = na
+    int               pq_t0      = na
+    line              hl_h       = na
+    line              hl_l       = na
+    label             lb_h       = na
+    label             lb_l       = na
+
+var QBoxState qbox = QBoxState.new(ring = array.new<QuarterSeg>())
 
 // ============================================================================
-// 8. DEFERRED DRAWING HELPERS (RING-BUFFER) & TRUE BE / LIFECYCLE
+// 8. LIVE PLAN DRAWING (RING-BUFFER), TRUE BE & LIFECYCLE
 // ============================================================================
 f_delete_vis(TradeVis v) =>
     if not na(v)
@@ -1535,18 +1386,12 @@ f_delete_vis(TradeVis v) =>
         for lb in array.from(v.lb_sw, v.lb_cisd, v.lb_ifvg, v.lb_mss, v.lb_ent, v.lb_sl, v.lb_tp1, v.lb_tp2, v.lb_sig, v.lb_in, v.lb_end)
             if not na(lb)
                 label.delete(lb)
-        if not na(v.bx_sl)
-            box.delete(v.bx_sl)
-        if not na(v.bx_tp)
-            box.delete(v.bx_tp)
     true
 
 f_push_vis_ring(TradeVis v) =>
-    int eff_trade_vis = annot_mode == "Full Classic (~42 Trade)" ? math.min(max_trade_vis, 38) : max_trade_vis
-    if eff_trade_vis > 0
-        while vis_ring.size() >= eff_trade_vis
-            TradeVis old_v = vis_ring.shift()
-            f_delete_vis(old_v)
+    if max_trade_vis > 0
+        while vis_ring.size() >= max_trade_vis
+            f_delete_vis(vis_ring.shift())
         vis_ring.push(v)
     true
 
@@ -1562,32 +1407,33 @@ f_remove_vis_from_ring(TradeVis v) =>
         f_delete_vis(v)
     true
 
-f_freeze_trade_drawings(ActiveTrade t, int end_t, bool move_right_lbls) =>
-    TradeVis v = t.vis
+f_freeze_plan_drawings(ActivePlan p, int end_t, string end_tag, color end_col) =>
+    TradeVis v = p.vis
     if not na(v)
         for ln in array.from(v.ln_ent, v.ln_sl, v.ln_tp1, v.ln_tp2)
             if not na(ln)
                 line.set_x2(ln, end_t)
-        if not na(v.bx_sl)
-            box.set_right(v.bx_sl, end_t)
-        if not na(v.bx_tp)
-            box.set_right(v.bx_tp, end_t)
-        if move_right_lbls
-            for li = 0 to 3
-                label lb = switch li
-                    0 => v.lb_ent
-                    1 => v.lb_sl
-                    2 => v.lb_tp1
-                    => v.lb_tp2
-                string txt = switch li
-                    0 => "ENT (" + t.ent_src + ")"
-                    1 => t.be_moved ? "BE" : "SL"
-                    2 => t.t1_tag
-                    => t.t2_tag
-                if not na(lb)
-                    label.set_x(lb, end_t)
-                    label.set_style(lb, label.style_label_right)
-                    label.set_text(lb, txt)
+        for li = 0 to 3
+            label lb = switch li
+                0 => v.lb_ent
+                1 => v.lb_sl
+                2 => v.lb_tp1
+                => v.lb_tp2
+            string txt = switch li
+                0 => "ENT (" + p.ent_src + ")"
+                1 => (p.be_moved or str.contains(end_tag, "BE")) ? "BE" : "SL"
+                2 => p.t1_tag
+                => p.t2_tag
+            if not na(lb)
+                label.set_x(lb, end_t), label.set_style(lb, label.style_label_right), label.set_text(lb, txt)
+        if end_tag != "" and in_window
+            float  end_y   = p.is_bull ? (high + atr_eff * 0.25) : (low - atr_eff * 0.25)
+            string end_sty = p.is_bull ? label.style_label_down : label.style_label_up
+            if end_tag == "HIT TP2 ✓" and not na(p.tp2)
+                end_y := p.tp2, end_sty := p.is_bull ? label.style_label_down : label.style_label_up
+            else if (str.contains(end_tag, "SL") or str.contains(end_tag, "BE")) and not na(p.sl)
+                end_y := p.sl, end_sty := p.is_bull ? label.style_label_up : label.style_label_down
+            v.lb_end := f_lb(end_t, end_y, end_tag, end_sty, end_col)
     true
 
 f_mtf_badge(TradeProposal prop, bool was_upg) =>
@@ -1596,224 +1442,8 @@ f_mtf_badge(TradeProposal prop, bool was_upg) =>
     string       core = sw_s == prop.mss_tf ? ("[" + prop.mss_tf + "]") : ("[" + prop.mss_tf + "←" + sw_s + "]")
     was_upg ? (core + " ↑UPG") : core
 
-f_bx(int x1, float y1, int x2, float y2, color c, string txt, string va) =>
-    box.new(x1, y1, x2, y2, xloc=xloc.bar_time, border_color=color.new(c, 55), border_width=1, bgcolor=color.new(c, 86), text=txt, text_size=font_sz, text_color=c, text_halign=text.align_right, text_valign=va)
-
-f_emit_trade_drawings(ActiveTrade t, BacktestStats b, TradeProposal prop, bool was_upg) =>
-    if annot_mode != "Stats Only (Tercepat)"
-        TradeVis v       = TradeVis.new()
-        b.next_vis_id   += 1
-        v.vis_id        := b.next_vis_id
-        PendingSetup ps  = prop.src
-        bool   bull      = prop.is_bull
-        string mtf       = prop.mss_tf
-        float  ep        = prop.entry
-        bool   is_packed = annot_mode == "Full Packed (~80 Trade)"
-        bool   is_classic = annot_mode == "Full Classic (~42 Trade)"
-        color  r_col     = prop.rank == "S" ? col_rank_s : (bull ? col_bull : col_bear)
-        string sw_t_lbl  = ps.sw_src == "ERL" ? ("ERL " + ps.sw_tf) : ps.sw_tf
-
-        if is_packed or is_classic
-            if show_swp_lbl and not na(ps.sw_t) and not na(ps.sw_lvl) and not na(ps.start_t)
-                int    x1_sw = math.max(ps.sw_t, first_bar_t)
-                int    x2_sw = math.max(ps.start_t, x1_sw)
-                color  sw_c  = ps.is_irl_tr ? col_entry : (ps.is_ts ? col_ts : col_trig)
-                string lb_t  = ps.is_irl_tr ? ("IRL Tap (" + irl_tf_in + ")") : (ps.sw_tag + " (" + ps.sw_src + " " + sw_t_lbl + ")")
-                v.ln_sw := f_ln(x1_sw, ps.sw_lvl, x2_sw, sw_c, line.style_dashed)
-                v.lb_sw := f_lb(x2_sw, ps.sw_lvl, lb_t, bull ? label.style_label_down : label.style_label_up, sw_c)
-
-            if show_conf_lbl
-                if ps.cisd_hit and not na(ps.cisd_t) and not na(ps.cisd_open) and not na(ps.cisd_hit_t)
-                    v.ln_cisd := f_ln(ps.cisd_t, ps.cisd_open, ps.cisd_hit_t, col_conf, line.style_dashed)
-                    v.lb_cisd := f_lb(ps.cisd_t, ps.cisd_open, "tCISD (" + mtf + ")", label.style_label_right, col_conf)
-                if ps.ifvg_hit and not na(ps.ifvg_t) and not na(ps.ifvg_lvl) and not na(ps.ifvg_hit_t)
-                    v.ln_ifvg := f_ln(ps.ifvg_t, ps.ifvg_lvl, ps.ifvg_hit_t, col_conf, line.style_dotted)
-                    v.lb_ifvg := f_lb(ps.ifvg_hit_t, ps.ifvg_lvl, "iFVG (" + mtf + ")", label.style_label_left, col_conf)
-
-            if show_mss_lbl and not na(ps.mss_t) and not na(ps.mss_lvl)
-                v.ln_mss := f_ln(ps.mss_t, ps.mss_lvl, time, r_col, line.style_dashed)
-                v.lb_mss := f_lb(ps.mss_t, ps.mss_lvl, "MSS (" + mtf + ")", label.style_label_right, r_col)
-
-        string badge  = f_mtf_badge(prop, was_upg)
-        string n_tag  = prop.narr != "" ? (" | " + prop.narr) : ""
-        string l_tag  = str.startswith(prop.liq_ctx, "LRLR_") ? " →LRLR" : (prop.liq_ctx == "HRLR_REJ" ? " HRLR✓" : "")
-        string w_suf  = prop.warn_tag != "" ? (" [" + prop.warn_tag + "]") : ""
-        string dir_tx = (bull ? "▲ [" + prop.rank + "] BUY " : "▼ [" + prop.rank + "] SELL ") + badge + " [" + prop.sess_detail + "]"
-        string base_s = dir_tx + n_tag + (prop.c_smt ? " +SMT" : "") + l_tag + w_suf
-        t.sig_base_txt := base_s
-
-        string dol_tt = not na(prop.dol_p) ? (prop.dol_tag + " @ " + f_px(prop.dol_p)) : "StdDev Only"
-        string tt = (
-             (bull ? "BUY " : "SELL ") + "[" + prop.rank + " " + str.tostring(prop.score) + "/5] " + badge + " " + prop.sw_lbl + "\n" +
-             "Session: " + prop.sess_detail + " (" + prop.sess_major + ")\n" +
-             "ENT (" + prop.ent_src + "): " + f_px(ep) + "\n" +
-             "SL: " + f_px(prop.sl) + "\n" +
-             prop.t1_lbl + ": " + f_px(prop.tp1) + " (1:" + str.tostring(prop.rr1, "0.0") + ")\n" +
-             prop.t2_lbl + ": " + f_px(prop.tp2) + " (1:" + str.tostring(prop.rr2, "0.0") + ")\n" +
-             "DOL: " + dol_tt + "\n" +
-             "Liq: " + (prop.liq_ctx != "" ? prop.liq_ctx : "STD") + "\n" +
-             "SMT: " + (prop.c_smt ? prop.smt_raw : "-") + " | Conf: " + prop.conf +
-             (prop.warn_tag != "" ? ("\nWarn: " + prop.warn_tag) : "")
-         )
-
-        float  sig_y   = bull ? (low - atr_eff * 0.12) : (high + atr_eff * 0.12)
-        string sig_sty = bull ? label.style_label_upper_right : label.style_label_lower_right
-        v.lb_sig := f_lb(time, sig_y, base_s, sig_sty, r_col, tt)
-
-        int init_r = time + bar_ms
-        if is_classic
-            for li = 0 to 3
-                float  yp  = li == 0 ? ep : (li == 1 ? prop.sl : (li == 2 ? prop.tp1 : prop.tp2))
-                color  lc  = li == 0 ? col_entry : (li == 1 ? col_bear : col_bull)
-                string ls  = li == 0 ? line.style_solid : (li == 3 ? line.style_dashed : line.style_dotted)
-                string lt  = li == 0 ? ("ENT (" + prop.ent_src + ")") : (li == 1 ? "SL" : (li == 2 ? prop.t1_lbl : prop.t2_lbl))
-                line   lo  = f_ln(time, yp, init_r, lc, ls)
-                label  bo  = f_lb(init_r, yp, lt, label.style_label_right, lc)
-                if li == 0
-                    v.ln_ent := lo
-                    v.lb_ent := bo
-                else if li == 1
-                    v.ln_sl := lo
-                    v.lb_sl := bo
-                else if li == 2
-                    v.ln_tp1 := lo
-                    v.lb_tp1 := bo
-                else
-                    v.ln_tp2 := lo
-                    v.lb_tp2 := bo
-        else
-            v.bx_sl := f_bx(time, math.max(ep, prop.sl),  init_r, math.min(ep, prop.sl),  col_bear, "SL", bull ? text.align_bottom : text.align_top)
-            v.bx_tp := f_bx(time, math.max(ep, prop.tp2), init_r, math.min(ep, prop.tp2), col_bull, "TP2 1:" + str.tostring(prop.rr2, "0.0"), bull ? text.align_top : text.align_bottom)
-            if is_packed
-                v.ln_tp1 := f_ln(time, prop.tp1, init_r, col_bull, line.style_dotted)
-
-        t.vis := v
-        f_push_vis_ring(v)
-    true
-
-f_finalize_unfilled(ActiveTrade t, BacktestStats b, string kind, string end_tag, color end_col) =>
-    if kind == "MISSED"
-        b.n_missed += 1
-    else if kind == "EXPIRED"
-        b.n_expired += 1
-    else
-        b.n_inval += 1
-
-    if annot_mode != "Stats Only (Tercepat)"
-        if show_unfilled
-            f_freeze_trade_drawings(t, time, annot_mode == "Full Classic (~42 Trade)")
-            float  end_y   = str.contains(end_tag, "SL") and not na(t.sl) ? t.sl : (t.is_bull ? (high + atr_eff * 0.25) : (low - atr_eff * 0.25))
-            string end_sty = str.contains(end_tag, "SL") ? (t.is_bull ? label.style_label_up : label.style_label_down) : (t.is_bull ? label.style_label_down : label.style_label_up)
-            label  end_lb  = f_lb(time, end_y, end_tag, end_sty, end_col)
-            if not na(t.vis)
-                t.vis.lb_end := end_lb
-        else
-            f_remove_vis_from_ring(t.vis)
-
-    t.reset_idle()
-    true
-
-f_fmt_r(float v, string fmt) =>
-    (v > 0 ? "+" : "") + str.tostring(v, fmt)
-
-f_settle_trade(ActiveTrade t, BacktestStats b, array<BucketStats> bkts, string outcome, float realized_r, bool is_tp1_plus, string lbl_override) =>
-    if outcome == "TP2"
-        b.n_tp2 += 1
-    else if outcome == "BE"
-        b.n_be += 1
-    else
-        b.n_sl += 1
-
-    if is_tp1_plus
-        b.n_tp1_plus += 1
-
-    b.net_r += realized_r
-    if realized_r >= 0
-        b.gross_win_r     += realized_r
-        b.cur_loss_streak := 0
-    else
-        b.gross_loss_r    += math.abs(realized_r)
-        b.cur_loss_streak += 1
-        b.max_loss_streak := math.max(b.max_loss_streak, b.cur_loss_streak)
-
-    if b.net_r > b.peak_r
-        b.peak_r := b.net_r
-    b.max_dd_r := math.max(b.max_dd_r, b.peak_r - b.net_r)
-
-    for k = 0 to 5
-        int bi = switch k
-            0 => t.rank == "S" ? 0 : (t.rank == "A" ? 1 : (t.rank == "B" ? 2 : 3))
-            1 => t.smt_cat == "SS ✓" ? 4 : (t.smt_cat == "SMT BRK" ? 5 : (t.smt_cat == "MANIP/SMT" ? 6 : 7))
-            2 => t.sess_major == "ASIA" ? 8 : (t.sess_major == "LDN" ? 9 : 10)
-            3 => t.mss_tf_sec == 900 ? 11 : (t.mss_tf_sec == 300 ? 12 : (t.mss_tf_sec == 180 ? 13 : -1))
-            4 => (t.sw_src == "Int" and t.sw_tf_sec > 0 and t.sw_tf_sec < t.mss_tf_sec) ? 14 : -1
-            => str.startswith(t.liq_ctx, "LRLR_") ? 15 : -1
-        if bi >= 0
-            BucketStats bkt_cur = bkts.get(bi)
-            bkt_cur.record(is_tp1_plus, realized_r)
-
-    if annot_mode != "Stats Only (Tercepat)"
-        f_freeze_trade_drawings(t, time, annot_mode == "Full Classic (~42 Trade)")
-        string r_txt   = f_fmt_r(realized_r, "0.0") + "R"
-        string tp_tag  = (tp1_qty_pct >= 100 ? "HIT TP1 ✓ " : "HIT TP2 ✓ ") + r_txt
-        string def_tag = outcome == "TP2" ? tp_tag : (outcome == "BE" ? ("HIT BE ✓ " + r_txt) : ("HIT SL ✗ " + r_txt))
-        string end_tag = lbl_override != "" ? (lbl_override + " " + r_txt) : def_tag
-        color  end_col = outcome == "TP2" ? col_bull : (outcome == "BE" ? col_entry : col_bear)
-        float  end_y   = outcome == "TP2" ? (tp1_qty_pct >= 100 ? t.tp1 : t.tp2) : (lbl_override == "REV" ? close : t.sl)
-        string end_sty = outcome == "TP2" ? (t.is_bull ? label.style_label_down : label.style_label_up) : (t.is_bull ? label.style_label_up : label.style_label_down)
-        label  end_lb  = f_lb(time, end_y, end_tag, end_sty, end_col)
-        if not na(t.vis)
-            t.vis.lb_end := end_lb
-
-    t.reset_idle()
-    true
-
-f_sum_closed_for_id(string target_id, int start_idx) =>
-    int    cnt      = 0
-    float  tot_prof = 0.0
-    string last_ec  = ""
-    bool   saw_tp1  = false
-    bool   saw_tp2  = false
-    bool   saw_be   = false
-    int    n_closed = strategy.closedtrades
-    if target_id != "" and start_idx < n_closed
-        for i = start_idx to n_closed - 1
-            string eid = strategy.closedtrades.entry_id(i)
-            if not na(eid) and eid == target_id
-                cnt      += 1
-                tot_prof += strategy.closedtrades.profit(i)
-                string ec = strategy.closedtrades.exit_comment(i)
-                string xc = na(ec) ? "" : ec
-                last_ec  := xc
-                if xc == "TP1"
-                    saw_tp1 := true
-                else if xc == "TP2"
-                    saw_tp2 := true
-                else if xc == "BE"
-                    saw_be := true
-    [cnt, tot_prof, last_ec, saw_tp1, saw_tp2, saw_be]
-
-f_cancel_trade_orders(ActiveTrade t) =>
-    if t.ent_id != ""
-        strategy.cancel(t.ent_id)
-        strategy.cancel("TP1_" + t.ent_id)
-        strategy.cancel("TP2_" + t.ent_id)
-    true
-
-f_place_exits(ActiveTrade t, bool is_be, bool tp1_closed) =>
-    string c_loss = is_be ? "BE" : "SL"
-    bool   only2  = tp1_qty_pct < 100 and (tp1_qty_pct <= 0 or (is_be and tp1_closed))
-    if tp1_qty_pct > 0 and not only2
-        strategy.exit("TP1_" + t.ent_id, from_entry=t.ent_id, qty_percent=tp1_qty_pct >= 100 ? 100 : tp1_qty_pct, limit=t.tp1, stop=t.sl, comment_profit="TP1", comment_loss=c_loss)
-    if tp1_qty_pct < 100
-        strategy.exit("TP2_" + t.ent_id, from_entry=t.ent_id, qty_percent=100, limit=t.tp2, stop=t.sl, comment_profit="TP2", comment_loss=c_loss)
-    true
-
 f_is_gen_filled(array<int> ids, int gid) =>
-    bool found = false
-    if gid > 0 and not na(ids)
-        found := ids.includes(gid)
-    found
+    gid > 0 and not na(ids) and ids.includes(gid)
 
 f_mark_gen_filled(array<int> ids, int gid) =>
     if gid > 0 and not na(ids) and not ids.includes(gid)
@@ -1822,167 +1452,105 @@ f_mark_gen_filled(array<int> ids, int gid) =>
         ids.push(gid)
     true
 
-f_sync_active_trade(ActiveTrade t, BacktestStats b, array<BucketStats> bkts, bool win_active, bool bias_flip, bool sess_exp) =>
-    if barstate.isconfirmed and t.active and bar_index > t.ord_bar
-        [legs_cnt, tot_profit, last_ec, saw_tp1, saw_tp2, saw_be] = f_sum_closed_for_id(t.ent_id, t.closed_at_ord)
-        string open_eid  = strategy.opentrades > 0 ? strategy.opentrades.entry_id(0) : ""
-        bool   pos_is_tr = strategy.opentrades > 0 and not na(open_eid) and open_eid == t.ent_id
-        float  be_lvl    = t.is_bull ? (t.entry + atr_eff * be_offset_atr) : (t.entry - atr_eff * be_offset_atr)
-        bool   be_safe   = t.is_bull ? (close > be_lvl) : (close < be_lvl)
-
-        bool   need_fill_rec = false
-        bool   need_fill_lbl = false
-        bool   do_be_upd     = false
-        bool   do_settle     = false
-        string unfill_kind   = ""
-        string unfill_tag    = ""
-        color  unfill_col    = col_neut
-
-        if t.status == "WAIT RETEST"
-            if pos_is_tr
-                need_fill_rec := true
-                need_fill_lbl := true
-                bool close_past_tp1 = t.is_bull ? (close >= t.tp1) : (close <= t.tp1)
-                bool close_past_1r  = t.is_bull ? (close >= t.entry + t.sl_d) : (close <= t.entry - t.sl_d)
-                if saw_tp1 or close_past_tp1
-                    t.tp1_hit := true
-                bool trig_be = be_safe and be_trigger_mode != "Off (Hold Full ke TP2)" and (saw_tp1 or (be_trigger_mode == "TP1 Hit (Partial + BE)" and close_past_tp1) or (be_trigger_mode == "1:1 R (Early BE)" and (close_past_tp1 or close_past_1r)))
-                if trig_be
-                    do_be_upd := true
-                else
-                    t.status := t.tp1_hit ? "TP1 HIT" : "FILLED ✓"
-            else if legs_cnt > 0
-                need_fill_rec := true
-                need_fill_lbl := true
-                do_settle     := true
-            else
-                bool out_of_win = not win_active
-                bool hit_sl_pre = t.is_bull ? (low <= t.sl_orig) : (high >= t.sl_orig)
-                bool missed_tp1 = t.is_bull ? (high >= t.tp1)    : (low <= t.tp1)
-                bool is_exp     = max_fill_bars > 0 and (bar_index - t.ord_bar) >= max_fill_bars
-                unfill_tag := out_of_win ? "EXPIRED (WIN)" : hit_sl_pre ? "INVALID (SL)" : missed_tp1 ? "MISSED (TP1)" : bias_flip ? "INVALID (BIAS)" : sess_exp ? "EXPIRED (SESS)" : is_exp ? "EXPIRED" : ""
-                if unfill_tag != ""
-                    unfill_kind := not out_of_win and missed_tp1 and not hit_sl_pre ? "MISSED" : not out_of_win and (hit_sl_pre or (not missed_tp1 and bias_flip)) ? "INVAL" : "EXPIRED"
-                    unfill_col  := not out_of_win and hit_sl_pre ? col_bear : not out_of_win and missed_tp1 ? col_trig : col_neut
-        else
-            if not pos_is_tr and legs_cnt > 0
-                need_fill_rec := true
-                do_settle     := true
-            else if pos_is_tr
-                need_fill_rec := true
-                if not t.fill_recorded and t.status == "ACTIVE (MKT)"
-                    t.status := "FILLED ✓"
-                bool hit_tp1_now = t.is_bull ? (high >= t.tp1) : (low <= t.tp1)
-                bool hit_1r_now  = t.is_bull ? (high >= t.entry + t.sl_d) : (low <= t.entry - t.sl_d)
-                if (saw_tp1 or hit_tp1_now) and not t.tp1_hit
-                    t.tp1_hit := true
-                bool should_be = be_safe and not t.be_moved and be_trigger_mode != "Off (Hold Full ke TP2)" and (be_trigger_mode == "TP1 Hit (Partial + BE)" ? t.tp1_hit : (t.tp1_hit or hit_1r_now))
-                if should_be
-                    do_be_upd := true
-                else if t.tp1_hit
-                    if t.status == "1R HIT (BE)"
-                        t.status := "TP1 HIT (BE)"
-                    else if t.status == "FILLED ✓" or t.status == "ACTIVE (MKT)"
-                        t.status := "TP1 HIT"
-            else if bar_index > t.ord_bar + 1
-                unfill_kind := "INVAL"
-                unfill_tag  := "CANCELLED"
-
-        if need_fill_rec and not t.fill_recorded
-            t.fill_recorded := true
-            b.n_filled      += 1
-            f_mark_gen_filled(b.filled_gen_ids, t.sw_gen_id)
-            need_fill_lbl := true
-        if need_fill_lbl and not na(t.vis)
-            TradeVis v = t.vis
-            if annot_mode == "Full Classic (~42 Trade)"
-                if na(v.lb_in) and not na(v.ln_ent)
-                    v.lb_in := f_lb(time, t.is_bull ? (low - atr_eff * 0.12) : (high + atr_eff * 0.12), "IN ✓", t.is_bull ? label.style_label_upper_left : label.style_label_lower_left, col_entry)
-            else if not na(v.lb_sig)
-                label.set_text(v.lb_sig, t.sig_base_txt + " | IN ✓")
-        if do_be_upd
-            t.be_moved := true
-            t.sl       := t.is_bull ? (t.entry + atr_eff * be_offset_atr) : (t.entry - atr_eff * be_offset_atr)
-            t.status   := t.tp1_hit ? "TP1 HIT (BE)" : "1R HIT (BE)"
-            TradeVis v = t.vis
-            if not na(v)
-                if not na(v.ln_sl)
-                    line.set_y1(v.ln_sl, t.sl), line.set_y2(v.ln_sl, t.sl), line.set_color(v.ln_sl, col_bull)
-                if not na(v.lb_sl)
-                    label.set_y(v.lb_sl, t.sl), label.set_text(v.lb_sl, "BE"), label.set_textcolor(v.lb_sl, col_bull)
-                if not na(v.bx_sl)
-                    box.set_top(v.bx_sl, math.max(t.entry, t.sl)), box.set_bottom(v.bx_sl, math.min(t.entry, t.sl)), box.set_border_color(v.bx_sl, color.new(col_bull, 45)), box.set_bgcolor(v.bx_sl, color.new(col_bull, 88)), box.set_text(v.bx_sl, "BE"), box.set_text_color(v.bx_sl, col_bull)
-            f_place_exits(t, true, saw_tp1)
-        if do_settle
-            float  realized_r = t.risk_cash > 0 ? (tot_profit / t.risk_cash) : 0.0
-            bool   is_tp1_p   = saw_tp1 or saw_tp2 or t.tp1_hit
-            string outcome    = (saw_tp2 or (saw_tp1 and tp1_qty_pct >= 100)) ? "TP2" : (((saw_be or last_ec == "BE") and realized_r >= -0.05) or realized_r >= 0) ? "BE" : "SL"
-            string lbl_ov     = (outcome == "BE" and not (saw_be or last_ec == "BE") and realized_r >= 0) ? (saw_tp1 ? "TP1+SL" : "EXIT ✓") : ""
-            f_settle_trade(t, b, bkts, outcome, realized_r, is_tp1_p, lbl_ov)
-        if unfill_kind != ""
-            f_cancel_trade_orders(t)
-            f_finalize_unfilled(t, b, unfill_kind, unfill_tag, unfill_col)
+f_move_to_true_be(ActivePlan p, string new_status) =>
+    p.sl       := p.is_bull ? (p.entry + atr_eff * be_offset_atr) : (p.entry - atr_eff * be_offset_atr)
+    p.be_moved := true
+    p.status   := new_status
+    TradeVis v = p.vis
+    if not na(v)
+        if not na(v.ln_sl)
+            line.set_y1(v.ln_sl, p.sl), line.set_y2(v.ln_sl, p.sl), line.set_color(v.ln_sl, col_bull)
+        if not na(v.lb_sl)
+            label.set_y(v.lb_sl, p.sl), label.set_text(v.lb_sl, "BE " + f_px(p.sl)), label.set_textcolor(v.lb_sl, col_bull)
     true
 
-f_open_new_trade(ActiveTrade t, BacktestStats b, array<BucketStats> bkts, TradeProposal prop, bool was_upg) =>
+f_open_new_plan(ActivePlan p, TrigState s, TradeProposal prop, bool was_upg) =>
     bool is_lim = entry_type == "Limit (Retest PD Array)"
-    if t.active
-        f_cancel_trade_orders(t)
-        if (t.status == "WAIT RETEST" or t.status == "ACTIVE (MKT)") and strategy.position_size == 0
-            f_finalize_unfilled(t, b, "EXPIRED", "EXPIRED", col_neut)
+    if p.exists
+        if keep_hist
+            f_freeze_plan_drawings(p, time, "", col_neut)
         else
-            [legs_p, prof_p, _ec_p, saw_t1_p, _t2_p, _be_p] = f_sum_closed_for_id(t.ent_id, t.closed_at_ord)
-            float pv_old   = math.max(nz(syminfo.pointvalue, 1.0), 1e-6)
-            float rem_qty  = math.abs(strategy.position_size)
-            float open_pnl = rem_qty > 0 ? ((t.is_bull ? (close - t.entry) : (t.entry - close)) * rem_qty * pv_old) : 0.0
-            float real_r   = t.risk_cash > 0 ? ((prof_p + open_pnl) / t.risk_cash) : 0.0
-            if strategy.position_size != 0 and is_lim
-                strategy.close(t.ent_id, comment="REV")
-            f_settle_trade(t, b, bkts, real_r >= 0 ? "BE" : "SL", real_r, t.tp1_hit or saw_t1_p, "REV")
+            f_remove_vis_from_ring(p.vis)
 
-    float pv          = math.max(nz(syminfo.pointvalue, 1.0), 1e-6)
-    float sl_d        = math.abs(prop.entry - prop.sl)
-    float raw_qty     = bt_size_mode == "Normalized 1R (Custom $/Trade)" ? (sl_d > 0 ? bt_risk_usd / (sl_d * pv) : 1.0) : 2.0
-    float min_c       = nz(syminfo.mincontract, 0.0)
-    float snapped_qty = min_c > 0 ? math.max(math.floor(raw_qty / min_c) * min_c, min_c) : math.max(raw_qty, 0.0001)
-    float max_m_qty   = close > 0 ? (math.max(strategy.equity, 1000.0) * 0.90) / (0.01 * close * pv) : snapped_qty
-    float ord_qty     = math.max(math.min(snapped_qty, max_m_qty), min_c > 0 ? min_c : 0.0001)
-    float risk_cash   = sl_d * ord_qty * pv
+    PendingSetup ps    = prop.src
+    string       badge = f_mtf_badge(prop, was_upg)
+    string       n_tag = prop.narr != "" ? (" | " + prop.narr) : ""
+    string       w_suf = prop.warn_tag != "" ? (" [" + prop.warn_tag + "]") : ""
+    string       dir_t = (prop.is_bull ? "▲ [" + prop.rank + "] BUY " : "▼ [" + prop.rank + "] SELL ") + badge + " [" + prop.sess_detail + "]"
+    string       base_s = dir_t + n_tag + (prop.c_smt ? " +SMT" : "") + w_suf
 
-    b.n_signals    += 1
-    b.last_sig_str := (prop.is_bull ? "BUY [" : "SELL [") + prop.rank + "]"
+    TradeVis v = na
+    if in_window
+        v := TradeVis.new()
+        s.next_vis_id += 1
+        v.vis_id      := s.next_vis_id
+        bool   bull   = prop.is_bull
+        string mtf    = prop.mss_tf
+        color  r_col  = prop.rank == "S" ? col_rank_s : (bull ? col_bull : col_bear)
+        string sw_tl  = ps.sw_src == "ERL" ? ("ERL " + ps.sw_tf) : ps.sw_tf
 
-    PendingSetup ps = prop.src
-    string new_id = (prop.is_bull ? "B" : "S") + str.tostring(b.n_signals)
-    ActiveTrade nt = ActiveTrade.new(true, is_lim ? "WAIT RETEST" : "ACTIVE (MKT)", new_id, strategy.closedtrades, prop.is_bull, prop.mss_tf_sec, prop.mss_tf, ps.sw_src, ps.sw_tf_sec, ps.sw_tf, ps.sw_gen_id, prop.rank, prop.smt_cat, prop.sess_major, prop.sess_detail, prop.ent_src, prop.t1_lbl, prop.t2_lbl, prop.liq_ctx, "", bar_index, prop.entry, prop.sl, prop.sl, sl_d, risk_cash, prop.tp1, prop.tp2, prop.rr1, prop.rr2, false, false, false, na)
+        if show_swp_lbl and not na(ps.sw_t) and not na(ps.sw_lvl) and not na(ps.start_t)
+            int   x1_sw = math.max(ps.sw_t, first_bar_t)
+            color sw_c  = ps.is_irl_tr ? col_entry : (ps.is_ts ? col_ts : col_trig)
+            string lb_t = ps.is_irl_tr ? ("IRL Tap (" + irl_tf_in + ")") : (ps.sw_tag + " (" + ps.sw_src + " " + sw_tl + ")")
+            v.ln_sw := f_ln(x1_sw, ps.sw_lvl, math.max(ps.start_t, x1_sw), sw_c, line.style_dashed)
+            v.lb_sw := f_lb(math.max(ps.start_t, x1_sw), ps.sw_lvl, lb_t, bull ? label.style_label_down : label.style_label_up, sw_c)
 
-    string smt_csv    = prop.smt_cat == "SS ✓" ? "SS" : prop.smt_cat == "SMT BRK" ? "BRK" : prop.smt_cat == "MANIP/SMT" ? (str.contains(prop.smt_raw, "MANIP") ? "MANIP" : "SMT") : "NONE"
-    string sw_cmt_src = ps.sw_src == "ERL" ? "ERL" : (ps.is_irl_tr ? "IRL" : ps.sw_tf)
-    string sw_cmt     = sw_cmt_src + "/" + ps.sw_tag
-    string mtf_cmt    = "|MTF:" + prop.mss_tf + "|SW:" + sw_cmt + "|UPG:" + (was_upg ? "1" : "0") + "|LIQ:" + (prop.liq_ctx != "" ? prop.liq_ctx : "STD")
-    string ord_cmt    = (prop.is_bull ? "BUY" : "SELL") + "|" + prop.rank + "|" + prop.sess_detail + "|" + smt_csv + "|" + (prop.narr != "" ? prop.narr : "NO_NARR") + "|" + prop.ent_src + "|R1:" + str.tostring(prop.rr1, "0.0") + "|R2:" + str.tostring(prop.rr2, "0.0") + mtf_cmt
+        if show_conf_lbl
+            if ps.cisd_hit and not na(ps.cisd_t) and not na(ps.cisd_open) and not na(ps.cisd_hit_t)
+                v.ln_cisd := f_ln(ps.cisd_t, ps.cisd_open, ps.cisd_hit_t, col_conf, line.style_dashed)
+                v.lb_cisd := f_lb(ps.cisd_t, ps.cisd_open, "tCISD (" + mtf + ")", label.style_label_right, col_conf)
+            if ps.ifvg_hit and not na(ps.ifvg_t) and not na(ps.ifvg_lvl) and not na(ps.ifvg_hit_t)
+                v.ln_ifvg := f_ln(ps.ifvg_t, ps.ifvg_lvl, ps.ifvg_hit_t, col_conf, line.style_dotted)
+                v.lb_ifvg := f_lb(ps.ifvg_hit_t, ps.ifvg_lvl, "iFVG (" + mtf + ")", label.style_label_left, col_conf)
 
-    if is_lim
-        strategy.entry(new_id, prop.is_bull ? strategy.long : strategy.short, qty=ord_qty, limit=prop.entry, comment=ord_cmt)
-    else
-        strategy.entry(new_id, prop.is_bull ? strategy.long : strategy.short, qty=ord_qty, comment=ord_cmt)
+        if show_mss_lbl and not na(ps.mss_t) and not na(ps.mss_lvl)
+            v.ln_mss := f_ln(ps.mss_t, ps.mss_lvl, time, r_col, line.style_dashed)
+            v.lb_mss := f_lb(ps.mss_t, ps.mss_lvl, "MSS (" + mtf + ")", label.style_label_right, r_col)
 
-    f_place_exits(nt, false, false)
-    f_emit_trade_drawings(nt, b, prop, was_upg)
-    nt
+        string dol_tt = not na(prop.dol_p) ? (prop.dol_tag + " @ " + f_px(prop.dol_p)) : "StdDev Only"
+        string tt = (
+             (bull ? "BUY " : "SELL ") + "[" + prop.rank + " " + str.tostring(prop.score) + "/5] " + badge + " " + prop.sw_lbl + "\n" +
+             "Session: " + prop.sess_detail + " (" + prop.sess_major + ")\n" +
+             "ENT (" + prop.ent_src + "): " + f_px(prop.entry) + "\n" +
+             "SL: " + f_px(prop.sl) + "\n" +
+             prop.t1_lbl + ": " + f_px(prop.tp1) + " (1:" + str.tostring(prop.rr1, "0.0") + ")\n" +
+             prop.t2_lbl + ": " + f_px(prop.tp2) + " (1:" + str.tostring(prop.rr2, "0.0") + ")\n" +
+             "DOL: " + dol_tt + "\n" +
+             "SMT: " + (prop.c_smt ? prop.smt_raw : "-") + " | Conf: " + prop.conf +
+             (prop.warn_tag != "" ? ("\nWarn: " + prop.warn_tag) : "")
+         )
+        v.lb_sig := f_lb(time, bull ? (low - atr_eff * 0.12) : (high + atr_eff * 0.12), base_s, bull ? label.style_label_upper_right : label.style_label_lower_right, r_col, tt)
 
-f_upgrade_waiting_trade(ActiveTrade t, BacktestStats b, TradeProposal prop) =>
-    f_cancel_trade_orders(t)
-    f_remove_vis_from_ring(t.vis)
-    if annot_mode != "Stats Only (Tercepat)"
-        TradeVis uv  = TradeVis.new()
-        b.next_vis_id += 1
-        uv.vis_id     := b.next_vis_id
-        float uy = prop.is_bull ? (low - atr_eff * 0.25) : (high + atr_eff * 0.25)
-        uv.lb_end := f_lb(time, uy, "UPG→" + prop.mss_tf, prop.is_bull ? label.style_label_up : label.style_label_down, col_entry)
+        int end_t = time + math.min(math.max(extend_bars, 6), 40) * bar_ms
+        for li = 0 to 3
+            float  yp = li == 0 ? prop.entry : (li == 1 ? prop.sl : (li == 2 ? prop.tp1 : prop.tp2))
+            color  lc = li == 0 ? col_entry  : (li == 1 ? col_bear : col_bull)
+            string ls = li == 0 ? line.style_solid : (li == 3 ? line.style_dashed : line.style_dotted)
+            string lt = li == 0 ? ("◄ ENTRY (" + prop.ent_src + ") " + f_px(prop.entry)) : (li == 1 ? ("SL " + f_px(prop.sl)) : (li == 2 ? (prop.t1_lbl + " (1:" + str.tostring(prop.rr1, "0.0") + ")") : (prop.t2_lbl + " (1:" + str.tostring(prop.rr2, "0.0") + ")")))
+            line   lo = f_ln(time, yp, end_t, lc, ls)
+            label  bo = f_lb(end_t, yp, lt, label.style_label_left, lc)
+            if li == 0
+                v.ln_ent := lo, v.lb_ent := bo
+            else if li == 1
+                v.ln_sl := lo, v.lb_sl := bo
+            else if li == 2
+                v.ln_tp1 := lo, v.lb_tp1 := bo
+            else
+                v.ln_tp2 := lo, v.lb_tp2 := bo
+        f_push_vis_ring(v)
+
+    ActivePlan.new(true, is_lim ? "WAIT RETEST" : "ACTIVE (MKT)", prop.is_bull, prop.mss_tf_sec, prop.mss_tf, badge, ps.sw_src, ps.sw_tf_sec, ps.sw_tf, ps.sw_gen_id, prop.rank, prop.score, prop.sw_lbl, prop.narr != "" ? prop.narr : "-", prop.conf, prop.c_smt ? prop.smt_raw : "-", prop.sess_detail, prop.ent_src, prop.dol_tag, prop.dol_p, prop.t1_lbl, prop.t2_lbl, prop.warn_tag, base_s, bar_index, prop.entry, prop.sl, prop.sl, prop.tp1, prop.tp2, prop.rr1, prop.rr2, false, false, v)
+
+f_upgrade_waiting_plan(ActivePlan p, TrigState s, TradeProposal prop) =>
+    f_remove_vis_from_ring(p.vis)
+    if in_window
+        TradeVis uv = TradeVis.new()
+        s.next_vis_id += 1
+        uv.vis_id     := s.next_vis_id
+        uv.lb_end     := f_lb(time, prop.is_bull ? (low - atr_eff * 0.25) : (high + atr_eff * 0.25), "UPG→" + prop.mss_tf, prop.is_bull ? label.style_label_up : label.style_label_down, col_entry)
         f_push_vis_ring(uv)
-    b.n_upgraded += 1
-    t.reset_idle()
+    p.reset_idle()
     true
 
 // ============================================================================
@@ -1991,45 +1559,19 @@ f_upgrade_waiting_trade(ActiveTrade t, BacktestStats b, TradeProposal prop) =>
 f_sweep_prio(SweepEvent ev) =>
     int p = 0
     if ev.active
-        if ev.sw_src == "ERL"
-            p := 6
-        else if ev.is_irl_tr
-            p := 1
-        else if ev.src_tf_sec == 900
-            p := 5
-        else if ev.src_tf_sec == 300
-            p := 4
-        else if ev.src_tf_sec == 180
-            p := 3
-        else if ev.src_tf_sec == 60
-            p := 2
+        p := ev.sw_src == "ERL" ? 6 : (ev.is_irl_tr ? 1 : (ev.src_tf_sec == 900 ? 5 : (ev.src_tf_sec == 300 ? 4 : (ev.src_tf_sec == 180 ? 3 : 2))))
     p
 
-f_publish_sweep(SweepEvent ev, BacktestStats b, bool is_bull, int src_tf_sec, string src_tf, string sw_src, string sw_tag, bool is_ts, bool is_irl_tr, bool has_disp, float sw_lvl, int sw_t, int trig_t, float ext_p, float inv_lvl) =>
-    b.next_sw_gen_id += 1
-    ev.active     := true
-    ev.is_bull    := is_bull
-    ev.src_tf_sec := src_tf_sec
-    ev.src_tf     := src_tf
-    ev.sw_src     := sw_src
-    ev.sw_tag     := sw_tag
-    ev.is_ts      := is_ts
-    ev.is_irl_tr  := is_irl_tr
-    ev.has_disp   := has_disp
-    ev.sw_lvl     := sw_lvl
-    ev.sw_t       := sw_t
-    ev.trig_t     := trig_t
-    ev.ext        := ext_p
-    ev.inv_lvl    := inv_lvl
-    ev.gen_id     := b.next_sw_gen_id
-    ev.used_m15   := false
-    ev.used_m5    := false
-    ev.used_m3    := false
+f_publish_sweep(SweepEvent ev, TrigState s, bool is_bull, int src_tf_sec, string src_tf, string sw_src, string sw_tag, bool is_ts, bool is_irl_tr, bool has_disp, float sw_lvl, int sw_t, int trig_t, float ext_p, float inv_lvl) =>
+    s.next_sw_gen_id += 1
+    ev.active := true, ev.is_bull := is_bull, ev.src_tf_sec := src_tf_sec, ev.src_tf := src_tf, ev.sw_src := sw_src, ev.sw_tag := sw_tag
+    ev.is_ts := is_ts, ev.is_irl_tr := is_irl_tr, ev.has_disp := has_disp, ev.sw_lvl := sw_lvl, ev.sw_t := sw_t, ev.trig_t := trig_t
+    ev.ext := ext_p, ev.inv_lvl := inv_lvl, ev.gen_id := s.next_sw_gen_id, ev.used_m15 := false, ev.used_m5 := false, ev.used_m3 := false
     true
 
 f_update_one_sweep_event(SweepEvent ev, float bh, float bl, float bc, int cur_t, float exp_atr) =>
     if ev.active
-        bool expired_t = (cur_t - ev.trig_t) > max_wait_mss * 900000
+        bool expired_t  = (cur_t - ev.trig_t) > max_wait_mss * 900000
         bool broken_irl = ev.is_irl_tr and not na(ev.inv_lvl) and (ev.is_bull ? (bc < ev.inv_lvl) : (bc > ev.inv_lvl))
         bool broken_run = not ev.is_irl_tr and (ev.is_bull ? (bc < ev.ext and (ev.ext - bc) > exp_atr * (run_atr_max * 0.75)) : (bc > ev.ext and (bc - ev.ext) > exp_atr * (run_atr_max * 0.75)))
         if expired_t or broken_irl or broken_run
@@ -2087,47 +1629,26 @@ f_attach_sweep_to_pend(TfEngine eng, PendingSetup pend, SweepEvent ev, bool is_b
         ev.used_m5 := true
     else if eng.tf_sec == 180
         ev.used_m3 := true
-    pend.active    := true
-    pend.start_idx := eng.idx
-    pend.start_t   := ev.trig_t
-    pend.sw_lvl    := ev.sw_lvl
-    pend.sw_t      := ev.sw_t
-    pend.sw_src    := ev.sw_src
-    pend.sw_tf_sec := ev.src_tf_sec
-    pend.sw_tf     := ev.src_tf
-    pend.sw_tag    := ev.sw_tag
-    pend.sw_prio   := f_sweep_prio(ev)
-    pend.sw_gen_id := ev.gen_id
-    pend.is_ts     := ev.is_ts
-    pend.is_irl_tr := ev.is_irl_tr
-    pend.has_disp  := ev.has_disp
-    pend.sl_raw    := ev.ext
+    pend.active := true, pend.start_idx := eng.idx, pend.start_t := ev.trig_t
+    pend.sw_lvl := ev.sw_lvl, pend.sw_t := ev.sw_t, pend.sw_src := ev.sw_src
+    pend.sw_tf_sec := ev.src_tf_sec, pend.sw_tf := ev.src_tf, pend.sw_tag := ev.sw_tag
+    pend.sw_prio := f_sweep_prio(ev), pend.sw_gen_id := ev.gen_id, pend.is_ts := ev.is_ts
+    pend.is_irl_tr := ev.is_irl_tr, pend.has_disp := ev.has_disp, pend.sl_raw := ev.ext
 
-    // Fake-Instant-MSS Guard (KRITIS)
     float cand_m_l = is_bull ? eng.last_mss_sh     : eng.last_mss_sl
     int   cand_m_t = is_bull ? eng.last_mss_sh_t   : eng.last_mss_sl_t
     int   cand_m_i = is_bull ? eng.last_mss_sh_idx : eng.last_mss_sl_idx
     bool  m_valid  = not na(cand_m_l) and not na(eng.prev_c) and (is_bull ? (ev.ext < cand_m_l and eng.prev_c <= cand_m_l) : (ev.ext > cand_m_l and eng.prev_c >= cand_m_l))
-    pend.mss_lvl := m_valid ? cand_m_l : na
-    pend.mss_t   := m_valid ? cand_m_t : na
-    pend.mss_idx := m_valid ? cand_m_i : na
+    pend.mss_lvl := m_valid ? cand_m_l : na, pend.mss_t := m_valid ? cand_m_t : na, pend.mss_idx := m_valid ? cand_m_i : na
 
     [_, ro_a, ri_a, rt_a] = f_run_ext(eng, is_bull, 0.0, 0.0, 0.0, 0.0)
-    pend.cisd_open  := ro_a
-    pend.cisd_t     := rt_a
-    pend.cisd_idx   := ri_a
-    pend.cisd_hit   := false
-    pend.cisd_hit_t := na
+    pend.cisd_open := ro_a, pend.cisd_t := rt_a, pend.cisd_idx := ri_a, pend.cisd_hit := false, pend.cisd_hit_t := na
 
     bool has_i = is_bull ? (not na(eng.act_bear_fvg_top) and (eng.idx - eng.act_bear_fvg_idx) <= fvg_lookback) : (not na(eng.act_bull_fvg_bot) and (eng.idx - eng.act_bull_fvg_idx) <= fvg_lookback)
-    pend.ifvg_lvl   := has_i ? (is_bull ? eng.act_bear_fvg_top : eng.act_bull_fvg_bot) : na
-    pend.ifvg_t     := has_i ? (is_bull ? eng.act_bear_fvg_t   : eng.act_bull_fvg_t)   : na
-    pend.ifvg_idx   := has_i ? (is_bull ? eng.act_bear_fvg_idx : eng.act_bull_fvg_idx) : na
-    pend.ifvg_hit   := false
-    pend.ifvg_hit_t := na
-
-    pend.disp_fvg_top := na
-    pend.disp_fvg_bot := na
+    pend.ifvg_lvl := has_i ? (is_bull ? eng.act_bear_fvg_top : eng.act_bull_fvg_bot) : na
+    pend.ifvg_t   := has_i ? (is_bull ? eng.act_bear_fvg_t   : eng.act_bull_fvg_t)   : na
+    pend.ifvg_idx := has_i ? (is_bull ? eng.act_bear_fvg_idx : eng.act_bull_fvg_idx) : na
+    pend.ifvg_hit := false, pend.ifvg_hit_t := na, pend.disp_fvg_top := na, pend.disp_fvg_bot := na
     true
 
 f_nearest_erl_local(bool find_high, float ref_p, float min_dist, ErlSnap erl) =>
@@ -2146,189 +1667,37 @@ f_nearest_erl_local(bool find_high, float ref_p, float min_dist, ErlSnap erl) =>
                 string t = k == 1 ? (find_high ? "Asia H" : "Asia L") : k == 2 ? (find_high ? "LDN H" : "LDN L") : k == 3 ? (find_high ? "NY H" : "NY L") : k == 4 ? (find_high ? "NY PM H" : "NY PM L") : (find_high ? "RTH H" : "RTH L")
                 [(k != 4 or en_nypm_kz) and (k != 5 or use_prev_rth_erl) and not erl.live_a.get(si) and not swa.get(si), pa.get(si), t]
         if ok and not na(lvl) and (find_high ? lvl >= thr : lvl <= thr) and (na(best_p) or (find_high ? lvl < best_p : lvl > best_p))
-            best_p := lvl
-            best_t := tag
+            best_p := lvl, best_t := tag
     [best_p, best_t]
 
-f_push_liq_node(array<LiqNode> arr, float price, int t_val, int max_cap, float dedup_tol, bool keep_higher) =>
-    if not na(arr) and not na(price)
-        bool merged = false
-        if dedup_tol > 0
-            int sz = arr.size()
-            if sz > 0
-                for i = 0 to sz - 1
-                    LiqNode nd = arr.get(i)
-                    if math.abs(nd.price - price) <= dedup_tol
-                        float best_p = keep_higher ? math.max(nd.price, price) : math.min(nd.price, price)
-                        int   best_t = keep_higher ? (price > nd.price ? t_val : nd.start_t) : (price < nd.price ? t_val : nd.start_t)
-                        arr.set(i, LiqNode.new(best_p, best_t))
-                        merged := true
-                        break
-        if not merged
-            if arr.size() >= max_cap
-                arr.shift()
-            arr.push(LiqNode.new(price, t_val))
-    true
-
-f_prune_liq_nodes(array<LiqNode> arr, bool is_high, float cmp_v) =>
-    if not na(arr)
-        int sz = arr.size()
-        if sz > 0
-            for i = sz - 1 to 0
-                LiqNode nd = arr.get(i)
-                if is_high ? (cmp_v > nd.price) : (cmp_v < nd.price)
-                    arr.remove(i)
-    true
-
-f_on_sw_pivot(TfEngine eng, bool is_high, float piv_p, int piv_t, float bar_ext) =>
-    bool not_swept_now = is_high ? (bar_ext <= piv_p) : (bar_ext >= piv_p)
-    if not_swept_now
-        array<LiqNode> sw_arr   = is_high ? eng.sw_hi_hist  : eng.sw_lo_hist
-        array<LiqNode> lrlr_arr = is_high ? eng.lrlr_hi_arr : eng.lrlr_lo_arr
-        float tol = eng.atr_eff * lrlr_eq_tol_atr
-        int sz = sw_arr.size()
-        if sz > 0
-            for j = sz - 1 to 0
-                LiqNode old_nd = sw_arr.get(j)
-                if piv_t > old_nd.start_t and math.abs(piv_p - old_nd.price) <= tol
-                    float eq_p = is_high ? math.max(piv_p, old_nd.price) : math.min(piv_p, old_nd.price)
-                    f_push_liq_node(lrlr_arr, eq_p, old_nd.start_t, 2, eng.atr_eff * 0.25, is_high)
-                    break
-        f_push_liq_node(sw_arr, piv_p, piv_t, 6, 0.0, is_high)
-    true
-
-f_find_opposing_hrlr(bool is_bull, float ent_p, float eng_atr, TfEngine eng, TfEngine htf_eng, float opp_irl_p) =>
-    float  near_hrlr_p = na
-    string hrlr_src    = ""
-    float  min_gap     = eng_atr * 0.05
-    for pass_i = 0 to 1
-        TfEngine cur_e = pass_i == 0 ? eng : htf_eng
-        if not na(cur_e) and (pass_i == 0 or cur_e.tf_sec > eng.tf_sec)
-            array<LiqNode> h_arr = is_bull ? cur_e.hrlr_hi_arr : cur_e.hrlr_lo_arr
-            int sz = h_arr.size()
-            if sz > 0
-                for j = 0 to sz - 1
-                    float p = h_arr.get(j).price
-                    bool ahead = is_bull ? (p > ent_p + min_gap) : (p < ent_p - min_gap)
-                    if ahead and (na(near_hrlr_p) or (is_bull ? p < near_hrlr_p : p > near_hrlr_p))
-                        near_hrlr_p := p
-                        hrlr_src    := cur_e.tf_lbl + " HRLR"
-    if hrlr_use_htf_irl and not na(opp_irl_p)
-        bool irl_ahead = is_bull ? (opp_irl_p > ent_p + min_gap) : (opp_irl_p < ent_p - min_gap)
-        if irl_ahead and (na(near_hrlr_p) or (is_bull ? opp_irl_p < near_hrlr_p : opp_irl_p > near_hrlr_p))
-            near_hrlr_p := opp_irl_p
-            hrlr_src    := irl_tf_in + " IRL"
-    [near_hrlr_p, hrlr_src]
-
-f_check_from_hrlr(bool is_bull, PendingSetup pend, float eng_atr, TfEngine eng, TfEngine htf_eng, float same_irl_p) =>
-    bool res = pend.is_irl_tr
-    if not res
-        float tol = eng_atr * 0.6
-        if not na(same_irl_p)
-            if (not na(pend.sl_raw) and math.abs(pend.sl_raw - same_irl_p) <= tol) or (not na(pend.sw_lvl) and math.abs(pend.sw_lvl - same_irl_p) <= tol)
-                res := true
-        if not res
-            for pass_i = 0 to 1
-                TfEngine cur_e = pass_i == 0 ? eng : htf_eng
-                if not res and not na(cur_e) and (pass_i == 0 or cur_e.tf_sec > eng.tf_sec)
-                    array<LiqNode> h_arr = is_bull ? cur_e.hrlr_lo_arr : cur_e.hrlr_hi_arr
-                    int sz = h_arr.size()
-                    if sz > 0
-                        for j = 0 to sz - 1
-                            LiqNode nd = h_arr.get(j)
-                            if nd.start_t < pend.start_t and (na(pend.sw_t) or nd.start_t != pend.sw_t)
-                                if (not na(pend.sl_raw) and math.abs(pend.sl_raw - nd.price) <= tol) or (not na(pend.sw_lvl) and math.abs(pend.sw_lvl - nd.price) <= tol)
-                                    res := true
-                                    break
-    res
-
-f_best_lrlr_from_arr(array<LiqNode> arr, bool is_bull, float thr, float near_hrlr_p, float hrlr_pad, float cur_p) =>
-    float best_p = cur_p
-    int   sz     = arr.size()
-    if sz > 0
-        for j = 0 to sz - 1
-            float p      = arr.get(j).price
-            bool  dir_ok = is_bull ? (p >= thr) : (p <= thr)
-            bool  clr_ok = na(near_hrlr_p) or (is_bull ? (p <= near_hrlr_p + hrlr_pad) : (p >= near_hrlr_p - hrlr_pad))
-            if dir_ok and clr_ok and (na(best_p) or (is_bull ? p < best_p : p > best_p))
-                best_p := p
-    best_p
-
-f_find_lrlr_target(bool is_bull, float ent_p, float min_dist, float sl_d, float eng_atr, TfEngine eng, TfEngine htf_eng, float near_hrlr_p, float erl_tp, string erl_tt) =>
-    float  lrlr_p   = na
-    string lrlr_tag = ""
-    float  thr      = is_bull ? (ent_p + min_dist) : (ent_p - min_dist)
-    float  hrlr_pad = eng_atr * 0.05
-
-    for tier = 0 to 1
-        if na(lrlr_p)
-            for pass_i = 0 to 1
-                TfEngine cur_e = pass_i == 0 ? htf_eng : eng
-                if not na(cur_e) and (pass_i == 1 or cur_e.tf_sec > eng.tf_sec)
-                    array<LiqNode> arr = tier == 0 ? (is_bull ? cur_e.lrlr_hi_arr : cur_e.lrlr_lo_arr) : (is_bull ? cur_e.sw_hi_hist : cur_e.sw_lo_hist)
-                    int  sz    = arr.size()
-                    bool ok_sz = tier == 0 ? (sz > 0) : false
-                    if tier == 1 and sz >= 2
-                        int cnt_ahead = 0
-                        for j = 0 to sz - 1
-                            float pj = arr.get(j).price
-                            if is_bull ? (pj > ent_p) : (pj < ent_p)
-                                cnt_ahead += 1
-                        ok_sz := cnt_ahead >= 2
-                    if ok_sz
-                        float cand_p = f_best_lrlr_from_arr(arr, is_bull, thr, near_hrlr_p, hrlr_pad, lrlr_p)
-                        if not na(cand_p) and (na(lrlr_p) or cand_p != lrlr_p)
-                            lrlr_p   := cand_p
-                            lrlr_tag := tier == 0 ? (is_bull ? "LRLR EQH" : "LRLR EQL") : (is_bull ? "LRLR SwH" : "LRLR SwL")
-
-    if na(lrlr_p) and not na(erl_tp)
-        bool dir_ok = is_bull ? (erl_tp >= thr) : (erl_tp <= thr)
-        bool clr_ok = na(near_hrlr_p) or (is_bull ? (erl_tp <= near_hrlr_p + hrlr_pad) : (erl_tp >= near_hrlr_p - hrlr_pad))
-        if dir_ok and clr_ok
-            lrlr_p   := erl_tp
-            lrlr_tag := "LRLR " + erl_tt
-
-    [lrlr_p, lrlr_tag]
-
-f_process_pending_mtf(TfEngine eng, TfEngine htf_eng, PendingSetup pend, BacktestStats b, bool is_bull, float bh, float bl, float bc, int bt_open, float piv_mss, int piv_mss_t, bool disp_c, bool fvg_now, float fvg_top_now, float fvg_bot_now, BarCtx ctx) =>
+f_process_pending_mtf(TfEngine eng, PendingSetup pend, TrigState s, bool is_bull, float bh, float bl, float bc, int bt_open, float piv_mss, int piv_mss_t, bool disp_c, bool fvg_now, float fvg_top_now, float fvg_bot_now, BarCtx ctx) =>
     TradeProposal prop = na
     if pend.active
         float eng_atr    = eng.atr_eff
         float eng_sl_buf = sl_buf_mode == "ATR Fraction" ? (eng_atr * sl_buf_val) : (sl_buf_mode == "Points" ? sl_buf_val : (sl_buf_val * syminfo.mintick))
         bool  turned_run = is_bull ? (bc < pend.sl_raw and (pend.sl_raw - bc) > eng_atr * (run_atr_max * 0.75)) : (bc > pend.sl_raw and (bc - pend.sl_raw) > eng_atr * (run_atr_max * 0.75))
         bool  time_exp   = (eng.cur_end - pend.start_t) > max_wait_mss * eng.tf_ms
-        if f_is_gen_filled(b.filled_gen_ids, pend.sw_gen_id) or turned_run or time_exp
+        if f_is_gen_filled(s.filled_gen_ids, pend.sw_gen_id) or turned_run or time_exp
             pend.cancel()
         else
             pend.sl_raw := is_bull ? math.min(pend.sl_raw, bl) : math.max(pend.sl_raw, bh)
-
             bool same_tf_swp = pend.sw_src != "ERL" and not pend.is_irl_tr and pend.sw_tf_sec == eng.tf_sec
             int  piv_idx     = eng.idx - mss_right
             bool piv_fresh   = not na(piv_mss) and not na(piv_mss_t) and (same_tf_swp ? (piv_idx > pend.start_idx) : (piv_idx >= pend.start_idx and (na(pend.sw_t) or piv_mss_t > pend.sw_t)))
             if piv_fresh
                 if na(pend.mss_lvl) or (is_bull ? piv_mss < pend.mss_lvl : piv_mss > pend.mss_lvl)
-                    pend.mss_lvl := piv_mss
-                    pend.mss_t   := piv_mss_t
-                    pend.mss_idx := piv_idx
+                    pend.mss_lvl := piv_mss, pend.mss_t := piv_mss_t, pend.mss_idx := piv_idx
 
             if (is_bull and not na(pend.disp_fvg_bot) and bl <= pend.disp_fvg_bot) or (not is_bull and not na(pend.disp_fvg_top) and bh >= pend.disp_fvg_top)
-                pend.disp_fvg_top := na
-                pend.disp_fvg_bot := na
-
+                pend.disp_fvg_top := na, pend.disp_fvg_bot := na
             if fvg_now
-                pend.disp_fvg_top := fvg_top_now
-                pend.disp_fvg_bot := fvg_bot_now
-
+                pend.disp_fvg_top := fvg_top_now, pend.disp_fvg_bot := fvg_bot_now
             if not pend.cisd_hit and not na(pend.cisd_open) and eng.idx > pend.cisd_idx and (is_bull ? bc > pend.cisd_open : bc < pend.cisd_open)
-                pend.cisd_hit   := true
-                pend.cisd_hit_t := bt_open
+                pend.cisd_hit := true, pend.cisd_hit_t := bt_open
             if not pend.ifvg_hit and not na(pend.ifvg_lvl) and eng.idx > pend.ifvg_idx and (is_bull ? bc > pend.ifvg_lvl : bc < pend.ifvg_lvl)
-                pend.ifvg_hit   := true
-                pend.ifvg_hit_t := bt_open
-
+                pend.ifvg_hit := true, pend.ifvg_hit_t := bt_open
             if pend.is_ts and not pend.has_disp and (disp_c or fvg_now or pend.cisd_hit)
-                pend.has_disp := true
-                pend.sw_tag   := "TS+Disp"
+                pend.has_disp := true, pend.sw_tag := "TS+Disp"
 
             bool mss_broke   = not na(pend.mss_lvl) and eng.idx > pend.mss_idx and (is_bull ? bc > pend.mss_lvl : bc < pend.mss_lvl)
             bool mss_disp_ok = not req_mss_disp or disp_c or fvg_now
@@ -2341,9 +1710,9 @@ f_process_pending_mtf(TfEngine eng, TfEngine htf_eng, PendingSetup pend, Backtes
                     float  ent_p  = bc
                     string e_src  = "MKT"
                     if is_lim
-                        [ep_o, es_o] = f_pick_limit_entry(is_bull, bc, sl_p, pend.disp_fvg_top, pend.disp_fvg_bot, pend.cisd_hit, pend.cisd_open, pend.ifvg_hit, pend.ifvg_lvl, pend.mss_lvl)
-                        ent_p := ep_o
-                        e_src := es_o
+                        float conf_ent_buf = conf_ent_buf_mode == "Points" ? conf_ent_buf_val : (conf_ent_buf_mode == "Ticks" ? conf_ent_buf_val * syminfo.mintick : (conf_ent_buf_mode == "ATR Fraction" ? eng_atr * conf_ent_buf_val : 0.0))
+                        [ep_o, es_o] = f_pick_limit_entry(is_bull, bc, sl_p, pend.disp_fvg_top, pend.disp_fvg_bot, pend.cisd_hit, pend.cisd_open, pend.ifvg_hit, pend.ifvg_lvl, pend.mss_lvl, conf_ent_buf)
+                        ent_p := ep_o, e_src := es_o
 
                     if not na(ent_p)
                         float sl_d         = is_bull ? (ent_p - sl_p) : (sl_p - ent_p)
@@ -2352,8 +1721,7 @@ f_process_pending_mtf(TfEngine eng, TfEngine htf_eng, PendingSetup pend, Backtes
                         bool  sl_min_ok    = true
                         if sl_d > 0 and min_sl_d > 0 and sl_d < min_sl_d
                             if min_sl_action == "Perluas SL ke Min ATR"
-                                sl_p := is_bull ? (ent_p - min_sl_d) : (ent_p + min_sl_d)
-                                sl_d := min_sl_d
+                                sl_p := is_bull ? (ent_p - min_sl_d) : (ent_p + min_sl_d), sl_d := min_sl_d
                             else
                                 sl_min_ok := false
                         bool  sl_cap_ok = sl_min_ok and (eff_max_sl_d <= 0 or sl_d <= eff_max_sl_d)
@@ -2362,13 +1730,11 @@ f_process_pending_mtf(TfEngine eng, TfEngine htf_eng, PendingSetup pend, Backtes
                         int   last_erl_t = is_bull ? ctx.last_b_erl_t : ctx.last_s_erl_t
                         int   last_irl_t = is_bull ? ctx.last_b_irl_t : ctx.last_s_irl_t
                         float opp_irl_p  = is_bull ? ctx.opp_b_irl_p  : ctx.opp_s_irl_p
-                        float same_irl_p = is_bull ? ctx.opp_s_irl_p  : ctx.opp_b_irl_p
-
                         int   win_ms     = (max_wait_mss + 2) * eng.tf_ms
                         bool  has_erl    = pend.sw_src == "ERL" or (not na(last_erl_t) and last_erl_t <= eng.cur_end and (eng.cur_end - last_erl_t) <= win_ms)
                         bool  has_irl    = pend.is_irl_tr or (not na(last_irl_t) and last_irl_t <= eng.cur_end and (eng.cur_end - last_irl_t) <= win_ms)
 
-                        [erl_tp, erl_tt] = f_nearest_erl_local(is_bull, ent_p, min_dist, ctx.erl)
+                        [erl_tp, erl_tt]         = f_nearest_erl_local(is_bull, ent_p, min_dist, ctx.erl)
                         [narr_s, dol_p, dol_tag] = f_resolve_narr_dol(is_bull, ent_p, min_dist, has_erl, has_irl, erl_tp, erl_tt, opp_irl_p, "IRL " + irl_tf_in)
                         bool   c_narr = narr_s != ""
                         bool   c_conf = pend.cisd_hit or pend.ifvg_hit
@@ -2379,63 +1745,35 @@ f_process_pending_mtf(TfEngine eng, TfEngine htf_eng, PendingSetup pend, Backtes
                         int r_val     = extra_pts + 1
                         int tot_score = extra_pts + 2
                         if pend.is_irl_tr and cap_irl_tap_a
-                            r_val     := math.min(r_val, 3)
-                            tot_score := math.min(tot_score, 4)
+                            r_val := math.min(r_val, 3), tot_score := math.min(tot_score, 4)
 
                         if r_val >= min_rank_val and sl_d > 0 and sl_cap_ok
                             float leg_rng   = math.abs(pend.mss_lvl - pend.sl_raw)
                             float obs_min_d = eng_atr * 0.1
                             [obs_erl_p, _obs_t] = f_nearest_erl_local(is_bull, ent_p, obs_min_d, ctx.erl)
-
                             float obs_thr    = is_bull ? (ent_p + obs_min_d) : (ent_p - obs_min_d)
                             bool  obs_erl_ok = not na(obs_erl_p) and (is_bull ? obs_erl_p > obs_thr : obs_erl_p < obs_thr)
                             bool  obs_irl_ok = not na(opp_irl_p) and (is_bull ? opp_irl_p > obs_thr : opp_irl_p < obs_thr)
                             float obs_p      = (obs_erl_ok and obs_irl_ok) ? (is_bull ? math.min(obs_erl_p, opp_irl_p) : math.max(obs_erl_p, opp_irl_p)) : (obs_erl_ok ? obs_erl_p : (obs_irl_ok ? opp_irl_p : na))
 
-                            [near_hrlr_p, hrlr_src] = f_find_opposing_hrlr(is_bull, ent_p, eng_atr, eng, htf_eng, opp_irl_p)
-                            [lrlr_p, lrlr_tag] = f_find_lrlr_target(is_bull, ent_p, min_dist, sl_d, eng_atr, eng, htf_eng, near_hrlr_p, erl_tp, erl_tt)
-                            bool from_hrlr = f_check_from_hrlr(is_bull, pend, eng_atr, eng, htf_eng, same_irl_p)
-                            bool used_lrlr = false
-                            if lrlr_mode != "Off" and not na(lrlr_p)
-                                float rr_lrlr = (is_bull ? (lrlr_p - ent_p) : (ent_p - lrlr_p)) / sl_d
-                                if rr_lrlr >= min_rr and (na(dol_p) or str.contains(lrlr_tag, "EQ") or (is_bull ? lrlr_p <= dol_p : lrlr_p >= dol_p))
-                                    dol_p     := lrlr_p
-                                    dol_tag   := lrlr_tag
-                                    used_lrlr := true
-
                             [tp1_p, tp2_p, t1_lbl, t2_lbl, has_dol_obs] = f_calc_targets(is_bull, ent_p, sl_p, pend.mss_lvl, leg_rng, dol_p, dol_tag, obs_p, cur_d_h, cur_d_l, d_adr, eng_atr)
-                            bool  obs_block    = has_dol_obs and dol_obs_mode == "Skip Setup"
-                            float rr1          = (is_bull ? (tp1_p - ent_p) : (ent_p - tp1_p)) / sl_d
-                            float rr2          = (is_bull ? (tp2_p - ent_p) : (ent_p - tp2_p)) / sl_d
-                            float rw1          = is_bull ? (tp1_p - ent_p) : (ent_p - tp1_p)
-                            float rr_chk       = rr_basis == "TP1" ? rr1 : rr2
-                            float rr_to_hrlr   = (not na(near_hrlr_p) and sl_d > 0) ? ((is_bull ? (near_hrlr_p - ent_p) : (ent_p - near_hrlr_p)) / sl_d) : na
-                            bool  hrlr_bef_tp1 = not na(near_hrlr_p) and (is_bull ? (near_hrlr_p < tp1_p - eng_atr * 0.05) : (near_hrlr_p > tp1_p + eng_atr * 0.05))
-                            bool  has_hrlr_blk = hrlr_mode != "Off" and not na(rr_to_hrlr) and rr_to_hrlr > 0 and rr_to_hrlr < hrlr_guard_rr and hrlr_bef_tp1
+                            bool  obs_block = has_dol_obs and dol_obs_mode == "Skip Setup"
+                            float rr1       = (is_bull ? (tp1_p - ent_p) : (ent_p - tp1_p)) / sl_d
+                            float rr2       = (is_bull ? (tp2_p - ent_p) : (ent_p - tp2_p)) / sl_d
+                            float rw1       = is_bull ? (tp1_p - ent_p) : (ent_p - tp1_p)
+                            float rr_chk    = rr_basis == "TP1" ? rr1 : rr2
 
                             if not obs_block and rw1 > 0 and rr_chk >= min_rr
-                                if hrlr_mode == "Block (Tolak Lawan HRLR)" and has_hrlr_blk
-                                    b.n_hrlr_blk += 1
-                                else if lrlr_mode == "Wajib LRLR Target (Ketat)" and na(lrlr_p)
-                                    b.n_lrlr_blk += 1
-                                else
-                                    string w_tag = ""
-                                    if has_dol_obs and dol_obs_mode == "Warn Only"
-                                        w_tag := "⚠ DOL Obs"
-                                    if hrlr_mode == "Warn Only (Tandai Saja)" and has_hrlr_blk
-                                        string h_warn = hrlr_src != "" ? ("⚠ " + hrlr_src) : "⚠ HRLR"
-                                        w_tag := w_tag != "" ? (w_tag + " | " + h_warn) : h_warn
-                                    if ctx.gate_soft_warn
-                                        w_tag := w_tag != "" ? (w_tag + " | ⚠ " + ctx.gate_reason) : ("⚠ " + ctx.gate_reason)
-
-                                    string l_ctx = used_lrlr ? (lrlr_tag == "LRLR EQL" ? "LRLR_EQL" : lrlr_tag == "LRLR EQH" ? "LRLR_EQH" : str.startswith(lrlr_tag, "LRLR Sw") ? "LRLR_SW" : "LRLR_ERL") : from_hrlr ? "HRLR_REJ" : "STD"
-
-                                    string smt_cat = not c_smt ? "No SMT" : str.contains(smt_s, "SS ✓") ? "SS ✓" : str.contains(smt_s, "SMT BRK") ? "SMT BRK" : "MANIP/SMT"
-                                    prop := TradeProposal.new(true, is_bull, eng.tf_sec, eng.tf_lbl, eng.cur_end, na, na, ent_p, sl_p, tp1_p, tp2_p, rr1, rr2, r_val == 4 ? "S" : r_val == 3 ? "A" : r_val == 2 ? "B" : "C", tot_score, pend.is_irl_tr ? ("IRL+Disp (" + irl_tf_in + ")") : (pend.sw_tag + " (" + pend.sw_src + " " + pend.sw_tf + ")"), c_narr ? narr_s : "", conf_s, smt_s, c_smt, smt_cat, e_src, dol_p, dol_tag != "" ? dol_tag : "-", t1_lbl, t2_lbl, w_tag, l_ctx, pend.copy(), ctx.sess_major, ctx.sess_detail)
-                f_push_liq_node(is_bull ? eng.hrlr_lo_arr : eng.hrlr_hi_arr, pend.sl_raw, nz(pend.sw_t, bt_open), 2, eng_atr * 0.25, not is_bull)
+                                string w_tag = ""
+                                if has_dol_obs and dol_obs_mode == "Warn Only"
+                                    w_tag := "⚠ DOL Obs"
+                                if ctx.gate_soft_warn
+                                    w_tag := w_tag != "" ? (w_tag + " | ⚠ " + ctx.gate_reason) : ("⚠ " + ctx.gate_reason)
+                                string smt_cat = not c_smt ? "No SMT" : str.contains(smt_s, "SS ✓") ? "SS ✓" : str.contains(smt_s, "SMT BRK") ? "SMT BRK" : "MANIP/SMT"
+                                prop := TradeProposal.new(true, is_bull, eng.tf_sec, eng.tf_lbl, eng.cur_end, na, na, ent_p, sl_p, tp1_p, tp2_p, rr1, rr2, r_val == 4 ? "S" : r_val == 3 ? "A" : r_val == 2 ? "B" : "C", tot_score, pend.is_irl_tr ? ("IRL+Disp (" + irl_tf_in + ")") : (pend.sw_tag + " (" + pend.sw_src + " " + pend.sw_tf + ")"), c_narr ? narr_s : "", conf_s, smt_s, c_smt, smt_cat, e_src, dol_p, dol_tag != "" ? dol_tag : "-", t1_lbl, t2_lbl, w_tag, pend.copy(), ctx.sess_major, ctx.sess_detail)
     prop
 
-f_validate_cand_uni(CandidateState cand, SweepEvent dst_ev, BacktestStats b, TfEngine hrlr_eng, bool is_bull, float bh, float bl, float bc, int cur_idx, int b_end, bool disp_c, bool fvg_now, float cand_atr, int src_tf_sec_v, string src_tf_lbl, bool push_hrlr_on_disp) =>
+f_validate_cand_uni(CandidateState cand, SweepEvent dst_ev, TrigState s, bool is_bull, float bh, float bl, float bc, int cur_idx, int b_end, bool disp_c, bool fvg_now, float cand_atr, int src_tf_sec_v, string src_tf_lbl) =>
     if cand.act
         cand.ext := is_bull ? math.min(cand.ext, bl) : math.max(cand.ext, bh)
         bool is_irl_c   = cand.src == "IRL"
@@ -2450,10 +1788,8 @@ f_validate_cand_uni(CandidateState cand, SweepEvent dst_ev, BacktestStats b, TfE
         if valid_trig
             if is_irl_c
                 cand.last_irl_trig := cur_idx
-            else if push_hrlr_on_disp and disp_ok
-                f_push_liq_node(is_bull ? hrlr_eng.hrlr_lo_arr : hrlr_eng.hrlr_hi_arr, cand.ext, nz(cand.lvl_t, b_end), 2, cand_atr * 0.25, not is_bull)
             string sw_tag = is_irl_c ? "IRL+Disp" : (is_ts_bar ? (disp_ok ? "TS+Disp" : "TS") : "Swp+Disp")
-            f_publish_sweep(dst_ev, b, is_bull, src_tf_sec_v, src_tf_lbl, cand.src, sw_tag, is_ts_bar, is_irl_c, disp_ok, cand.lvl, cand.lvl_t, b_end, cand.ext, cand.inv_e)
+            f_publish_sweep(dst_ev, s, is_bull, src_tf_sec_v, src_tf_lbl, cand.src, sw_tag, is_ts_bar, is_irl_c, disp_ok, cand.lvl, cand.lvl_t, b_end, cand.ext, cand.inv_e)
             cand.reset()
         else if is_run_bad or is_time_x
             cand.reset()
@@ -2469,22 +1805,18 @@ f_is_strict_pivot(array<float> buf, int c_idx, int left_n, int right_n, bool is_
                 break
     ok
 
-f_step_engine_bar(TfEngine eng, TfEngine htf_eng, float bo, float bh, float bl, float bc, int bt, int b_end, bool is_mss_tf, array<SweepEvent> ev_pool, BacktestStats b, BarCtx ctx) =>
+f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, int b_end, bool is_mss_tf, array<SweepEvent> ev_pool, TrigState s, BarCtx ctx) =>
     TradeProposal out_prop = na
     if na(eng.last_bar_t) or bt > eng.last_bar_t
-        eng.last_bar_t := bt
-        eng.idx        += 1
+        eng.last_bar_t := bt, eng.idx += 1
 
-        // 1. Exact Wilder ATR(14) & ATR(50)
         float tr_val = na(eng.prev_c) ? (bh - bl) : math.max(bh - bl, math.max(math.abs(bh - eng.prev_c), math.abs(bl - eng.prev_c)))
         if eng.idx < 14
-            eng.tr14_sum += tr_val
-            eng.atr14    := eng.tr14_sum / float(eng.idx + 1)
+            eng.tr14_sum += tr_val, eng.atr14 := eng.tr14_sum / float(eng.idx + 1)
         else
             eng.atr14 := (eng.atr14 * 13.0 + tr_val) / 14.0
         if eng.idx < 50
-            eng.tr50_sum += tr_val
-            eng.atr50    := eng.tr50_sum / float(eng.idx + 1)
+            eng.tr50_sum += tr_val, eng.atr50 := eng.tr50_sum / float(eng.idx + 1)
         else
             eng.atr50 := (eng.atr50 * 49.0 + tr_val) / 50.0
 
@@ -2492,42 +1824,22 @@ f_step_engine_bar(TfEngine eng, TfEngine htf_eng, float bo, float bh, float bl, 
         float a50 = math.max(nz(eng.atr50, a14), syminfo.mintick * 10)
         eng.atr_eff := use_smooth_atr ? math.max(a14, a50 * 0.8) : a14
 
-        // 2. Rolling OHLC+t buffer & fast-fail strict pivot check + LRLR/HRLR pruning
-        for pi = 0 to 5
-            array<LiqNode> p_arr = switch pi
-                0 => eng.hrlr_hi_arr
-                1 => eng.hrlr_lo_arr
-                2 => eng.sw_hi_hist
-                3 => eng.sw_lo_hist
-                4 => eng.lrlr_hi_arr
-                => eng.lrlr_lo_arr
-            bool  p_hi  = (pi % 2) == 0
-            float p_cmp = pi < 2 ? bc : (p_hi ? bh : bl)
-            f_prune_liq_nodes(p_arr, p_hi, p_cmp)
-
         int cap = math.max(2 * sw_len + 1, mss_left + mss_right + 1)
-        eng.h_buf.push(bh)
-        eng.l_buf.push(bl)
-        eng.t_buf.push(bt)
+        eng.h_buf.push(bh), eng.l_buf.push(bl), eng.t_buf.push(bt)
         if eng.h_buf.size() > cap
-            eng.h_buf.shift()
-            eng.l_buf.shift()
-            eng.t_buf.shift()
+            eng.h_buf.shift(), eng.l_buf.shift(), eng.t_buf.shift()
 
         int bsz = eng.h_buf.size()
         if bsz >= 2 * sw_len + 1
             int c_idx = bsz - 1 - sw_len
             for si = 0 to 1
-                bool           is_hi = si == 0
-                array<float>   buf   = is_hi ? eng.h_buf : eng.l_buf
+                bool         is_hi = si == 0
+                array<float> buf   = is_hi ? eng.h_buf : eng.l_buf
                 if f_is_strict_pivot(buf, c_idx, sw_len, sw_len, is_hi)
-                    float          cv  = buf.get(c_idx)
-                    int            pvt = eng.t_buf.get(c_idx)
-                    array<LiqNode> ia  = is_hi ? eng.int_hi_arr : eng.int_lo_arr
+                    array<LiqNode> ia = is_hi ? eng.int_hi_arr : eng.int_lo_arr
                     if ia.size() >= max_int_liq
                         ia.shift()
-                    ia.push(LiqNode.new(cv, pvt))
-                    f_on_sw_pivot(eng, is_hi, cv, pvt, is_hi ? bh : bl)
+                    ia.push(LiqNode.new(buf.get(c_idx), eng.t_buf.get(c_idx)))
 
         float piv_mss_h = na
         float piv_mss_l = na
@@ -2546,7 +1858,6 @@ f_step_engine_bar(TfEngine eng, TfEngine htf_eng, float bo, float bh, float bl, 
                     else
                         piv_mss_l := mv, eng.last_mss_sl := mv, eng.last_mss_sl_t := mt, eng.last_mss_sl_idx := eng.idx - mss_right
 
-        // 3. Internal liquidity sweeps + FVG + Run tracking
         [int_swp_l, int_swp_lp, int_swp_lt] = f_check_int_sweep(eng.int_lo_arr, false, bh, bl)
         [int_swp_h, int_swp_hp, int_swp_ht] = f_check_int_sweep(eng.int_hi_arr, true,  bh, bl)
 
@@ -2554,36 +1865,23 @@ f_step_engine_bar(TfEngine eng, TfEngine htf_eng, float bo, float bh, float bl, 
         bool  bull_fvg_now = eng.idx >= 2 and not na(eng.prev2_h) and bl > eng.prev2_h and eng.prev1_c > eng.prev1_o and (bl - eng.prev2_h) >= min_gap
         bool  bear_fvg_now = eng.idx >= 2 and not na(eng.prev2_l) and bh < eng.prev2_l and eng.prev1_c < eng.prev1_o and (eng.prev2_l - bh) >= min_gap
         if bull_fvg_now
-            eng.act_bull_fvg_bot := eng.prev2_h
-            eng.act_bull_fvg_t   := eng.prev2_t
-            eng.act_bull_fvg_idx := eng.idx
+            eng.act_bull_fvg_bot := eng.prev2_h, eng.act_bull_fvg_t := eng.prev2_t, eng.act_bull_fvg_idx := eng.idx
         if bear_fvg_now
-            eng.act_bear_fvg_top := eng.prev2_l
-            eng.act_bear_fvg_t   := eng.prev2_t
-            eng.act_bear_fvg_idx := eng.idx
+            eng.act_bear_fvg_top := eng.prev2_l, eng.act_bear_fvg_t := eng.prev2_t, eng.act_bear_fvg_idx := eng.idx
 
         if bc < bo
             if eng.last_run_dir != -1 or na(eng.down_run_open)
-                eng.down_run_open   := bo
-                eng.down_run_t      := bt
-                eng.down_run_idx    := eng.idx
-                eng.down_run_low    := bl
-                eng.down_run_broken := false
+                eng.down_run_open := bo, eng.down_run_t := bt, eng.down_run_idx := eng.idx, eng.down_run_low := bl, eng.down_run_broken := false
             else
                 eng.down_run_low := math.min(eng.down_run_low, bl)
             eng.last_run_dir := -1
         else if bc > bo
             if eng.last_run_dir != 1 or na(eng.up_run_open)
-                eng.up_run_open   := bo
-                eng.up_run_t      := bt
-                eng.up_run_idx    := eng.idx
-                eng.up_run_high   := bh
-                eng.up_run_broken := false
+                eng.up_run_open := bo, eng.up_run_t := bt, eng.up_run_idx := eng.idx, eng.up_run_high := bh, eng.up_run_broken := false
             else
                 eng.up_run_high := math.max(eng.up_run_high, bh)
             eng.last_run_dir := 1
 
-        // 4. Same-TF Internal Liquidity Sweep Candidate -> Publish to shared SweepEvent pool
         bool bull_disp_c = bc > bo and (bc - bo) >= eng.atr_eff * disp_atr_mult
         bool bear_disp_c = bc < bo and (bo - bc) >= eng.atr_eff * disp_atr_mult
 
@@ -2602,11 +1900,8 @@ f_step_engine_bar(TfEngine eng, TfEngine htf_eng, float bo, float bh, float bl, 
                 if int_swp
                     [ext_v, r_open, r_idx, _rt] = f_run_ext(eng, is_b, bh, bl, bc, bo)
                     cand.arm(swp_p, swp_t, na, "Int", eng.idx, ext_v, r_open, r_idx)
-                bool disp_c  = is_b ? bull_disp_c  : bear_disp_c
-                bool fvg_now = is_b ? bull_fvg_now : bear_fvg_now
-                f_validate_cand_uni(cand, ev_slot, b, eng, is_b, bh, bl, bc, eng.idx, b_end, disp_c, fvg_now, eng.atr_eff, eng.tf_sec, eng.tf_lbl, eng.tf_sec == 900 or eng.tf_sec == 300)
+                f_validate_cand_uni(cand, ev_slot, s, is_b, bh, bl, bc, eng.idx, b_end, is_b ? bull_disp_c : bear_disp_c, is_b ? bull_fvg_now : bear_fvg_now, eng.atr_eff, eng.tf_sec, eng.tf_lbl)
 
-        // 5. PendingSetup Attach / Upgrade & MSS Resolution (ONLY on enabled MSS TFs)
         if is_mss_tf
             int ok_cnt = 0
             for di = 0 to 1
@@ -2616,22 +1911,13 @@ f_step_engine_bar(TfEngine eng, TfEngine htf_eng, float bo, float bh, float bl, 
                 if not allow_d
                     pend.cancel()
                 else if not ctx.gate_hard_block
-                    SweepEvent best_sw = f_pick_best_sweep_for_tf(ev_pool, is_b, eng.tf_sec, b_end, eng.tf_ms, b.filled_gen_ids)
-                    if not na(best_sw)
-                        if not pend.active or f_sweep_prio(best_sw) > pend.sw_prio
-                            f_attach_sweep_to_pend(eng, pend, best_sw, is_b)
-
-                float piv_m   = is_b ? piv_mss_h    : piv_mss_l
-                bool  disp_c  = is_b ? bull_disp_c  : bear_disp_c
-                bool  fvg_now = is_b ? bull_fvg_now : bear_fvg_now
-                float fvg_top = is_b ? bl           : eng.prev2_l
-                float fvg_bot = is_b ? eng.prev2_h  : bh
-                TradeProposal res_d = f_process_pending_mtf(eng, htf_eng, pend, b, is_b, bh, bl, bc, bt, piv_m, piv_mss_t, disp_c, fvg_now, fvg_top, fvg_bot, ctx)
+                    SweepEvent best_sw = f_pick_best_sweep_for_tf(ev_pool, is_b, eng.tf_sec, b_end, eng.tf_ms, s.filled_gen_ids)
+                    if not na(best_sw) and (not pend.active or f_sweep_prio(best_sw) > pend.sw_prio)
+                        f_attach_sweep_to_pend(eng, pend, best_sw, is_b)
+                TradeProposal res_d = f_process_pending_mtf(eng, pend, s, is_b, bh, bl, bc, bt, is_b ? piv_mss_h : piv_mss_l, piv_mss_t, is_b ? bull_disp_c : bear_disp_c, is_b ? bull_fvg_now : bear_fvg_now, is_b ? bl : eng.prev2_l, is_b ? eng.prev2_h : bh, ctx)
                 if not na(res_d) and res_d.ok
-                    ok_cnt   += 1
-                    out_prop := ok_cnt == 1 ? res_d : TradeProposal.new(ok = false)
+                    ok_cnt += 1, out_prop := ok_cnt == 1 ? res_d : TradeProposal.new(ok = false)
 
-        // 6. Post-bar Run & Opposite FVG Invalidation + History Shift
         if not na(eng.down_run_open) and not eng.down_run_broken and eng.idx > eng.down_run_idx and bc > eng.down_run_open
             eng.down_run_broken := true
         if not na(eng.up_run_open) and not eng.up_run_broken and eng.idx > eng.up_run_idx and bc < eng.up_run_open
@@ -2641,18 +1927,11 @@ f_step_engine_bar(TfEngine eng, TfEngine htf_eng, float bo, float bh, float bl, 
         if not na(eng.act_bull_fvg_bot) and bc < eng.act_bull_fvg_bot
             eng.act_bull_fvg_bot := na
 
-        eng.prev2_h := eng.prev1_h
-        eng.prev2_l := eng.prev1_l
-        eng.prev2_t := eng.prev1_t
-        eng.prev1_o := bo
-        eng.prev1_c := bc
-        eng.prev1_h := bh
-        eng.prev1_l := bl
-        eng.prev1_t := bt
-        eng.prev_c  := bc
+        eng.prev2_h := eng.prev1_h, eng.prev2_l := eng.prev1_l, eng.prev2_t := eng.prev1_t
+        eng.prev1_o := bo, eng.prev1_c := bc, eng.prev1_h := bh, eng.prev1_l := bl, eng.prev1_t := bt, eng.prev_c := bc
     out_prop
 
-f_exec_tf_bucket(TfEngine eng, TfEngine htf_eng, bool do_feed, bool flush_imm, float bo, float bh, float bl, float bc, int bt, int flush_upto_t, bool is_mss_tf, array<SweepEvent> ev_pool, TradeProposal prev_prop, BacktestStats b, BarCtx ctx) =>
+f_exec_tf_bucket(TfEngine eng, bool do_feed, bool flush_imm, float bo, float bh, float bl, float bc, int bt, int flush_upto_t, bool is_mss_tf, array<SweepEvent> ev_pool, TradeProposal prev_prop, TrigState s, BarCtx ctx) =>
     TradeProposal res_prop = prev_prop
     int k      = do_feed ? int(math.floor(bt / eng.tf_ms)) : 0
     int n_pass = (do_feed and flush_imm) ? 2 : 1
@@ -2660,49 +1939,108 @@ f_exec_tf_bucket(TfEngine eng, TfEngine htf_eng, bool do_feed, bool flush_imm, f
         bool is_pre  = do_feed and pass == 0
         bool do_step = eng.has_open and (is_pre ? (k != eng.cur_key) : (eng.cur_end <= flush_upto_t))
         if do_step
-            TradeProposal st_p = f_step_engine_bar(eng, htf_eng, eng.cur_o, eng.cur_h, eng.cur_l, eng.cur_c, eng.cur_open_t, eng.cur_end, is_mss_tf, ev_pool, b, ctx)
+            TradeProposal st_p = f_step_engine_bar(eng, eng.cur_o, eng.cur_h, eng.cur_l, eng.cur_c, eng.cur_open_t, eng.cur_end, is_mss_tf, ev_pool, s, ctx)
             if not na(st_p)
                 res_prop := st_p.ok ? st_p : na
             eng.has_open := false
         if is_pre
             if not eng.has_open
-                eng.has_open   := true
-                eng.cur_key    := k
-                eng.cur_open_t := k * eng.tf_ms
-                eng.cur_end    := (k + 1) * eng.tf_ms
-                eng.cur_o      := bo
-                eng.cur_h      := bh
-                eng.cur_l      := bl
-                eng.cur_c      := bc
+                eng.has_open := true, eng.cur_key := k, eng.cur_open_t := k * eng.tf_ms, eng.cur_end := (k + 1) * eng.tf_ms
+                eng.cur_o := bo, eng.cur_h := bh, eng.cur_l := bl, eng.cur_c := bc
             else
-                eng.cur_h := math.max(eng.cur_h, bh)
-                eng.cur_l := math.min(eng.cur_l, bl)
-                eng.cur_c := bc
+                eng.cur_h := math.max(eng.cur_h, bh), eng.cur_l := math.min(eng.cur_l, bl), eng.cur_c := bc
     res_prop
 
 // ============================================================================
-// 10. LOOP EKSEKUSI UTAMA (GATED BY in_warm_win & in_bt_win) + 3-SESS ANNOT
+// 10. QUARTER BOX RIBBON (SSMT) + MAIN EXECUTION LOOP
 // ============================================================================
-var array<label> sess_vis_lbs = array.new<label>()
-var array<bool>  prev_sess    = array.new<bool>(4, false)
-var int   td_key           = 0
-var int   prev_td_min      = -1
-var int   prev_bar_t       = na
-var int   prev_key_4h      = -1
-var int   prev_key_1h      = -1
-var int   prev_key_90m     = -1
-var int   last_bull_erl_t  = na
-var int   last_bear_erl_t  = na
-var int   last_bull_irl_t  = na
-var int   last_bear_irl_t  = na
-var int   last_m1_t        = na
-var int   last_bt_t        = na
-var int   bt_tot_bars      = 0
-var int   bt_smt_bars      = 0
-var int   bt_ltf_bars      = 0
-var float s0_o             = na
-var float s0_h             = na
-var float s0_l             = na
+f_qbox_step(QBoxState qs, int td_k, int td_m) =>
+    int    q_step = q_cycle_mode == "6H (Harian Q1-Q4)" ? 360 : (q_cycle_mode == "1H (4H Q1-Q4)" ? 60 : (q_cycle_mode == "4H (Harian 4H)" ? 240 : 90))
+    int    q_idx  = int(math.floor(td_m / q_step))
+    int    q_num  = (q_idx % 4) + 1
+    int    q_key  = td_k * 100 + q_idx
+    string q_txt  = q_cycle_mode == "6H (Harian Q1-Q4)" ? (q_num == 1 ? "Q1 ASIA" : (q_num == 2 ? "Q2 LDN" : (q_num == 3 ? "Q3 NY" : "Q4 PM"))) : ("Q" + str.tostring(q_num))
+    color  qc     = q_num == 1 ? #787b86 : (q_num == 2 ? #ff9800 : (q_num == 3 ? #089981 : #42a5f5))
+    array<QuarterSeg> ring = qs.ring
+    if q_key != qs.prev_q_key
+        if ring.size() > 0
+            QuarterSeg last_q = ring.get(ring.size() - 1)
+            qs.pq_hi := last_q.qh, qs.pq_lo := last_q.ql, qs.pq_t0 := last_q.t0, last_q.t1 := time
+            if not na(last_q.bx)
+                box.set_right(last_q.bx, time)
+        box  n_bx = show_q_box ? box.new(time, low, time + bar_ms, low, xloc=xloc.bar_time, border_color=color.new(qc, 35), border_width=1, bgcolor=color.new(qc, 82), text=q_txt, text_size=font_sz, text_color=qc, text_halign=text.align_center, text_valign=text.align_center) : na
+        line n_vl = (show_q_box and show_q_vline) ? line.new(time, low, time, high, xloc=xloc.bar_time, color=color.new(qc, 70), width=1, style=line.style_dotted) : na
+        ring.push(QuarterSeg.new(time, time + bar_ms, q_num, high, low, n_bx, n_vl))
+        while ring.size() > max_q_vis
+            QuarterSeg old_q = ring.shift()
+            if not na(old_q.bx)
+                box.delete(old_q.bx)
+            if not na(old_q.vl)
+                line.delete(old_q.vl)
+        qs.prev_q_key := q_key
+    else if ring.size() > 0
+        QuarterSeg cur_q = ring.get(ring.size() - 1)
+        cur_q.t1 := time + bar_ms, cur_q.qh := math.max(cur_q.qh, high), cur_q.ql := math.min(cur_q.ql, low)
+        if not na(cur_q.bx)
+            box.set_right(cur_q.bx, time + bar_ms)
+    true
+
+f_qbox_render(QBoxState qs) =>
+    if not na(qs.hl_h)
+        line.delete(qs.hl_h), qs.hl_h := na
+    if not na(qs.hl_l)
+        line.delete(qs.hl_l), qs.hl_l := na
+    if not na(qs.lb_h)
+        label.delete(qs.lb_h), qs.lb_h := na
+    if not na(qs.lb_l)
+        label.delete(qs.lb_l), qs.lb_l := na
+
+    array<QuarterSeg> ring = qs.ring
+    int rsz = ring.size()
+    if rsz > 0 and show_q_box
+        float vis_lo = na
+        float vis_hi = na
+        for qi = 0 to rsz - 1
+            QuarterSeg seg = ring.get(qi)
+            vis_lo := na(vis_lo) ? seg.ql : math.min(vis_lo, seg.ql)
+            vis_hi := na(vis_hi) ? seg.qh : math.max(vis_hi, seg.qh)
+        float q_rng    = math.max(vis_hi - vis_lo, atr_eff * 2.0)
+        float band_top = vis_lo - math.max(q_rng * 0.03, atr_eff * 0.35)
+        float band_bot = band_top - math.max(q_rng * 0.05, atr_eff * 0.50)
+        for qi = 0 to rsz - 1
+            QuarterSeg seg = ring.get(qi)
+            if not na(seg.bx)
+                box.set_top(seg.bx, band_top), box.set_bottom(seg.bx, band_bot)
+            if not na(seg.vl)
+                line.set_y1(seg.vl, band_top), line.set_y2(seg.vl, vis_hi)
+
+    if show_q_hl and valid_tf and not na(qs.pq_hi) and not na(qs.pq_lo) and not na(qs.pq_t0)
+        string q_tag_short = q_cycle_mode == "6H (Harian Q1-Q4)" ? "6H" : (q_cycle_mode == "1H (4H Q1-Q4)" ? "1H" : (q_cycle_mode == "4H (Harian 4H)" ? "4H" : "90m"))
+        int x1_q = math.max(qs.pq_t0, first_bar_t)
+        int x2_q = time + bar_ms * 4
+        qs.hl_h := line.new(x1_q, qs.pq_hi, x2_q, qs.pq_hi, xloc=xloc.bar_time, color=color.new(#ff9800, 30), width=1, style=line.style_dashed)
+        qs.hl_l := line.new(x1_q, qs.pq_lo, x2_q, qs.pq_lo, xloc=xloc.bar_time, color=color.new(#00bcd4, 30), width=1, style=line.style_dashed)
+        qs.lb_h := f_lb(x2_q, qs.pq_hi, "PQ H (" + q_tag_short + ")", label.style_label_left, color.new(#ff9800, 15))
+        qs.lb_l := f_lb(x2_q, qs.pq_lo, "PQ L (" + q_tag_short + ")", label.style_label_left, color.new(#00bcd4, 15))
+    true
+
+var int   td_key          = 0
+var int   prev_td_min     = -1
+var int   prev_bar_t      = na
+var int   prev_key_4h     = -1
+var int   prev_key_1h     = -1
+var int   prev_key_90m    = -1
+var int   last_bull_erl_t = na
+var int   last_bear_erl_t = na
+var int   last_bull_irl_t = na
+var int   last_bear_irl_t = na
+var int   last_m1_t       = na
+var int   tot_bars        = 0
+var int   smt_bars        = 0
+var int   ltf_bars        = 0
+var float s0_o            = na
+var float s0_h            = na
+var float s0_l            = na
 
 f_smt_inv(bool inv, float ro, float rh, float rl, float rc) =>
     float vo = inv ? -ro : ro
@@ -2711,24 +2049,19 @@ f_smt_inv(bool inv, float ro, float rh, float rl, float rc) =>
     float vc = inv ? -rc : rc
     [vo, vh, vl, vc, use_body_smt ? math.max(vo, vc) : vh, use_body_smt ? math.min(vo, vc) : vl]
 
-color sess_bg_col = na
-
 if smt_is_chart or is_new_smt_tf or na(s0_o)
-    s0_o := open
-    s0_h := high
-    s0_l := low
+    s0_o := open, s0_h := high, s0_l := low
 else
-    s0_h := math.max(s0_h, high)
-    s0_l := math.min(s0_l, low)
+    s0_h := math.max(s0_h, high), s0_l := math.min(s0_l, low)
 
-if in_bt_win
-    last_bt_t := time
-
-bool   sync_keep       = false
-bool   sync_bias       = false
-bool   sync_sess       = false
 bool   in_lunch        = false
 bool   in_rollover     = false
+bool   gate_daily_avd  = false
+bool   gate_daily_caut = false
+bool   gate_ok_now     = false
+bool   gate_hard_block = false
+bool   gate_soft_warn  = false
+string gate_reason     = "OK"
 string sess_major_now  = ""
 string sess_detail_now = ""
 bool   sess_el         = false
@@ -2738,13 +2071,9 @@ bool   sess_eh         = false
 float  sess_hp         = na
 int    sess_ht         = na
 var ErlSnap erl_snap   = f_new_erl_snap()
-bool   gate_daily_avd  = false
-bool   gate_hard_block = false
-bool   gate_soft_warn  = false
-string gate_reason     = "OK"
+int    cur_q_num       = 1
 
 if in_warm_win
-    // NY TZ & Trading Day key
     int ny_hr      = hour(time, "America/New_York")
     int ny_min     = minute(time, "America/New_York")
     int ny_dow     = dayofweek(time, "America/New_York")
@@ -2754,8 +2083,12 @@ if in_warm_win
     bool new_td = prev_td_min == -1 or td_min < prev_td_min or (not na(prev_bar_t) and (time - prev_bar_t) >= 86400000)
     if new_td
         td_key += 1
-    prev_td_min := td_min
-    prev_bar_t  := time
+    prev_td_min := td_min, prev_bar_t := time
+
+    int q_step_now = q_cycle_mode == "6H (Harian Q1-Q4)" ? 360 : (q_cycle_mode == "1H (4H Q1-Q4)" ? 60 : (q_cycle_mode == "4H (Harian 4H)" ? 240 : 90))
+    cur_q_num := (int(math.floor(td_min / q_step_now)) % 4) + 1
+    if in_calc_win and valid_tf and barstate.isconfirmed and (show_q_box or show_q_hl)
+        f_qbox_step(qbox, td_key, td_min)
 
     bool s_asia_in  = f_in_sess_fast(ny_min_day, sess_0.get(0), sess_1.get(0))
     bool s_ldn_in   = f_in_sess_fast(ny_min_day, sess_0.get(1), sess_1.get(1))
@@ -2779,38 +2112,9 @@ if in_warm_win
     in_rollover    := ny_min_day >= 960 and ny_min_day < 1080
     bool in_any_kz  = in_asia_kz or in_ldn_kz or in_ny_kz or in_ldnc_kz or in_nypm_kz or in_sb or in_macros
 
-    // 3-Session Background Shading & Start Labels
-    if valid_tf and in_bt_win and show_sess_bg
-        if s_ny_in
-            sess_bg_col := color.new(#ff9800, 93)
-        else if en_nypm_kz and s_nypm_in
-            sess_bg_col := color.new(#ab47bc, 94)
-        else if s_ldn_in
-            sess_bg_col := color.new(#42a5f5, 93)
-        else if s_asia_in
-            sess_bg_col := color.new(#26c6da, en_asia_kz ? 94 : 96)
-
-    if barstate.isconfirmed
-        bool do_slb = in_bt_win and valid_tf and show_sess_lbl and max_sess_vis > 0 and annot_mode != "Stats Only (Tercepat)"
-        float sy    = high + atr_eff * 0.45
-        array<bool> cur_sess = array.from(s_asia_in, s_ldn_in, s_ny_in, s_nypm_in)
-        for si = 0 to 3
-            bool cur_s = cur_sess.get(si)
-            if do_slb and cur_s and not prev_sess.get(si) and (si < 3 or en_nypm_kz)
-                string tx_s = si == 0 ? "ASIA" : si == 1 ? "LDN" : si == 2 ? (en_nypm_kz ? "NY AM" : "NY") : "NY PM"
-                color  cl_s = si == 0 ? #26c6da : si == 1 ? #42a5f5 : si == 2 ? #ff9800 : #ab47bc
-                while sess_vis_lbs.size() >= max_sess_vis
-                    label old_lb = sess_vis_lbs.shift()
-                    if not na(old_lb)
-                        label.delete(old_lb)
-                sess_vis_lbs.push(f_lb(time, sy, tx_s, label.style_label_down, cl_s))
-            prev_sess.set(si, cur_s)
-
     [sm_now, sd_now] = f_get_session_tags(ny_min_day, in_asia_kz, in_ldn_kz, in_ny_kz, in_ldnc_kz, in_nypm_kz, in_sb, in_macros)
-    sess_major_now  := sm_now
-    sess_detail_now := sd_now
+    sess_major_now := sm_now, sess_detail_now := sd_now
 
-    // Pelacakan Session ERL x5
     erl_snap.maj_h := maj_h, erl_snap.maj_h_s := maj_h_s, erl_snap.maj_l := maj_l, erl_snap.maj_l_s := maj_l_s
     int a_td = f_track_sess_erl(s_asia_in, td_key, erl_snap, 0)
     f_track_sess_erl(s_ldn_in,  td_key, erl_snap, 1)
@@ -2826,9 +2130,8 @@ if in_warm_win
         if not sess_eh and use_s and erl_snap.eh_a.get(idx)
             sess_eh := true, sess_hp := erl_snap.hp_a.get(idx), sess_ht := erl_snap.ht_a.get(idx)
 
-    // Evaluasi Gatekeeper
-    float a_hp         = erl_snap.hp_a.get(0)
-    float a_lp         = erl_snap.lp_a.get(0)
+    float a_hp = erl_snap.hp_a.get(0)
+    float a_lp = erl_snap.lp_a.get(0)
     float today_rng    = nz(cur_d_h - cur_d_l, 0.0)
     float adr_pct      = (not na(d_adr) and d_adr > 0) ? (today_rng / d_adr) * 100.0 : 0.0
     float prev_exp_val = (not na(d_adr) and d_adr > 0 and not na(d_prev_rng)) ? (d_prev_rng / d_adr) * 100.0 : 0.0
@@ -2838,28 +2141,22 @@ if in_warm_win
     bool is_sd_pd_hit   = pdh_sw and pdl_sw
     bool is_sd_asia_hit = not erl_snap.live_a.get(0) and a_td == td_key and erl_snap.hsw_a.get(0) and erl_snap.lsw_a.get(0) and asia_rng_pct >= sd_asia_min_adr
     bool is_fri_hit     = avoid_fri_pm and ny_dow == dayofweek.friday and ny_hr >= fri_pm_hour
-    bool is_post_exp    = prev_exp_val >= 150.0
-    bool is_prev_in     = d_prev_in
 
-    gate_daily_avd     := manual_news_avd or (adr_mode == "AVOID" and is_adr_hit) or (sd_pd_mode == "AVOID" and is_sd_pd_hit) or (sd_asia_mode == "AVOID" and is_sd_asia_hit) or is_fri_hit
-    bool gate_daily_caut = (adr_mode == "CAUTION" and is_adr_hit) or (sd_pd_mode == "CAUTION" and is_sd_pd_hit) or (sd_asia_mode == "CAUTION" and is_sd_asia_hit) or is_post_exp or is_prev_in
-    bool gate_ok_now     = not gate_daily_avd and not in_lunch and not in_rollover and in_any_kz
-    gate_hard_block     := gate_mode == "Hard Block (Stop Signal)" and not gate_ok_now
-    gate_soft_warn      := gate_mode == "Soft Warning (Tandai Saja)" and not gate_ok_now
+    gate_daily_avd  := manual_news_avd or (adr_mode == "AVOID" and is_adr_hit) or (sd_pd_mode == "AVOID" and is_sd_pd_hit) or (sd_asia_mode == "AVOID" and is_sd_asia_hit) or is_fri_hit
+    gate_daily_caut := (adr_mode == "CAUTION" and is_adr_hit) or (sd_pd_mode == "CAUTION" and is_sd_pd_hit) or (sd_asia_mode == "CAUTION" and is_sd_asia_hit) or prev_exp_val >= 150.0 or d_prev_in
+    gate_ok_now     := not gate_daily_avd and not in_lunch and not in_rollover and in_any_kz
+    gate_hard_block := gate_mode == "Hard Block (Stop Signal)" and not gate_ok_now
+    gate_soft_warn  := gate_mode == "Soft Warning (Tandai Saja)" and not gate_ok_now
 
     gate_reason := manual_news_avd ? "NEWS" : sd_pd_mode == "AVOID" and is_sd_pd_hit ? "S&D PD" : sd_asia_mode == "AVOID" and is_sd_asia_hit ? "S&D ASIA" : adr_mode == "AVOID" and is_adr_hit ? adr_avoid_str : is_fri_hit ? "FRI PM" : in_lunch ? "NY LUNCH" : in_rollover ? "ROLLOVER" : not in_any_kz ? "OUTSIDE KZ" : gate_daily_caut ? "CAUTION" : "OK"
 
-    // GxT Triad SMT Update
-    int key_4h  = td_key * 10  + int(math.floor(td_min / 240))
-    int key_1h  = td_key * 100 + int(math.floor(td_min / 60))
-    int key_90m = td_key * 100 + int(math.floor(td_min / 90))
-
+    int  key_4h  = td_key * 10  + int(math.floor(td_min / 240))
+    int  key_1h  = td_key * 100 + int(math.floor(td_min / 60))
+    int  key_90m = td_key * 100 + int(math.floor(td_min / 90))
     bool is_new_4h  = prev_key_4h  != -1 and key_4h  != prev_key_4h
     bool is_new_1h  = prev_key_1h  != -1 and key_1h  != prev_key_1h
     bool is_new_90m = prev_key_90m != -1 and key_90m != prev_key_90m
-    prev_key_4h  := key_4h
-    prev_key_1h  := key_1h
-    prev_key_90m := key_90m
+    prev_key_4h := key_4h, prev_key_1h := key_1h, prev_key_90m := key_90m
 
     bool c1_sync     = smt_is_chart ? (not na(c1_t) and c1_t == time) : (not na(c1_t) and not na(c1_tc) and time_close == c1_tc)
     bool c2_sync     = smt_is_chart ? (not na(c2_t) and c2_t == time) : (not na(c2_t) and not na(c2_tc) and time_close == c2_tc)
@@ -2872,14 +2169,14 @@ if in_warm_win
     float src0_l = use_body_smt ? math.min(open, close) : low
 
     bool is_triad_mode = smt_mode == "Triad (GxT: 3 Aset)"
-    if valid_tf and in_bt_win and barstate.isconfirmed
-        bt_tot_bars += 1
+    if valid_tf and in_calc_win and barstate.isconfirmed
+        tot_bars += 1
         if has_ltf
-            bt_ltf_bars += 1
+            ltf_bars += 1
         if smt_mode != "Off" and c1_has_data and (not is_triad_mode or c2_has_data)
-            bt_smt_bars += 1
+            smt_bars += 1
 
-    bool smt_vis_ok = valid_tf and in_bt_win and show_smt_ln and annot_mode != "Stats Only (Tercepat)" and max_smt_vis > 0
+    bool smt_vis_ok = valid_tf and in_window and show_smt_ln and max_smt_vis > 0
     bool draw_b_smt = smt_vis_ok and (not hide_counter_smt or allow_bull)
     bool draw_s_smt = smt_vis_ok and (not hide_counter_smt or allow_bear)
 
@@ -2892,23 +2189,132 @@ if in_warm_win
         bool       is_nw   = smt_i == 0 ? is_new_4h : (smt_i == 1 ? is_new_1h : is_new_90m)
         string     smt_tag = smt_i == 0 ? "4H" : (smt_i == 1 ? "1H" : "90m")
         [ub_i, us_i] = cur_st.update_triad(smt_en, cyc_sec, is_nw, smt_tag, is_triad_mode, c1_sync, c2_sync, c1_t, c2_t, src0_h, src0_l, src1_h, src1_l, src2_h, src2_l, s0_o, close, s0_h, s0_l, c1_o, c1_c, c1_h, c1_l, c2_o, c2_c, c2_h, c2_l, smt_vis_ok, draw_b_smt, draw_s_smt, smt_hist_lns, smt_hist_lbs)
-        ub_any := ub_any or ub_i
-        us_any := us_any or us_i
+        ub_any := ub_any or ub_i, us_any := us_any or us_i
 
     if smt_vis_ok and (ub_any or us_any)
         for d_i = 0 to 1
-            if (d_i == 0 ? ub_any : us_any)
+            if d_i == 0 ? ub_any : us_any
                 f_resolve_smt_overlap(d_i == 0)
 
-    sync_sess := sess_exp_limit and (sess_exp_scope == "Lunch + Rollover" ? (in_lunch or in_rollover) : (sess_exp_scope == "Rollover Saja (Lewati Lunch)" ? in_rollover : false))
-    sync_bias := tr.active and f_is_bias_invalid(tr.is_bull)
-    sync_keep := in_bt_win and (bt_offset_bars == 0 or dist_end > bt_offset_bars)
+// 1. Evaluasi ActivePlan Lifecycle (parity 100% dengan 04_mtf_backtest)
+bool   ev_filled  = false
+bool   ev_tp1     = false
+bool   ev_be_1r   = false
+bool   ev_closed  = false
+bool   cl_is_bull = plan.is_bull
+string cl_rank    = plan.rank
+int    cl_score   = plan.score
+string cl_tf_tag  = plan.badge
+string cl_sess    = plan.sess_tag
+string cl_ent_src = plan.ent_src
+string cl_narr    = plan.narr
+string cl_smt     = plan.smt
+float  cl_entry   = plan.entry
+float  cl_sl      = plan.sl
+float  cl_tp1     = plan.tp1
+float  cl_tp2     = plan.tp2
+float  cl_rr1     = plan.rr1
+float  cl_rr2     = plan.rr2
+string cl_warn    = plan.warn_tag
+string cl_reason  = ""
 
-// 1. Sinkronisasi Active Trade dengan Broker Emulator TERLEBIH DAHULU (1 call site)
-f_sync_active_trade(tr, bt, bkt_arr, sync_keep, sync_bias, sync_sess)
+if in_calc_win and plan.exists and bar_index > plan.bar and barstate.isconfirmed
+    bool  hit_sl       = plan.is_bull ? (low <= plan.sl)     : (high >= plan.sl)
+    bool  hit_tp1      = plan.is_bull ? (high >= plan.tp1)   : (low <= plan.tp1)
+    bool  hit_tp2      = plan.is_bull ? (high >= plan.tp2)   : (low <= plan.tp2)
+    bool  hit_entry    = plan.is_bull ? (low <= plan.entry)  : (high >= plan.entry)
+    float sl_dist_init = math.abs(plan.entry - nz(plan.sl_init, plan.sl))
+    bool  hit_1r       = sl_dist_init > 0 and (plan.is_bull ? (high >= plan.entry + sl_dist_init) : (low <= plan.entry - sl_dist_init))
+    float be_lvl       = plan.is_bull ? (plan.entry + atr_eff * be_offset_atr) : (plan.entry - atr_eff * be_offset_atr)
+    bool  be_safe      = plan.is_bull ? (close > be_lvl) : (close < be_lvl)
+    bool  bias_flip    = f_is_bias_invalid(plan.is_bull)
+    bool  is_exp       = max_fill_bars > 0 and (bar_index - plan.bar) >= max_fill_bars
+    bool  sess_exp     = sess_exp_limit and (sess_exp_scope == "Lunch + Rollover" ? (in_lunch or in_rollover) : (sess_exp_scope == "Rollover Saja (Lewati Lunch)" ? in_rollover : false))
+
+    bool   should_close = false
+    string close_reason = ""
+    color  close_col    = col_neut
+
+    if plan.status == "WAIT RETEST"
+        if hit_sl
+            should_close := true, close_reason := "INVALID (SL)", close_col := col_bear
+        else if hit_entry
+            ev_filled := true
+            f_mark_gen_filled(ts.filled_gen_ids, plan.sw_gen_id)
+            if not na(plan.vis) and not na(plan.vis.lb_sig)
+                label.set_text(plan.vis.lb_sig, plan.sig_base_txt + " | IN ✓")
+            bool close_past_tp2 = plan.is_bull ? (close >= plan.tp2) : (close <= plan.tp2)
+            bool close_past_tp1 = plan.is_bull ? (close >= plan.tp1) : (close <= plan.tp1)
+            bool close_past_1r  = sl_dist_init > 0 and (plan.is_bull ? (close >= plan.entry + sl_dist_init) : (close <= plan.entry - sl_dist_init))
+            if close_past_tp2
+                plan.tp1_hit := true, ev_tp1 := true
+                if auto_rm_tp2 or keep_hist
+                    should_close := true, close_reason := "HIT TP2 ✓", close_col := col_bull
+                else
+                    ev_closed := true, cl_reason := "HIT TP2 ✓", plan.status := "HIT TP2 ✓"
+            else if close_past_tp1
+                plan.tp1_hit := true, ev_tp1 := true
+                if be_trigger_mode == "Off (Hold Full ke TP2)" or not be_safe
+                    plan.status := "TP1 HIT (HOLD)"
+                else
+                    f_move_to_true_be(plan, "TP1 HIT (BE)")
+            else if be_trigger_mode == "1:1 R (Early BE)" and close_past_1r and be_safe
+                ev_be_1r := true, f_move_to_true_be(plan, "BE (1:1 R)")
+            else
+                plan.status := "FILLED ✓"
+        else if hit_tp1
+            should_close := true, close_reason := "MISSED (TP1)", close_col := col_trig
+        else if bias_flip
+            should_close := true, close_reason := "INVALID (BIAS)", close_col := col_neut
+        else if sess_exp
+            should_close := true, close_reason := "EXPIRED (SESS)", close_col := col_neut
+        else if is_exp
+            should_close := true, close_reason := "EXPIRED", close_col := col_neut
+    else if plan.status == "ACTIVE (MKT)" or plan.status == "FILLED ✓" or plan.status == "BE (1:1 R)" or plan.status == "TP1 HIT (BE)" or plan.status == "TP1 HIT (HOLD)"
+        if hit_sl
+            should_close := true
+            close_reason := plan.be_moved ? "HIT BE ✓" : "HIT SL ✗"
+            close_col    := plan.be_moved ? col_entry  : col_bear
+        else if hit_tp2
+            if not plan.tp1_hit
+                plan.tp1_hit := true, ev_tp1 := true
+            if auto_rm_tp2 or keep_hist
+                should_close := true, close_reason := "HIT TP2 ✓", close_col := col_bull
+            else
+                if plan.status != "HIT TP2 ✓"
+                    ev_closed := true, cl_reason := "HIT TP2 ✓"
+                plan.status := "HIT TP2 ✓"
+        else if hit_tp1 and not plan.tp1_hit
+            plan.tp1_hit := true, ev_tp1 := true
+            if be_trigger_mode == "Off (Hold Full ke TP2)" or not be_safe
+                plan.status := "TP1 HIT (HOLD)"
+            else if not plan.be_moved
+                f_move_to_true_be(plan, "TP1 HIT (BE)")
+            else
+                plan.status := "TP1 HIT (BE)"
+        else if plan.tp1_hit and not plan.be_moved and be_trigger_mode != "Off (Hold Full ke TP2)" and be_safe
+            ev_be_1r := true, f_move_to_true_be(plan, "TP1 HIT (BE)")
+        else if be_trigger_mode == "1:1 R (Early BE)" and not plan.be_moved and hit_1r and be_safe
+            ev_be_1r := true, f_move_to_true_be(plan, "BE (1:1 R)")
+
+    if should_close
+        ev_closed := true, cl_reason := close_reason
+        bool is_done_case = close_reason == "HIT TP2 ✓" or close_reason == "HIT BE ✓"
+        if keep_hist
+            f_freeze_plan_drawings(plan, time, close_reason, close_col)
+            plan.reset_idle()
+        else if (is_done_case and auto_rm_tp2) or (not is_done_case and auto_rm_inval)
+            f_remove_vis_from_ring(plan.vis)
+            plan.reset_idle()
+        else
+            f_freeze_plan_drawings(plan, time, close_reason, close_col)
+            plan.status := close_reason
+
+// 2. MTF Engine Step & Signal Generation
+bool sig_buy_valid  = false
+bool sig_sell_valid = false
 
 if in_warm_win
-    // 2. Chart-Level ERL + IRL Detection
     bool  erl_hit_l_now = false
     float erl_l_price   = na
     int   erl_l_time    = na
@@ -2927,12 +2333,8 @@ if in_warm_win
         bool hit_mjl = not maj_l_s and not na(maj_l) and low < maj_l
         bool hit_mjh = not maj_h_s and not na(maj_h) and high > maj_h
 
-        pwl_sw  := pwl_sw  or hit_pwl
-        pwh_sw  := pwh_sw  or hit_pwh
-        pdl_sw  := pdl_sw  or hit_pdl
-        pdh_sw  := pdh_sw  or hit_pdh
-        maj_l_s := maj_l_s or hit_mjl
-        maj_h_s := maj_h_s or hit_mjh
+        pwl_sw := pwl_sw or hit_pwl, pwh_sw := pwh_sw or hit_pwh, pdl_sw := pdl_sw or hit_pdl, pdh_sw := pdh_sw or hit_pdh
+        maj_l_s := maj_l_s or hit_mjl, maj_h_s := maj_h_s or hit_mjh
 
         for di = 0 to 1
             bool  is_lo  = di == 0
@@ -2944,13 +2346,9 @@ if in_warm_win
             float e_p    = hit_pw ? (is_lo ? w_pl_sec : w_ph_sec) : (hit_pd ? (is_lo ? act_pdl : act_pdh) : (hit_ss ? (is_lo ? sess_lp : sess_hp) : (is_lo ? maj_l : maj_h)))
             int   e_t    = hit_pw ? t_60 : (hit_pd ? (is_lo ? act_pdl_t : act_pdh_t) : (hit_ss ? (is_lo ? sess_lt : sess_ht) : (is_lo ? maj_lt : maj_ht)))
             if is_lo
-                erl_hit_l_now := e_hit
-                erl_l_price   := e_p
-                erl_l_time    := e_t
+                erl_hit_l_now := e_hit, erl_l_price := e_p, erl_l_time := e_t
             else
-                erl_hit_h_now := e_hit
-                erl_h_price   := e_p
-                erl_h_time    := e_t
+                erl_hit_h_now := e_hit, erl_h_price := e_p, erl_h_time := e_t
 
         if erl_hit_l_now
             last_bull_erl_t := chart_tc
@@ -2961,7 +2359,6 @@ if in_warm_win
         if in_bear_irl_now
             last_bear_irl_t := chart_tc
 
-    // 3. Multi-TF Alignment Engine (M1 -> M1/M3/M5/M15 Bucketing)
     bool use_mss_15 = en_mss_m15 and cur_tf_sec <= 900
     bool use_mss_5  = en_mss_m5  and cur_tf_sec <= 300
     bool use_mss_3  = en_mss_m3  and cur_tf_sec <= 180
@@ -2972,8 +2369,7 @@ if in_warm_win
         if not valid_tf or not allow_d or gate_hard_block
             CandidateState c_erl = is_b ? bc_erl_cand : sc_erl_cand
             CandidateState c_irl = is_b ? bc_irl_cand : sc_irl_cand
-            c_erl.reset()
-            c_irl.reset()
+            c_erl.reset(), c_irl.reset()
             if not valid_tf or not allow_d or gate_daily_avd or in_lunch or in_rollover
                 f_expire_dir_sweeps(ev_pool, is_b)
                 for pi = 0 to 2
@@ -2988,10 +2384,6 @@ if in_warm_win
         TfEngine ch_eng = cur_tf_sec == 60 ? eng_m1 : (cur_tf_sec == 180 ? eng_m3 : (cur_tf_sec == 300 ? eng_m5 : eng_m15))
         bool     do_ltf = need_ltf and has_ltf
 
-        // Unified 3-phase execution:
-        // phase 0: Step (A) feed intrabar 1m bars if available
-        // phase 1: Step (B) chart ERL/IRL + Step (C) chart fallback feed if M1 or 1m missing
-        // phase 2: Step (D) flush closed buckets <= chart_tc in ascending order (M1 -> M3 -> M5 -> M15)
         for phase = 0 to 2
             if phase == 1
                 f_update_all_sweep_ext(ev_pool, high, low, close, chart_tc, ch_eng)
@@ -3002,9 +2394,8 @@ if in_warm_win
 
                 if not gate_hard_block
                     for di = 0 to 1
-                        bool is_b    = di == 0
-                        bool allow_d = is_b ? allow_bull : allow_bear
-                        if allow_d
+                        bool is_b = di == 0
+                        if is_b ? allow_bull : allow_bear
                             [ext_v, cisd_o, cisd_idx, _rt_c] = f_run_ext(ch_eng, is_b, high, low, close, open)
                             int   cisd_b  = not na(cisd_idx) ? (bar_index - math.max(ch_eng.idx - cisd_idx, 0)) : na
                             bool  erl_hit = is_b ? erl_hit_l_now : erl_hit_h_now
@@ -3025,7 +2416,7 @@ if in_warm_win
                             bool disp_c  = is_b ? ch_bull_disp_c  : ch_bear_disp_c
                             bool fvg_now = is_b ? ch_bull_fvg_now : ch_bear_fvg_now
                             for ci = 0 to 1
-                                f_validate_cand_uni(ci == 0 ? c_erl : c_irl, ci == 0 ? e_erl : e_irl, bt, ch_eng, is_b, high, low, close, bar_index, chart_tc, disp_c, fvg_now, atr_eff, cur_tf_sec, tf_lbl, true)
+                                f_validate_cand_uni(ci == 0 ? c_erl : c_irl, ci == 0 ? e_erl : e_irl, ts, is_b, high, low, close, bar_index, chart_tc, disp_c, fvg_now, atr_eff, cur_tf_sec, tf_lbl)
 
                 if need_ltf and not has_ltf
                     if cur_tf_sec > 60
@@ -3046,15 +2437,10 @@ if in_warm_win
                     int   b_t = time
                     int   b_u = chart_tc
                     if phase == 0
-                        b_o := ltf_o.get(bi)
-                        b_h := ltf_h.get(bi)
-                        b_l := ltf_l.get(bi)
-                        b_c := ltf_c.get(bi)
-                        b_t := ltf_t.get(bi)
+                        b_o := ltf_o.get(bi), b_h := ltf_h.get(bi), b_l := ltf_l.get(bi), b_c := ltf_c.get(bi), b_t := ltf_t.get(bi)
                         if na(b_o) or na(b_h) or na(b_l) or na(b_c) or na(b_t) or (not na(last_m1_t) and b_t <= last_m1_t)
                             continue
-                        last_m1_t := b_t
-                        b_u := (int(math.floor(b_t / 60000)) + 1) * 60000
+                        last_m1_t := b_t, b_u := (int(math.floor(b_t / 60000)) + 1) * 60000
                         f_update_all_sweep_ext(ev_pool, b_h, b_l, b_c, b_u, ch_eng)
 
                     for tf_i = 0 to 3
@@ -3067,8 +2453,7 @@ if in_warm_win
                             TfEngine      t_eng  = tf_i == 0 ? eng_m1  : (tf_i == 1 ? eng_m3  : (tf_i == 2 ? eng_m5  : eng_m15))
                             bool          t_mss  = tf_i == 0 ? false   : (tf_i == 1 ? use_mss_3 : (tf_i == 2 ? use_mss_5 : use_mss_15))
                             TradeProposal prev_p = tf_i == 0 ? na      : bar_props.get(tf_i - 1)
-                            bool          t_imm  = phase == 0 and tf_i == 0
-                            TradeProposal new_p  = f_exec_tf_bucket(t_eng, eng_m15, p_feed, t_imm, b_o, b_h, b_l, b_c, b_t, b_u, t_mss, ev_pool, prev_p, bt, bar_ctx)
+                            TradeProposal new_p  = f_exec_tf_bucket(t_eng, p_feed, phase == 0 and tf_i == 0, b_o, b_h, b_l, b_c, b_t, b_u, t_mss, ev_pool, prev_p, ts, bar_ctx)
                             if tf_i > 0
                                 bar_props.set(tf_i - 1, new_p)
 
@@ -3079,7 +2464,6 @@ if in_warm_win
                                 pr.post_mss_h := na(pr.post_mss_h) ? b_h : math.max(pr.post_mss_h, b_h)
                                 pr.post_mss_l := na(pr.post_mss_l) ? b_l : math.min(pr.post_mss_l, b_l)
 
-        // (E) Post-MSS intrabar staleness guard & (F) Strict Highest-TF-First Selection
         TradeProposal win_prop = na
         for pi = 2 to 0
             TradeProposal p_i = bar_props.get(pi)
@@ -3089,159 +2473,281 @@ if in_warm_win
             if na(win_prop) and not na(p_i) and p_i.ok
                 win_prop := p_i
 
-        if sync_keep and not na(win_prop) and win_prop.ok
-            bool pos_same_dir = strategy.position_size != 0 and ((win_prop.is_bull and strategy.position_size > 0) or (not win_prop.is_bull and strategy.position_size < 0))
-            bool is_prot      = strategy.position_size != 0 and (protect_active or pos_same_dir)
-            bool mkt_pending  = strategy.position_size == 0 and tr.active and tr.status != "WAIT RETEST" and tr.status != "STANDBY"
-            if not is_prot and not mkt_pending
-                bool do_open = false
-                bool is_upg  = false
-                if tr.active and tr.status == "WAIT RETEST" and strategy.position_size == 0
-                    if en_htf_auto_upgrade and win_prop.mss_tf_sec > tr.mss_tf_sec and win_prop.is_bull == tr.is_bull
-                        f_upgrade_waiting_trade(tr, bt, win_prop)
-                        do_open := true
-                        is_upg  := true
-                else
-                    do_open := true
-                if do_open
-                    tr := f_open_new_trade(tr, bt, bkt_arr, win_prop, is_upg)
-
-bgcolor(sess_bg_col, title="3-Session Shading (Asia / LDN / NY)")
+        if in_calc_win and not na(win_prop) and win_prop.ok and not plan.is_protected()
+            bool do_open = false
+            bool is_upg  = false
+            if plan.exists and plan.status == "WAIT RETEST"
+                if en_htf_auto_upgrade and win_prop.mss_tf_sec > plan.mss_tf_sec and win_prop.is_bull == plan.is_bull
+                    f_upgrade_waiting_plan(plan, ts, win_prop)
+                    do_open := true, is_upg := true
+            else
+                do_open := true
+            if do_open
+                plan := f_open_new_plan(plan, ts, win_prop, is_upg)
+                sig_buy_valid  := win_prop.is_bull
+                sig_sell_valid := not win_prop.is_bull
 
 // ============================================================================
-// 11. DASHBOARD STATISTIK BACKTEST (23 BARIS) & EXTENSION TRADE AKTIF
+// 11. LIVE VISUALS (PLAN EXTEND, HTF IRL, ERL/INT LIQ, QBOX) & CHECKLIST PANEL
 // ============================================================================
-var table        bt_tbl        = table.new(position.top_right, 3, 23, bgcolor=color.new(#131722, 10), border_color=color.new(#363a45, 30), border_width=1, frame_color=color.new(#363a45, 30), frame_width=1)
-var bool         bt_tbl_merged = false
-var array<line>  hrlr_vis_lns  = array.new<line>()
-var array<label> hrlr_vis_lbs  = array.new<label>()
-var array<string> bkt_lbls     = array.from("Rank S", "Rank A", "Rank B", "Rank C", "SMT: SS ✓", "SMT: SMT BRK", "SMT: MANIP/SMT", "SMT: No SMT", "Sess: ASIA", "Sess: LDN", "Sess: NY", "MSS: M15", "MSS: M5", "MSS: M3", "Swp: LTF/FB", "Target: LRLR")
-var array<color>  bkt_cols     = array.from(col_conf, col_bull, color.silver, color.gray, col_bull, #2962ff, color.silver, color.gray, #26c6da, #42a5f5, #ff9800, col_entry, col_entry, col_entry, col_ts, col_entry)
+var box          bx_irl_b     = na
+var label        lb_irl_b     = na
+var box          bx_irl_s     = na
+var label        lb_irl_s     = na
+var array<line>  live_liq_lns = array.new<line>()
+var array<label> live_liq_lbs = array.new<label>()
 
-f_tc(int c, int r, string txt, color tc, string al, color bg = na) =>
-    table.cell(bt_tbl, c, r, txt, text_color=tc, bgcolor=bg, text_size=font_sz, text_halign=al)
+tbl_pos = switch tbl_pos_in
+    "Top Right"   => position.top_right
+    "Top Left"    => position.top_left
+    "Bottom Left" => position.bottom_left
+    => position.bottom_right
+
+var table exec_tbl        = table.new(tbl_pos, 2, 14, bgcolor=color.new(#131722, 12), border_color=color.new(#363a45, 30), border_width=1, frame_color=color.new(#363a45, 30), frame_width=1)
+var bool  exec_tbl_merged = false
+
+f_ptc(int c, int r, string txt, color tc, string al, color bg = na) =>
+    table.cell(exec_tbl, c, r, txt, text_color=tc, bgcolor=bg, text_size=font_sz, text_halign=al)
 
 if barstate.islast or barstate.islastconfirmedhistory
-    while hrlr_vis_lns.size() > 0
-        line.delete(hrlr_vis_lns.pop())
-    while hrlr_vis_lbs.size() > 0
-        label.delete(hrlr_vis_lbs.pop())
+    f_qbox_render(qbox)
 
-    if show_hrlr_lrlr and valid_tf
-        TfEngine ch_eng_vis = cur_tf_sec == 60 ? eng_m1 : (cur_tf_sec == 180 ? eng_m3 : (cur_tf_sec == 300 ? eng_m5 : eng_m15))
-        for e_i = 0 to 1
-            TfEngine cur_ve = e_i == 0 ? eng_m15 : ch_eng_vis
-            if e_i == 0 or cur_ve.tf_sec != 900
-                for k_i = 0 to 3
-                    array<LiqNode> v_arr = switch k_i
-                        0 => cur_ve.hrlr_hi_arr
-                        1 => cur_ve.hrlr_lo_arr
-                        2 => cur_ve.lrlr_hi_arr
-                        => cur_ve.lrlr_lo_arr
-                    color  v_col = k_i == 0 ? col_bear : (k_i == 1 ? col_bull : (k_i == 2 ? col_conf : col_entry))
-                    string v_sty = k_i < 2 ? line.style_dashed : line.style_dotted
-                    string v_lbl = k_i == 0 ? "HRLR (Sell Zone)" : (k_i == 1 ? "HRLR (Buy Zone)" : (k_i == 2 ? "LRLR EQH" : "LRLR EQL"))
-                    int vsz = v_arr.size()
-                    if vsz > 0
-                        for j = 0 to vsz - 1
-                            if hrlr_vis_lns.size() >= 8
-                                break
-                            LiqNode nd = v_arr.get(j)
-                            int x1 = math.max(nz(nd.start_t, first_bar_t), first_bar_t)
-                            int x2 = time + bar_ms * 4
-                            hrlr_vis_lns.push(f_ln(x1, nd.price, x2, v_col, v_sty))
-                            hrlr_vis_lbs.push(f_lb(x2, nd.price, v_lbl + " [" + cur_ve.tf_lbl + "]", label.style_label_left, v_col))
+    while live_liq_lns.size() > 0
+        line.delete(live_liq_lns.pop())
+    while live_liq_lbs.size() > 0
+        label.delete(live_liq_lbs.pop())
 
-    if tr.active and annot_mode != "Stats Only (Tercepat)"
-        int end_win_t = nz(last_bt_t, time)
-        f_freeze_trade_drawings(tr, end_win_t, annot_mode == "Full Classic (~42 Trade)")
+    if plan.exists and not na(plan.vis) and (plan.status == "WAIT RETEST" or plan.status == "ACTIVE (MKT)" or plan.status == "FILLED ✓" or plan.status == "BE (1:1 R)" or plan.status == "TP1 HIT (BE)" or plan.status == "TP1 HIT (HOLD)")
+        int end_t = time + math.min(math.max(extend_bars, 6), 40) * bar_ms
+        TradeVis pv = plan.vis
+        for ln in array.from(pv.ln_ent, pv.ln_sl, pv.ln_tp1, pv.ln_tp2)
+            if not na(ln)
+                line.set_x2(ln, end_t)
+        for lb in array.from(pv.lb_ent, pv.lb_sl, pv.lb_tp1, pv.lb_tp2)
+            if not na(lb)
+                label.set_x(lb, end_t)
 
-    if not show_dashboard
-        table.clear(bt_tbl, 0, 0, 2, 22)
+    for side = 0 to 1
+        bool  is_b   = side == 0
+        bool  ok_irl = valid_tf and show_htf_irl and (is_b ? (not na(htf_bf_top) and not na(htf_bf_bot) and not na(htf_bf_t)) : (not na(htf_sf_top) and not na(htf_sf_bot) and not na(htf_sf_t)))
+        box   cur_bx = is_b ? bx_irl_b : bx_irl_s
+        label cur_lb = is_b ? lb_irl_b : lb_irl_s
+        if ok_irl
+            float t_p = is_b ? htf_bf_top : htf_sf_top
+            float b_p = is_b ? htf_bf_bot : htf_sf_bot
+            int   x1  = math.max(is_b ? htf_bf_t : htf_sf_t, first_bar_t)
+            int   x2  = time + ext_irl * bar_ms
+            color ic  = is_b ? col_bull : col_bear
+            if na(cur_bx)
+                cur_bx := box.new(x1, t_p, x2, b_p, xloc=xloc.bar_time, bgcolor=color.new(ic, 91), border_color=color.new(ic, 55), border_width=1, border_style=line.style_dotted)
+                cur_lb := f_lb(x2, (t_p + b_p) * 0.5, "IRL " + irl_tf_in + (is_b ? " (+)" : " (-)"), label.style_label_left, ic)
+            else
+                box.set_lefttop(cur_bx, x1, t_p), box.set_rightbottom(cur_bx, x2, b_p), label.set_xy(cur_lb, x2, (t_p + b_p) * 0.5)
+        else if not na(cur_bx)
+            box.delete(cur_bx), label.delete(cur_lb), cur_bx := na, cur_lb := na
+        if is_b
+            bx_irl_b := cur_bx, lb_irl_b := cur_lb
+        else
+            bx_irl_s := cur_bx, lb_irl_s := cur_lb
+
+    if valid_tf
+        if show_erl_sw
+            if not maj_h_s and not na(maj_h) and not na(maj_ht)
+                int x2 = time + 12 * bar_ms
+                live_liq_lns.push(f_ln(math.max(maj_ht, first_bar_t), maj_h, x2, col_erl, line.style_dashed)), live_liq_lbs.push(f_lb(x2, maj_h, "ERL Sw H", label.style_label_left, col_erl))
+            if not maj_l_s and not na(maj_l) and not na(maj_lt)
+                int x2 = time + 12 * bar_ms
+                live_liq_lns.push(f_ln(math.max(maj_lt, first_bar_t), maj_l, x2, col_erl, line.style_dashed)), live_liq_lbs.push(f_lb(x2, maj_l, "ERL Sw L", label.style_label_left, col_erl))
+        if show_int_liq
+            TfEngine ch_v = cur_tf_sec == 60 ? eng_m1 : (cur_tf_sec == 180 ? eng_m3 : (cur_tf_sec == 300 ? eng_m5 : eng_m15))
+            for di = 0 to 1
+                bool is_b = di == 0
+                if is_b ? allow_bull : allow_bear
+                    array<LiqNode> arr = is_b ? ch_v.int_lo_arr : ch_v.int_hi_arr
+                    int sz = arr.size()
+                    if sz > 0
+                        for i = 0 to sz - 1
+                            LiqNode nd = arr.get(i)
+                            int x2i = time + 6 * bar_ms
+                            live_liq_lns.push(f_ln(math.max(nd.start_t, first_bar_t), nd.price, x2i, col_trig, line.style_dotted))
+                            live_liq_lbs.push(f_lb(x2i, nd.price, is_b ? "Int SSL" : "Int BSL", label.style_label_left, col_trig))
+
+    if not show_panel
+        table.clear(exec_tbl, 0, 0, 1, 13)
     else
-        int    n_closed = bt.n_tp2 + bt.n_be + bt.n_sl
-        float  wr_tp1   = n_closed > 0 ? (float(bt.n_tp1_plus) / float(n_closed)) * 100.0 : 0.0
-        float  wr_tp2   = n_closed > 0 ? (float(bt.n_tp2) / float(n_closed)) * 100.0 : 0.0
-        int    eff_sigs = math.max(bt.n_signals - bt.n_upgraded, 0)
-        float  fill_pct = eff_sigs > 0 ? (float(bt.n_filled) / float(eff_sigs)) * 100.0 : 0.0
-        float  pf_val   = bt.gross_loss_r > 0 ? (bt.gross_win_r / bt.gross_loss_r) : (bt.gross_win_r > 0 ? 99.9 : 0.0)
-        float  avg_r    = n_closed > 0 ? (bt.net_r / float(n_closed)) : 0.0
-        color  net_col  = bt.net_r >= 0 ? col_bull : col_bear
-        color  bg_hdr   = color.new(#1e222d, 4)
-        color  bg_sub   = color.new(#1b1f2a, 8)
-        bool   off_warn = bt_offset_bars > last_bar_index
-        string pos_s    = off_warn ? "! Raise Calc Bars" : (tr.active ? tr.status : ("FLAT (" + bt.last_sig_str + ")"))
-        color  pos_col  = off_warn ? col_warn : (tr.active ? col_trig : net_col)
-        string win_s    = bt_bars_win == 0 ? "ALL" : (str.tostring(bt_bars_win) + "b" + (bt_offset_bars > 0 ? (" -" + str.tostring(bt_offset_bars)) : ""))
-
-        string bias_short = switch bias_align_mode
+        string bias_tag = switch bias_align_mode
             "1H Only"             => "1H"
-            "4H Only"             => "! 4H ONLY"
+            "4H Only"             => "4H"
             "4H + 1H Aligned"     => "4H+1H"
             "D + 4H Aligned"      => "D+4H"
             "D + 4H + 1H Aligned" => "D+4H+1H"
             => htf_bias_tf
-        color  bias_diag_c  = bias_align_mode == "4H Only" ? col_bear : col_bull
-        float  smt_sync_pct = bt_tot_bars > 0 ? (float(bt_smt_bars) / float(bt_tot_bars)) * 100.0 : 0.0
-        string smt_diag_s   = smt_mode == "Off" ? "SMT: OFF" : (smt_sync_pct < 1.0 ? ("SMT " + smt_tf_lbl + ": 0% BLIND") : ("SMT " + smt_tf_lbl + ": " + str.tostring(smt_sync_pct, "0") + "%"))
-        color  smt_diag_c   = smt_mode == "Off" ? col_neut : (smt_sync_pct >= 80.0 ? col_bull : (smt_sync_pct >= 1.0 ? col_warn : col_bear))
+        string bias_s = dir_mode == "Manual: BUY Only" ? "BUY (Manual)" : (dir_mode == "Manual: SELL Only" ? "SELL (Manual)" : (dir_mode == "Both (Semua Arah)" ? "BOTH (Bebas)" : (htf_bias == 1 ? ("BUY (" + bias_tag + ")") : (htf_bias == -1 ? ("SELL (" + bias_tag + ")") : ("MIXED (" + bias_tag + ")")))))
+        color  bias_c = (allow_bull and not allow_bear) ? col_bull : ((allow_bear and not allow_bull) ? col_bear : col_neut)
 
-        float  ltf_sync_pct = bt_tot_bars > 0 ? (float(bt_ltf_bars) / float(bt_tot_bars)) * 100.0 : 0.0
-        string ltf_diag_s   = not need_ltf ? "LTF 1m: 100%" : ("LTF 1m: " + str.tostring(ltf_sync_pct, "0") + "%")
-        color  ltf_diag_c   = (not need_ltf or ltf_sync_pct >= ltf_min_sync_warn) ? col_bull : (ltf_sync_pct >= 50.0 ? col_warn : col_bear)
+        float  ltf_pct = tot_bars > 0 ? (float(ltf_bars) / float(tot_bars)) * 100.0 : 100.0
+        float  smt_pct = tot_bars > 0 ? (float(smt_bars) / float(tot_bars)) * 100.0 : 0.0
+        string mtf_act = (en_mss_m15 and cur_tf_sec <= 900 ? "M15" : "") + (en_mss_m5 and cur_tf_sec <= 300 ? ">M5" : "") + (en_mss_m3 and cur_tf_sec <= 180 ? ">M3" : "")
+        string mtf_s   = (mtf_act == "" ? "OFF" : mtf_act) + " | LTF 1m: " + str.tostring(not need_ltf ? 100.0 : ltf_pct, "0") + "%"
+        color  mtf_c   = (not need_ltf or ltf_pct >= ltf_min_sync_warn) ? col_bull : (ltf_pct >= 50.0 ? col_warn : col_bear)
 
-        float  tot_comm = 0.0
-        int    ct_tot   = strategy.closedtrades
-        if ct_tot > 0
-            for i = 0 to ct_tot - 1
-                tot_comm += nz(math.abs(strategy.closedtrades.commission(i)), 0.0)
-        string cost_s    = ct_tot == 0 ? ("IRL:" + irl_tf_in) : (tot_comm > 0 ? "Cost: ON" : "Cost: 0 !")
-        color  r21_c2_c  = (need_ltf and ltf_sync_pct < ltf_min_sync_warn) ? ltf_diag_c : (ct_tot == 0 ? ltf_diag_c : (tot_comm > 0 ? ltf_diag_c : col_warn))
+        bool   has_p_act = eng_m15.b_pend.active or eng_m15.s_pend.active or eng_m5.b_pend.active or eng_m5.s_pend.active or eng_m3.b_pend.active or eng_m3.s_pend.active
+        string hdr_st = not valid_tf ? "TF > M15 (!)" : plan.exists ? plan.status : gate_hard_block ? ("BLOCK (" + gate_reason + ")") : has_p_act ? "WAIT MSS (MTF)" : (bc_erl_cand.act or sc_erl_cand.act or bc_irl_cand.act or sc_irl_cand.act) ? "CEK DISPLACE" : "STANDBY"
+        color  hdr_c  = not valid_tf ? col_bear : plan.exists ? ((str.contains(plan.status, "SL") or str.contains(plan.status, "INVALID")) ? col_bear : (str.contains(plan.status, "BE") ? col_entry : col_bull)) : gate_hard_block ? col_bear : has_p_act ? col_trig : col_neut
 
-        color  cs = color.silver
-        string al = text.align_left
-        string ar = text.align_right
+        string gate_s = gate_ok_now ? (gate_daily_caut ? "✓ KZ OK (CAUT)" : "✓ KZ OK") : (gate_hard_block ? ("✗ " + gate_reason) : (gate_soft_warn ? ("⚠ " + gate_reason) : ("OFF (" + gate_reason + ")")))
+        color  gate_c = gate_ok_now ? (gate_daily_caut ? col_warn : col_bull) : (gate_hard_block ? col_bear : (gate_soft_warn ? col_warn : col_neut))
 
-        f_tc(0, 0, "MTF BT v1.0 [" + tf_lbl + " | " + win_s + "]", color.white, al, bg_hdr)
-        f_tc(2, 0, pos_s, pos_col, ar, bg_hdr)
-        if not bt_tbl_merged
-            table.merge_cells(bt_tbl, 0, 0, 1, 0)
-            bt_tbl_merged := true
+        string q_tag_s = q_cycle_mode == "6H (Harian Q1-Q4)" ? "6H" : (q_cycle_mode == "1H (4H Q1-Q4)" ? "1H" : (q_cycle_mode == "4H (Harian 4H)" ? "4H" : "90m"))
+        string q_stat  = "Q" + str.tostring(cur_q_num) + " (" + q_tag_s + ")" + (not na(qbox.pq_hi) and not na(qbox.pq_lo) ? (" | H:" + f_px(qbox.pq_hi) + " L:" + f_px(qbox.pq_lo)) : "")
 
-        f_tc(0, 1, "Net R / Avg / PF", cs, al)
-        f_tc(1, 1, f_fmt_r(bt.net_r, "0.0") + "R (" + f_fmt_r(avg_r, "0.00") + ")", net_col, ar)
-        f_tc(2, 1, "PF " + str.tostring(pf_val, "0.00"), pf_val >= 1.5 ? col_bull : color.white, ar)
+        color bg_hdr = color.new(#1e222d, 5)
+        color bg_c   = color.new(#131722, 12)
+        string al    = text.align_left
+        string ar    = text.align_right
 
-        f_tc(0, 2, "Win% (TP1+ / TP2)", cs, al)
-        f_tc(1, 2, str.tostring(wr_tp1, "0.0") + "% / " + str.tostring(wr_tp2, "0.0") + "%", color.white, ar)
-        f_tc(2, 2, str.tostring(bt.n_tp2) + "W " + str.tostring(bt.n_be) + "BE " + str.tostring(bt.n_sl) + "L", cs, ar)
+        f_ptc(0, 0, "MTF TRIG v1.0 [" + tf_lbl + "]", color.silver, al, bg_hdr)
+        f_ptc(1, 0, hdr_st, hdr_c, text.align_center, color.new(hdr_c, 84))
+        f_ptc(0, 1, "Gatekeeper", color.silver, al, bg_c), f_ptc(1, 1, gate_s, gate_c, ar, bg_c)
+        f_ptc(0, 2, "HTF Bias",   color.silver, al, bg_c), f_ptc(1, 2, bias_s, bias_c, ar, bg_c)
+        f_ptc(0, 3, "MTF Engine", color.silver, al, bg_c), f_ptc(1, 3, mtf_s,  mtf_c,  ar, bg_c)
 
-        f_tc(0, 3, "Signals / Fill", cs, al)
-        f_tc(1, 3, str.tostring(eff_sigs) + " / " + str.tostring(bt.n_filled) + " (" + str.tostring(fill_pct, "0") + "%)", color.white, ar)
-        f_tc(2, 3, "M:" + str.tostring(bt.n_missed) + " E:" + str.tostring(bt.n_expired) + " I:" + str.tostring(bt.n_inval) + " U:" + str.tostring(bt.n_upgraded) + " H:" + str.tostring(bt.n_hrlr_blk), cs, ar)
+        string s1 = "○ Wait"
+        color  c1 = col_neut
+        string s2 = "○ Wait"
+        color  c2 = col_neut
+        string s3 = "✗ Belum"
+        color  c3 = col_neut
+        string s4 = "○ Wait"
+        color  c4 = col_neut
+        string s5 = smt_mode == "Off" ? "OFF" : ("Sync " + smt_tf_lbl + ": " + str.tostring(smt_pct, "0") + "%")
+        color  c5 = smt_mode == "Off" ? col_neut : (smt_pct >= 80.0 ? col_bull : col_warn)
+        string rk_txt = "STANDBY (Wait Trigger)"
+        color  rk_col = col_neut
 
-        f_tc(0, 4, "Max DD / Loss Strk", cs, al)
-        f_tc(1, 4, "-" + str.tostring(bt.max_dd_r, "0.0") + "R", col_bear, ar)
-        f_tc(2, 4, "Max " + str.tostring(bt.max_loss_streak) + " Loss", col_bear, ar)
+        if plan.exists
+            s1 := "✓ " + plan.sw_tag, c1 := col_bull
+            s2 := "✓ MSS " + plan.badge, c2 := col_bull
+            s3 := plan.narr != "-" ? ("✓ " + plan.narr + " → " + plan.dol_tag) : ("- (" + plan.dol_tag + ")"), c3 := plan.narr != "-" ? col_bull : col_neut
+            s4 := plan.conf != "MSS Only" ? ("✓ " + plan.conf) : "✗ MSS Only", c4 := plan.conf != "MSS Only" ? col_bull : col_neut
+            s5 := smt_mode == "Off" ? "OFF" : (plan.smt != "-" ? ("✓ " + plan.smt) : ("✗ (" + str.tostring(smt_pct, "0") + "%)")), c5 := plan.smt != "-" ? col_bull : col_neut
+            rk_txt := (plan.is_bull ? "▲ BUY " : "▼ SELL ") + "[" + plan.rank + " " + str.tostring(plan.score) + "/5] " + plan.badge
+            rk_col := plan.rank == "S" ? col_rank_s : (plan.rank == "A" ? col_bull : col_trig)
+        else
+            bool act_is_b = eng_m15.b_pend.active ? true : (eng_m15.s_pend.active ? false : (eng_m5.b_pend.active ? true : (eng_m5.s_pend.active ? false : (eng_m3.b_pend.active ? true : (eng_m3.s_pend.active ? false : (allow_bull and not allow_bear ? true : (allow_bear and not allow_bull ? false : true)))))))
+            [smt_lv, smt_lv_ok] = get_smt_confluence(act_is_b)
+            if smt_mode != "Off" and smt_lv_ok
+                s5 := "✓ " + smt_lv + " (" + str.tostring(smt_pct, "0") + "%)", c5 := col_bull
+            PendingSetup act_p = eng_m15.b_pend.active ? eng_m15.b_pend : (eng_m15.s_pend.active ? eng_m15.s_pend : (eng_m5.b_pend.active ? eng_m5.b_pend : (eng_m5.s_pend.active ? eng_m5.s_pend : (eng_m3.b_pend.active ? eng_m3.b_pend : eng_m3.s_pend))))
+            if act_p.active
+                s1 := "✓ " + act_p.sw_tag + " (" + act_p.sw_src + " " + act_p.sw_tf + ")", c1 := act_p.is_irl_tr ? col_entry : col_bull
+                s2 := "○ Wait MSS (" + mtf_act + ")", c2 := col_trig
+                if act_p.cisd_hit or act_p.ifvg_hit
+                    s4 := "✓ " + (act_p.cisd_hit and act_p.ifvg_hit ? "tCISD+iFVG" : (act_p.cisd_hit ? "tCISD" : "iFVG")), c4 := col_bull
+                rk_txt := "WAIT MSS -> Trigger Armed", rk_col := col_trig
 
-        f_tc(0, 5, "BREAKDOWN", cs, al, bg_sub)
-        f_tc(1, 5, "Trades (TP1+ WR)", cs, ar, bg_sub)
-        f_tc(2, 5, "Net R", cs, ar, bg_sub)
+        f_ptc(0, 4, "1. Sweep / IRL",  color.silver, al, bg_c), f_ptc(1, 4, s1, c1, ar, bg_c)
+        f_ptc(0, 5, "2. MSS (MTF)",    color.silver, al, bg_c), f_ptc(1, 5, s2, c2, ar, bg_c)
+        f_ptc(0, 6, "3. Narasi & DOL", color.silver, al, bg_c), f_ptc(1, 6, s3, c3, ar, bg_c)
+        f_ptc(0, 7, "4. tCISD / iFVG", color.silver, al, bg_c), f_ptc(1, 7, s4, c4, ar, bg_c)
+        f_ptc(0, 8, "5. SMT Sync",     color.silver, al, bg_c), f_ptc(1, 8, s5, c5, ar, bg_c)
+        f_ptc(0, 9, "Quarter (SSMT)",  color.silver, al, bg_c), f_ptc(1, 9, q_stat, col_entry, ar, bg_c)
 
-        bool m5_en = en_mss_m5 and cur_tf_sec <= 300
-        bool m3_en = en_mss_m3 and cur_tf_sec <= 180
-        for r_i = 0 to 15
-            int         row_idx = 6 + r_i
-            BucketStats bkt_i   = bkt_arr.get(r_i)
-            string      row_lbl = bkt_lbls.get(r_i)
-            color       lbl_col = bkt_cols.get(r_i)
-            bool   row_en  = r_i == 11 ? en_mss_m15 : (r_i == 12 ? m5_en : (r_i == 13 ? m3_en : (r_i == 15 ? (lrlr_mode != "Off") : true)))
-            string off_txt = r_i == 12 ? (en_mss_m5 ? "OFF (>M5)" : "OFF") : (r_i == 13 ? (en_mss_m3 ? "OFF (>M3)" : "OFF") : "OFF")
-            f_tc(0, row_idx, row_lbl, lbl_col, al)
-            float b_wr = bkt_i.cnt > 0 ? (float(bkt_i.wins) / float(bkt_i.cnt)) * 100.0 : 0.0
-            f_tc(1, row_idx, row_en ? (str.tostring(bkt_i.cnt) + " (" + str.tostring(bkt_i.wins) + "W " + str.tostring(b_wr, "0") + "%)") : off_txt, row_en ? color.white : col_neut, ar)
-            f_tc(2, row_idx, row_en ? (f_fmt_r(bkt_i.net, "0.0") + "R") : "-", row_en ? (bkt_i.cnt == 0 ? cs : (bkt_i.net >= 0 ? col_bull : col_bear)) : col_neut, ar)
+        f_ptc(0, 10, rk_txt, rk_col, text.align_center, color.new(rk_col, 86))
+        if not exec_tbl_merged
+            table.merge_cells(exec_tbl, 0, 10, 1, 10)
+            exec_tbl_merged := true
 
-        f_tc(0, 22, "Bias: " + bias_short, bias_diag_c, al, bg_sub)
-        f_tc(1, 22, smt_diag_s, smt_diag_c, ar, bg_sub)
-        f_tc(2, 22, ltf_diag_s + " | " + cost_s, r21_c2_c, ar, bg_sub)
+        if plan.exists
+            f_ptc(0, 11, "ENTRY", color.white, al, color.new(col_entry, 84))
+            f_ptc(1, 11, f_px(plan.entry) + " (" + plan.ent_src + ")", col_entry, ar, color.new(col_entry, 84))
+            f_ptc(0, 12, plan.be_moved ? "SL (BE)" : "SL", color.silver, al, bg_c)
+            f_ptc(1, 12, f_px(plan.sl), plan.be_moved ? col_bull : col_bear, ar, bg_c)
+            f_ptc(0, 13, "TP1 / TP2", color.silver, al, bg_c)
+            f_ptc(1, 13, f_px(plan.tp1) + " (" + str.tostring(plan.rr1, "0.0") + "R) | " + f_px(plan.tp2) + " (" + str.tostring(plan.rr2, "0.0") + "R)", col_bull, ar, bg_c)
+        else
+            f_ptc(0, 11, "ENTRY",     color.silver, al, bg_c), f_ptc(1, 11, "-", col_neut, ar, bg_c)
+            f_ptc(0, 12, "SL",        color.silver, al, bg_c), f_ptc(1, 12, "-", col_neut, ar, bg_c)
+            f_ptc(0, 13, "TP1 / TP2", color.silver, al, bg_c), f_ptc(1, 13, "-", col_neut, ar, bg_c)
+
+// ============================================================================
+// 12. ALERT CONDITIONS & DYNAMIC ALERT / WEBHOOK
+// ============================================================================
+f_json_str(string s) =>
+    string clean = na(s) ? "" : s
+    clean := str.replace_all(clean, "\\", "\\\\")
+    clean := str.replace_all(clean, "\"", "'")
+    clean := str.replace_all(clean, "\n", " ")
+    clean
+
+f_json_price(float v) =>
+    na(v) ? "null" : f_px(v)
+
+f_json_rr(float v) =>
+    na(v) ? "null" : str.tostring(v, "0.0")
+
+f_build_alert_msg(string ev, bool is_bull, string r_str, int sc, string mtf_b, string sess, string e_src, string narr, string smt, float ent_p, float sl_p, float tp1_p, float tp2_p, float rr1, float rr2, string w_tag) =>
+    string dir_s  = is_bull ? "BUY" : "SELL"
+    string sess_s = sess != "" ? sess : "-"
+    string narr_s = narr != "" ? narr : "-"
+    string smt_s  = smt != "" ? smt : "-"
+    string warn_s = w_tag != "" ? w_tag : "-"
+    string msg    = ""
+    if alert_fmt == "JSON (Webhook Bot)"
+        msg := (
+             "{\"ticker\":\"" + f_json_str(syminfo.ticker) + "\"" +
+             ",\"tf\":\"" + f_json_str(tf_lbl) + "\"" +
+             ",\"mtf\":\"" + f_json_str(mtf_b) + "\"" +
+             ",\"event\":\"" + f_json_str(ev) + "\"" +
+             ",\"dir\":\"" + dir_s + "\"" +
+             ",\"rank\":\"" + f_json_str(r_str) + "\"" +
+             ",\"score\":" + str.tostring(sc) +
+             ",\"session\":\"" + f_json_str(sess_s) + "\"" +
+             ",\"entry_src\":\"" + f_json_str(e_src) + "\"" +
+             ",\"narrative\":\"" + f_json_str(narr_s) + "\"" +
+             ",\"smt\":\"" + f_json_str(smt_s) + "\"" +
+             ",\"entry\":" + f_json_price(ent_p) +
+             ",\"sl\":" + f_json_price(sl_p) +
+             ",\"tp1\":" + f_json_price(tp1_p) +
+             ",\"rr1\":" + f_json_rr(rr1) +
+             ",\"tp2\":" + f_json_price(tp2_p) +
+             ",\"rr2\":" + f_json_rr(rr2) +
+             ",\"warn\":\"" + f_json_str(warn_s) + "\"}"
+         )
+    else
+        string e_str  = na(ent_p) ? "-" : f_px(ent_p)
+        string s_str  = na(sl_p)  ? "-" : f_px(sl_p)
+        string t1_str = na(tp1_p) ? "-" : f_px(tp1_p)
+        string t2_str = na(tp2_p) ? "-" : f_px(tp2_p)
+        string r1_str = na(rr1)   ? "-" : str.tostring(rr1, "0.0")
+        string r2_str = na(rr2)   ? "-" : str.tostring(rr2, "0.0")
+        string w_line = w_tag != "" ? ("\nWarn: " + w_tag) : ""
+        msg := (
+             "[" + syminfo.ticker + " " + tf_lbl + " " + mtf_b + "] " + ev + "\n" +
+             dir_s + " | Rank " + r_str + " (" + str.tostring(sc) + "/5) | Sess: " + sess_s + "\n" +
+             "Src: " + e_src + " | Narr: " + narr_s + " | SMT: " + smt_s + "\n" +
+             "ENTRY: " + e_str + " | SL: " + s_str + "\n" +
+             "TP1: " + t1_str + " (1:" + r1_str + ") | TP2: " + t2_str + " (1:" + r2_str + ")" + w_line
+         )
+    msg
+
+if en_dyn_alert and barstate.isconfirmed
+    bool is_new_sig = (sig_buy_valid or sig_sell_valid) and plan.exists
+    if is_new_sig
+        string ev_new = (plan.status == "ACTIVE (MKT)" ? "NEW MKT SETUP" : "NEW LIMIT SETUP") + (alert_on_exit and ev_closed ? (" (Prev: " + cl_reason + ")") : "")
+        alert(f_build_alert_msg(ev_new, plan.is_bull, plan.rank, plan.score, plan.badge, plan.sess_tag, plan.ent_src, plan.narr, plan.smt, plan.entry, plan.sl, plan.tp1, plan.tp2, plan.rr1, plan.rr2, plan.warn_tag), alert.freq_once_per_bar_close)
+    else if alert_on_exit and ev_closed
+        string ev_ex = (ev_filled ? "FILLED + " : "") + cl_reason
+        alert(f_build_alert_msg(ev_ex, cl_is_bull, cl_rank, cl_score, cl_tf_tag, cl_sess, cl_ent_src, cl_narr, cl_smt, cl_entry, cl_sl, cl_tp1, cl_tp2, cl_rr1, cl_rr2, cl_warn), alert.freq_once_per_bar_close)
+    else if alert_on_tp1 and ev_tp1 and ev_closed
+        string ev_t2 = (ev_filled ? "FILLED + " : "") + "TP1 + TP2 HIT ✓"
+        alert(f_build_alert_msg(ev_t2, cl_is_bull, cl_rank, cl_score, cl_tf_tag, cl_sess, cl_ent_src, cl_narr, cl_smt, cl_entry, cl_sl, cl_tp1, cl_tp2, cl_rr1, cl_rr2, cl_warn), alert.freq_once_per_bar_close)
+    else if (ev_tp1 or ev_be_1r) and alert_on_tp1 and plan.exists
+        string base_t1 = ev_tp1 ? (plan.be_moved ? "TP1 HIT (BE)" : "TP1 HIT (HOLD)") : (plan.tp1_hit ? "MOVE SL TO BE" : "1:1 R EARLY BE")
+        string ev_t1   = (alert_on_fill and ev_filled ? "FILLED + " : "") + base_t1
+        alert(f_build_alert_msg(ev_t1, plan.is_bull, plan.rank, plan.score, plan.badge, plan.sess_tag, plan.ent_src, plan.narr, plan.smt, plan.entry, plan.sl, plan.tp1, plan.tp2, plan.rr1, plan.rr2, plan.warn_tag), alert.freq_once_per_bar_close)
+    else if alert_on_fill and ev_filled and plan.exists
+        alert(f_build_alert_msg("FILLED", plan.is_bull, plan.rank, plan.score, plan.badge, plan.sess_tag, plan.ent_src, plan.narr, plan.smt, plan.entry, nz(plan.sl_init, plan.sl), plan.tp1, plan.tp2, plan.rr1, plan.rr2, plan.warn_tag), alert.freq_once_per_bar_close)
+
+alertcondition(sig_buy_valid,  title="MTF Ranked BUY Setup Confirmed",  message="Setup MTF BUY v1.0 terkonfirmasi (Gate + Trigger + MTF MSS + Rank OK) pada {{ticker}} ({{interval}})")
+alertcondition(sig_sell_valid, title="MTF Ranked SELL Setup Confirmed", message="Setup MTF SELL v1.0 terkonfirmasi (Gate + Trigger + MTF MSS + Rank OK) pada {{ticker}} ({{interval}})")

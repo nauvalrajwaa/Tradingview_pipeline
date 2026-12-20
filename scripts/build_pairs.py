@@ -22,29 +22,51 @@ DEFAULT_PAIRS: tuple[str, ...] = ("xauusd", "nasdaq")
 
 COMPONENT_SPECS: tuple[tuple[str, Path, str, str], ...] = (
     ("compass", Path("core/compass_map.pine"), "01_compass_{pair}.pine", "1.Compass"),
-    ("trigger", Path("core/trigger_position.pine"), "02_trigger_{pair}.pine", "2.Trigger"),
-    ("backtest", Path("core/backtest_lite.pine"), "03_backtest_{pair}.pine", "3.Backtest"),
-    ("mtf_backtest", Path("core/mtf_backtest.pine"), "04_mtf_backtest_{pair}.pine", "4.MTF-BT"),
+    ("trigger_single", Path("core/trigger_position.pine"), "indicators/01_trigger_single_{pair}.pine", "2A.Trigger-Single"),
+    ("trigger_mtf", Path("core/mtf_trigger.pine"), "indicators/02_trigger_mtf_{pair}.pine", "2B.Trigger-MTF"),
+    ("backtest_single", Path("core/backtest_lite.pine"), "strategies/01_backtest_single_{pair}.pine", "3A.Backtest-Single"),
+    ("backtest_mtf", Path("core/mtf_backtest.pine"), "strategies/02_backtest_mtf_{pair}.pine", "3B.Backtest-MTF"),
 )
 
+MTF_TRIGGER_PAIR_META: dict[str, tuple[str, str]] = {
+    "xauusd": ("XAU.MTF.I", "[XAU] Funded MTF Trigger v1.0: ICT M15>M5>M3 + SMT + QBox"),
+    "nasdaq": ("NQ.MTF.I", "[NQ] Funded MTF Trigger v1.0: ICT M15>M5>M3 + GxT SMT + QBox"),
+}
+
 BACKTEST_PAIR_META: dict[str, tuple[str, str, float, int]] = {
-    "xauusd": ("XAU.BT", "[XAU] Funded Backtest Strat v3.2: ICT Gold + 3-Sess + SMT", 0.003, 20),
-    "nasdaq": ("NQ.BT", "[NQ] Funded Backtest Strat v3.2: ICT Index + 3-Sess + GxT SMT", 0.002, 10),
+    "xauusd": ("XAU.BT", "[XAU] Funded Backtest Strat v3.3: ICT Gold + 3-Sess + SMT", 0.003, 20),
+    "nasdaq": ("NQ.BT", "[NQ] Funded Backtest Strat v3.3: ICT Index + 3-Sess + GxT SMT", 0.002, 10),
 }
 
 MTF_BACKTEST_PAIR_META: dict[str, tuple[str, str, float, int]] = {
-    "xauusd": ("XAU.MTF", "[XAU] MTF Backtest v1.0: ICT M15>M5>M3 + SMT", 0.003, 20),
-    "nasdaq": ("NQ.MTF", "[NQ] MTF Backtest v1.0: ICT M15>M5>M3 + GxT SMT", 0.002, 10),
+    "xauusd": ("XAU.MTF", "[XAU] MTF Backtest v1.1: ICT M15>M5>M3 + SMT + QBox", 0.003, 20),
+    "nasdaq": ("NQ.MTF", "[NQ] MTF Backtest v1.1: ICT M15>M5>M3 + GxT SMT + QBox", 0.002, 10),
 }
 
 
+def build_mtf_trigger_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]:
+    """Derive `mtf_trigger` indicator() preset values from `preset['trigger']`."""
+    mt_preset = dict(preset["trigger"])
+    if pair in MTF_TRIGGER_PAIR_META:
+        short_title, full_title = MTF_TRIGGER_PAIR_META[pair]
+    else:
+        tag = str(preset.get("pair", pair)).upper()
+        short_title = f"{tag[:5]}.MTF.I"
+        full_title = f"[{tag}] Funded MTF Trigger v1.0: ICT M15>M5>M3 + GxT SMT + QBox"
+    mt_preset["indicator_decl"] = (
+        f'indicator("{full_title}", shorttitle="{short_title}", overlay=true, '
+        "max_lines_count=500, max_labels_count=500, max_boxes_count=300, calc_bars_count=0)"
+    )
+    return mt_preset
+
+
 def build_backtest_preset(
-    preset: dict[str, Any], pair: str, component_key: str = "backtest"
+    preset: dict[str, Any], pair: str, component_key: str = "backtest_single"
 ) -> dict[str, Any]:
     """Derive `backtest_lite` / `mtf_backtest` strategy() preset values from `preset['trigger']`."""
     bt_preset = dict(preset["trigger"])
     bt_preset.pop("extend_bars", None)
-    is_mtf = component_key == "mtf_backtest"
+    is_mtf = component_key == "backtest_mtf"
     meta_map = MTF_BACKTEST_PAIR_META if is_mtf else BACKTEST_PAIR_META
     if pair in meta_map:
         short_title, full_title, comm_val, slip_ticks = meta_map[pair]
@@ -52,9 +74,9 @@ def build_backtest_preset(
         tag = str(preset.get("pair", pair)).upper()
         short_title = f"{tag[:6]}.MTF" if is_mtf else f"{tag[:7]}.BT"
         full_title = (
-            f"[{tag}] MTF Backtest v1.0: ICT M15>M5>M3 + GxT SMT"
+            f"[{tag}] MTF Backtest v1.1: ICT M15>M5>M3 + GxT SMT + QBox"
             if is_mtf
-            else f"[{tag}] Funded Backtest Strat v3.2: ICT + 3-Sess + GxT SMT"
+            else f"[{tag}] Funded Backtest Strat v3.3: ICT + 3-Sess + GxT SMT"
         )
         comm_val = 0.003
         slip_ticks = 20
@@ -286,11 +308,14 @@ def build_pair(repo_root: Path, pair: str, components: set[str] | None = None) -
         if components is not None and section_key not in components:
             continue
         core_path = repo_root / core_rel
-        preset_section = (
-            build_backtest_preset(preset, pair, component_key=section_key)
-            if section_key in ("backtest", "mtf_backtest")
-            else preset[section_key]
-        )
+        if section_key in ("backtest_single", "backtest_mtf"):
+            preset_section = build_backtest_preset(preset, pair, component_key=section_key)
+        elif section_key == "trigger_mtf":
+            preset_section = build_mtf_trigger_preset(preset, pair)
+        elif section_key == "trigger_single":
+            preset_section = preset["trigger"]
+        else:
+            preset_section = preset[section_key]
         compiled = build_component(
             core_path=core_path,
             preset_section=preset_section,
@@ -299,6 +324,7 @@ def build_pair(repo_root: Path, pair: str, components: set[str] | None = None) -
             core_rel_path=core_rel.as_posix(),
         )
         out_path = pair_dir / out_pattern.format(pair=pair)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(compiled, encoding="utf-8")
         written.append(out_path)
         LOGGER.info(

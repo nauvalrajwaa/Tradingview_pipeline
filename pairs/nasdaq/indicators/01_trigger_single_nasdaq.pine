@@ -1,8 +1,8 @@
 //@version=6
-// AUTO-GENERATED PAIR BUNDLE: XAUUSD (2.Trigger)
-// Source: core/trigger_position.pine + pairs/xauusd/preset.yaml — DO NOT EDIT MANUALLY
-// Rebuild: python3 scripts/build_pairs.py --pairs xauusd
-indicator("[XAU] Funded Trigger v6.4: ICT Gold + Triad/Pair SMT + Gatekeeper", shorttitle="XAU.Trig", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=200, calc_bars_count=0)
+// AUTO-GENERATED PAIR BUNDLE: NASDAQ (2A.Trigger-Single)
+// Source: core/trigger_position.pine + pairs/nasdaq/preset.yaml — DO NOT EDIT MANUALLY
+// Rebuild: python3 scripts/build_pairs.py --pairs nasdaq
+indicator("[NQ] Funded Trigger v6.5: ICT Index + GxT Triad SMT + Gatekeeper", shorttitle="NQ.Trig", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=200, calc_bars_count=0)
 
 // ============================================================================
 // 1. INPUT PENGATURAN
@@ -11,27 +11,27 @@ grp_gate  = "0. Gatekeeper (Sinkron Compass) & Multi-TF Bias"
 gate_mode        = input.string("Hard Block (Stop Signal)", "Mode Gatekeeper", options=["Hard Block (Stop Signal)", "Soft Warning (Tandai Saja)", "Off (Backtest / Bebas)"], group=grp_gate)
 manual_news_avd  = input.bool(false, "Mode Red Folder News (Kunci AVOID: CPI / NFP / FOMC)", group=grp_gate)
 adr_len          = input.int(14,     "Periode Rata-Rata ADR (Hari)", minval=3, maxval=30, group=grp_gate)
-adr_mode         = input.string("AVOID", "Filter ADR Exhausted", options=["AVOID", "CAUTION", "Off"], group=grp_gate)
-adr_avoid_pct    = input.float(85.0, "Ambang ADR Exhausted (%)", minval=50.0, maxval=150.0, step=5.0, group=grp_gate)
+adr_mode         = input.string("CAUTION", "Filter ADR Exhausted", options=["AVOID", "CAUTION", "Off"], group=grp_gate)
+adr_avoid_pct    = input.float(100.0, "Ambang ADR Exhausted (%)", minval=50.0, maxval=150.0, step=5.0, group=grp_gate)
 sd_pd_mode       = input.string("AVOID", "Filter Seek & Destroy (PDH + PDL)", options=["AVOID", "CAUTION", "Off"], group=grp_gate)
 sd_asia_mode     = input.string("CAUTION", "Filter Seek & Destroy (Asia H + L)", options=["AVOID", "CAUTION", "Off"], group=grp_gate)
-sd_asia_min_adr  = input.float(15.0, "Min Lebar Asia (% ADR) untuk S&D Asia", minval=0.0, maxval=60.0, step=2.5, group=grp_gate)
+sd_asia_min_adr  = input.float(20.0, "Min Lebar Asia (% ADR) untuk S&D Asia", minval=0.0, maxval=60.0, step=2.5, group=grp_gate)
 avoid_fri_pm     = input.bool(true,  "AVOID Jumat Sore (NY Time)", group=grp_gate)
-fri_pm_hour      = input.int(11,     "Jam Mulai AVOID Jumat (NY Hour)", minval=8, maxval=16, group=grp_gate)
-en_asia_kz       = input.bool(true,  "Aktifkan Asia Kill Zone", group=grp_gate)
+fri_pm_hour      = input.int(12,     "Jam Mulai AVOID Jumat (NY Hour)", minval=8, maxval=16, group=grp_gate)
+en_asia_kz       = input.bool(false,  "Aktifkan Asia Kill Zone", group=grp_gate)
 sess_asia        = input.session("2000-0000", "Jam Asia KZ (NY)", group=grp_gate)
 en_ldn_kz        = input.bool(true,  "Aktifkan London Kill Zone", group=grp_gate)
 sess_ldn         = input.session("0200-0500", "Jam London KZ (NY)", group=grp_gate)
 en_ny_kz         = input.bool(true,  "Aktifkan NY AM Kill Zone", group=grp_gate)
-sess_ny          = input.session("0700-1000", "Jam NY AM KZ (NY)", group=grp_gate)
-en_ldnc_kz       = input.bool(true,  "Aktifkan London Close KZ", group=grp_gate)
+sess_ny          = input.session("0830-1100", "Jam NY AM KZ (NY)", group=grp_gate)
+en_ldnc_kz       = input.bool(false,  "Aktifkan London Close KZ", group=grp_gate)
 sess_ldnc        = input.session("1000-1200", "Jam London Close KZ (NY)", group=grp_gate)
-en_nypm_kz       = input.bool(false, "Aktifkan NY PM Kill Zone", group=grp_gate)
+en_nypm_kz       = input.bool(true, "Aktifkan NY PM Kill Zone", group=grp_gate)
 sess_nypm        = input.session("1330-1600", "Jam NY PM KZ (NY)", group=grp_gate)
 en_sb            = input.bool(true,  "Aktifkan Silver Bullet (03-04, 10-11, 14-15 NY)", group=grp_gate)
 sb_scope         = input.string("Ikuti KZ Aktif", "Cakupan Silver Bullet", options=["Ikuti KZ Aktif", "Semua 3 SB (03, 10, 14 NY)"], group=grp_gate)
-en_macros        = input.bool(false, "Aktifkan ICT Macros (09:50, 10:50, 13:50, 15:15 NY)", group=grp_gate)
-use_prev_rth_erl = input.bool(false, "Lacak Prev RTH H/L (09:30-16:00 NY) sebagai ERL", group=grp_gate)
+en_macros        = input.bool(true, "Aktifkan ICT Macros (09:50, 10:50, 13:50, 15:15 NY)", group=grp_gate)
+use_prev_rth_erl = input.bool(true, "Lacak Prev RTH H/L (09:30-16:00 NY) sebagai ERL", group=grp_gate)
 
 grp_rule  = "1. Aturan Baku, Bias Alignment & Filter Rank"
 min_rank_in      = input.string("A (Min 4/5)", "Minimal Rank Setup Ditampilkan", options=["S (Full 5/5)", "A (Min 4/5)", "B (Min 3/5)", "C (Semua Trigger + MSS)"], group=grp_rule)
@@ -61,9 +61,9 @@ show_swp_line    = input.bool(true, "Tandai Garis & Label Sweep Valid / IRL Tap"
 sty_swp          = input.string("Dashed", "Gaya Garis Sweep Valid", options=["Solid", "Dashed", "Dotted"], group=grp_liq)
 req_disp_on_ts   = input.bool(false, "Turtle Soup Wajib Langsung Displace", group=grp_liq)
 max_reclaim_bars = input.int(3,    "Maks Bar Reclaim + Displace (Filter Anti-Run)", minval=1, maxval=8, group=grp_liq)
-use_smooth_atr   = input.bool(false, "Smooth ATR Anti-09:30 NY (max(ATR14, 0.8*ATR50))", group=grp_liq)
-disp_atr_mult    = input.float(0.65, "Kekuatan Body Displacement (x ATR)", minval=0.2, maxval=2.5, step=0.05, group=grp_liq)
-run_atr_max      = input.float(1.2,  "Batas Close Tembus Dianggap RUN (x ATR)", minval=0.3, maxval=4.0, step=0.1, group=grp_liq)
+use_smooth_atr   = input.bool(true, "Smooth ATR Anti-09:30 NY (max(ATR14, 0.8*ATR50))", group=grp_liq)
+disp_atr_mult    = input.float(0.7, "Kekuatan Body Displacement (x ATR)", minval=0.2, maxval=2.5, step=0.05, group=grp_liq)
+run_atr_max      = input.float(1.35,  "Batas Close Tembus Dianggap RUN (x ATR)", minval=0.3, maxval=4.0, step=0.1, group=grp_liq)
 
 grp_core  = "4. MSS (LTF), FVG / tCISD / iFVG, Titik Entri & SL"
 mss_left         = input.int(3,    "Pivot MSS Kiri (Bar)", minval=1, maxval=15, group=grp_core)
@@ -77,10 +77,10 @@ show_mss_vis     = input.bool(true, "Tampilkan Garis & Label MSS di Chart", grou
 entry_type       = input.string("Limit (Retest PD Array)", "Model Titik ENTRY", options=["Limit (Retest PD Array)", "Market (Close MSS)"], group=grp_core)
 entry_prio       = input.string("FVG Dulu (ICT 2022)", "Prioritas Limit Entry", options=["FVG Dulu (ICT 2022)", "tCISD / iFVG Dulu", "tCISD / iFVG Saja (Tanpa FVG)"], group=grp_core)
 fvg_entry_lvl    = input.string("50% CE", "Level Retest FVG / OTE", options=["Outer Edge", "50% CE", "OTE (0.65)"], group=grp_core)
-sl_buf_mode      = input.string("Points", "Mode Buffer SL", options=["ATR Fraction", "Points", "Ticks"], group=grp_core)
-sl_buf_val       = input.float(0.5, "Nilai Buffer SL", minval=0.0, maxval=500.0, step=0.05, group=grp_core)
-min_sl_atr       = input.float(0.0,  "Min Jarak SL (x ATR, 0 = Nonaktif)", minval=0.0, maxval=5.0, step=0.1, group=grp_core)
-min_sl_action    = input.string("Skip Setup", "Aksi jika SL < Min ATR", options=["Perluas SL ke Min ATR", "Skip Setup"], group=grp_core)
+sl_buf_mode      = input.string("ATR Fraction", "Mode Buffer SL", options=["ATR Fraction", "Points", "Ticks"], group=grp_core)
+sl_buf_val       = input.float(0.12, "Nilai Buffer SL", minval=0.0, maxval=500.0, step=0.05, group=grp_core)
+min_sl_atr       = input.float(0.6,  "Min Jarak SL (x ATR, 0 = Nonaktif)", minval=0.0, maxval=5.0, step=0.1, group=grp_core)
+min_sl_action    = input.string("Perluas SL ke Min ATR", "Aksi jika SL < Min ATR", options=["Perluas SL ke Min ATR", "Skip Setup"], group=grp_core)
 max_sl_atr       = input.float(3.5,  "Max Jarak SL (x ATR, 0 = Nonaktif)", minval=0.0, maxval=15.0, step=0.25, group=grp_core)
 be_trigger_mode  = input.string("TP1 Hit (Partial + BE)", "Mode Trigger True BE", options=["TP1 Hit (Partial + BE)", "1:1 R (Early BE)", "Off (Hold Full ke TP2)"], group=grp_core)
 be_offset_atr    = input.float(0.02, "Offset True BE saat Hit TP1 (x ATR)", minval=0.0, maxval=0.5, step=0.01, group=grp_core)
@@ -97,11 +97,11 @@ keep_hist        = input.bool(false, "Mode Backtest (Bekukan Riwayat Setup + Sem
 bt_compact_hist  = input.bool(true,  "Mode Ringkas saat Backtest (Anti-Timeout, Hemat Objek)", group=grp_clean)
 
 grp_smt   = "6. GxT Triad SMT (SSMT + SMT Break + Strength Switch)"
-smt_mode         = input.string("Pair (2 Aset)", "Mode Mesin SMT", options=["Triad (GxT: 3 Aset)", "Pair (2 Aset)", "Off"], group=grp_smt)
-sym_comp1        = input.symbol("FX:XAGUSD", "Aset Pembanding 1 (Comp1)", group=grp_smt)
+smt_mode         = input.string("Triad (GxT: 3 Aset)", "Mode Mesin SMT", options=["Triad (GxT: 3 Aset)", "Pair (2 Aset)", "Off"], group=grp_smt)
+sym_comp1        = input.symbol("OANDA:SPX500USD", "Aset Pembanding 1 (Comp1)", group=grp_smt)
 inv_comp1        = input.bool(false, "Balik Korelasi Comp1 (Invert)", group=grp_smt)
-sym_comp2        = input.symbol("TVC:DXY", "Aset Pembanding 2 (Comp2 - Triad)", group=grp_smt)
-inv_comp2        = input.bool(true,  "Balik Korelasi Comp2 (Invert, mis. DXY)", group=grp_smt)
+sym_comp2        = input.symbol("OANDA:US30USD", "Aset Pembanding 2 (Comp2 - Triad)", group=grp_smt)
+inv_comp2        = input.bool(false,  "Balik Korelasi Comp2 (Invert, mis. DXY)", group=grp_smt)
 use_body_smt     = input.bool(false, "Hidden SMT (Gunakan Body Candle)", group=grp_smt)
 smt_prox_pct     = input.float(20.0, "Ambang Close Proximity (% Range Siklus Lalu)", minval=1.0, maxval=50.0, step=1.0, group=grp_smt)
 strict_close_prox = input.bool(true, "Strict Close Proximity (Tunggu SS / SMT Break / Manip)", group=grp_smt)
@@ -159,7 +159,18 @@ alert_on_tp1  = input.bool(true,  "Kirim Alert saat TP1 / BE Trigger", group=grp
 alert_on_exit = input.bool(false, "Kirim Alert saat Selesai (TP2 / BE / SL)", group=grp_alert)
 
 grp_v64 = "10. Guard Tambahan Essential (v6.4)"
-min_sl_pct = input.float(0.1, "Min Jarak SL (% Harga, 0 = Nonaktif, mis. 0.10)", minval=0.0, maxval=2.0, step=0.02, group=grp_v64)
+min_sl_pct = input.float(0.0, "Min Jarak SL (% Harga, 0 = Nonaktif, mis. 0.10)", minval=0.0, maxval=2.0, step=0.02, group=grp_v64)
+
+grp_buf = "11. Buffer Entry tCISD / iFVG"
+conf_ent_buf_mode = input.string("Off", "Mode Buffer Entry tCISD/iFVG", options=["Off", "Points", "Ticks", "ATR Fraction"], group=grp_buf)
+conf_ent_buf_val  = input.float(0.0, "Nilai Buffer Entry tCISD/iFVG (XAU: 1.0 = 10 Pips)", minval=0.0, maxval=200.0, step=0.1, group=grp_buf)
+
+grp_qbox = "12. Kotak Quarter Horizontal (Verifikasi SSMT)"
+show_q_box   = input.bool(true,  "Tampilkan Kotak Quarter Horizontal di Bawah Chart", group=grp_qbox)
+q_cycle_mode = input.string("90m (Sesi Q1-Q4)", "Siklus Kotak Quarter (SSMT)", options=["90m (Sesi Q1-Q4)", "6H (Harian Q1-Q4)", "1H (4H Q1-Q4)", "4H (Harian 4H)"], group=grp_qbox)
+show_q_hl    = input.bool(true,  "Garis Horizontal High/Low Quarter Lalu (PQ H / PQ L)", group=grp_qbox)
+show_q_vline = input.bool(false, "Garis Vertikal Batas Awal Quarter", group=grp_qbox)
+max_q_vis    = input.int(16,     "Maks Kotak Quarter di Chart (Ring-Buffer)", minval=4, maxval=40, group=grp_qbox)
 
 // ============================================================================
 // 1B. KONSTANTA, UTILITAS & ANTI-TUMPUK LABEL LANE (6..40 BAR)
@@ -1955,7 +1966,7 @@ f_fvg_target_price(bool is_bull, float close_p, float sl_p, float fvg_top, float
             tag := "FVG50"
     [res, tag]
 
-f_pick_limit_entry(bool is_bull, float close_p, float sl_p, float fvg_top, float fvg_bot, bool cisd_ok, float cisd_p, bool ifvg_ok, float ifvg_p, float mss_p) =>
+f_pick_limit_entry(bool is_bull, float close_p, float sl_p, float fvg_top, float fvg_bot, bool cisd_ok, float cisd_p, bool ifvg_ok, float ifvg_p, float mss_p, float conf_ent_buf) =>
     float  ent_p = (close_p + sl_p) * 0.5
     string e_src = "EQ"
     [fvg_p, fvg_tag] = f_fvg_target_price(is_bull, close_p, sl_p, fvg_top, fvg_bot)
@@ -2000,6 +2011,15 @@ f_pick_limit_entry(bool is_bull, float close_p, float sl_p, float fvg_top, float
         else if ok_mss
             ent_p := mss_p
             e_src := "MSS"
+    if (e_src == "tCISD" or e_src == "iFVG") and conf_ent_buf > 0 and not na(ent_p)
+        if is_bull
+            float max_lim = close_p - syminfo.mintick
+            if max_lim > ent_p
+                ent_p := math.min(ent_p + conf_ent_buf, max_lim)
+        else
+            float min_lim = close_p + syminfo.mintick
+            if min_lim < ent_p
+                ent_p := math.max(ent_p - conf_ent_buf, min_lim)
     [ent_p, e_src]
 
 // ============================================================================
@@ -2611,7 +2631,8 @@ f_process_pending(PendingSetup pend, ActivePlan p, bool is_bull, float piv_mss, 
                     float  ent_p  = close
                     string e_src  = "MKT"
                     if is_lim
-                        [ep_o, es_o] = f_pick_limit_entry(is_bull, close, sl_p, pend.disp_fvg_top, pend.disp_fvg_bot, pend.cisd_hit, pend.cisd_open, pend.ifvg_hit, pend.ifvg_lvl, pend.mss_lvl)
+                        float conf_ent_buf = conf_ent_buf_mode == "Points" ? conf_ent_buf_val : (conf_ent_buf_mode == "Ticks" ? conf_ent_buf_val * syminfo.mintick : (conf_ent_buf_mode == "ATR Fraction" ? atr_eff * conf_ent_buf_val : 0.0))
+                        [ep_o, es_o] = f_pick_limit_entry(is_bull, close, sl_p, pend.disp_fvg_top, pend.disp_fvg_bot, pend.cisd_hit, pend.cisd_open, pend.ifvg_hit, pend.ifvg_lvl, pend.mss_lvl, conf_ent_buf)
                         ent_p := ep_o
                         e_src := es_o
 
@@ -2754,7 +2775,112 @@ f_process_pending(PendingSetup pend, ActivePlan p, bool is_bull, float piv_mss, 
 bool sig_buy_valid  = false
 bool sig_sell_valid = false
 
+type QuarterSeg
+    int   t0 = na
+    int   t1 = na
+    int   qn = 1
+    float qh = na
+    float ql = na
+    box   bx = na
+    line  vl = na
+
+type QBoxState
+    array<QuarterSeg> ring       = na
+    int               prev_q_key = -1
+    float             pq_hi      = na
+    float             pq_lo      = na
+    int               pq_t0      = na
+    line              hl_h       = na
+    line              hl_l       = na
+    label             lb_h       = na
+    label             lb_l       = na
+
+var QBoxState qbox = QBoxState.new(ring = array.new<QuarterSeg>())
+
+f_qbox_step(QBoxState qs, int td_k, int td_m) =>
+    int    q_step = q_cycle_mode == "6H (Harian Q1-Q4)" ? 360 : (q_cycle_mode == "1H (4H Q1-Q4)" ? 60 : (q_cycle_mode == "4H (Harian 4H)" ? 240 : 90))
+    int    q_idx  = int(math.floor(td_m / q_step))
+    int    q_num  = (q_idx % 4) + 1
+    int    q_key  = td_k * 100 + q_idx
+    string q_txt  = q_cycle_mode == "6H (Harian Q1-Q4)" ? (q_num == 1 ? "Q1 ASIA" : (q_num == 2 ? "Q2 LDN" : (q_num == 3 ? "Q3 NY" : "Q4 PM"))) : ("Q" + str.tostring(q_num))
+    color  qc     = q_num == 1 ? #787b86 : (q_num == 2 ? #ff9800 : (q_num == 3 ? #089981 : #42a5f5))
+    array<QuarterSeg> ring = qs.ring
+    if q_key != qs.prev_q_key
+        if ring.size() > 0
+            QuarterSeg last_q = ring.get(ring.size() - 1)
+            qs.pq_hi  := last_q.qh
+            qs.pq_lo  := last_q.ql
+            qs.pq_t0  := last_q.t0
+            last_q.t1 := time
+            if not na(last_q.bx)
+                box.set_right(last_q.bx, time)
+        box  n_bx = show_q_box ? box.new(time, low, time + bar_ms, low, xloc=xloc.bar_time, border_color=color.new(qc, 35), border_width=1, bgcolor=color.new(qc, 82), text=q_txt, text_size=font_sz, text_color=qc, text_halign=text.align_center, text_valign=text.align_center) : na
+        line n_vl = (show_q_box and show_q_vline) ? line.new(time, low, time, high, xloc=xloc.bar_time, color=color.new(qc, 70), width=1, style=line.style_dotted) : na
+        ring.push(QuarterSeg.new(time, time + bar_ms, q_num, high, low, n_bx, n_vl))
+        while ring.size() > max_q_vis
+            QuarterSeg old_q = ring.shift()
+            if not na(old_q.bx)
+                box.delete(old_q.bx)
+            if not na(old_q.vl)
+                line.delete(old_q.vl)
+        qs.prev_q_key := q_key
+    else if ring.size() > 0
+        QuarterSeg cur_q = ring.get(ring.size() - 1)
+        cur_q.t1 := time + bar_ms
+        cur_q.qh := math.max(cur_q.qh, high)
+        cur_q.ql := math.min(cur_q.ql, low)
+        if not na(cur_q.bx)
+            box.set_right(cur_q.bx, time + bar_ms)
+    true
+
+f_qbox_render(QBoxState qs) =>
+    if not na(qs.hl_h)
+        line.delete(qs.hl_h)
+        qs.hl_h := na
+    if not na(qs.hl_l)
+        line.delete(qs.hl_l)
+        qs.hl_l := na
+    if not na(qs.lb_h)
+        label.delete(qs.lb_h)
+        qs.lb_h := na
+    if not na(qs.lb_l)
+        label.delete(qs.lb_l)
+        qs.lb_l := na
+
+    array<QuarterSeg> ring = qs.ring
+    int rsz = ring.size()
+    if rsz > 0 and show_q_box
+        float vis_lo = na
+        float vis_hi = na
+        for qi = 0 to rsz - 1
+            QuarterSeg seg = ring.get(qi)
+            vis_lo := na(vis_lo) ? seg.ql : math.min(vis_lo, seg.ql)
+            vis_hi := na(vis_hi) ? seg.qh : math.max(vis_hi, seg.qh)
+        float q_rng    = math.max(vis_hi - vis_lo, atr_eff * 2.0)
+        float band_top = vis_lo - math.max(q_rng * 0.03, atr_eff * 0.35)
+        float band_bot = band_top - math.max(q_rng * 0.05, atr_eff * 0.50)
+        for qi = 0 to rsz - 1
+            QuarterSeg seg = ring.get(qi)
+            if not na(seg.bx)
+                box.set_top(seg.bx, band_top)
+                box.set_bottom(seg.bx, band_bot)
+            if not na(seg.vl)
+                line.set_y1(seg.vl, band_top)
+                line.set_y2(seg.vl, vis_hi)
+
+    if show_q_hl and valid_tf and not na(qs.pq_hi) and not na(qs.pq_lo) and not na(qs.pq_t0)
+        string q_tag_short = q_cycle_mode == "6H (Harian Q1-Q4)" ? "6H" : (q_cycle_mode == "1H (4H Q1-Q4)" ? "1H" : (q_cycle_mode == "4H (Harian 4H)" ? "4H" : "90m"))
+        int x1_q = math.max(qs.pq_t0, first_bar_t)
+        int x2_q = time + bar_ms * 4
+        qs.hl_h := line.new(x1_q, qs.pq_hi, x2_q, qs.pq_hi, xloc=xloc.bar_time, color=color.new(#ff9800, 30), width=1, style=line.style_dashed)
+        qs.hl_l := line.new(x1_q, qs.pq_lo, x2_q, qs.pq_lo, xloc=xloc.bar_time, color=color.new(#00bcd4, 30), width=1, style=line.style_dashed)
+        qs.lb_h := label.new(x2_q, qs.pq_hi, "PQ H (" + q_tag_short + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=color.new(#ff9800, 15), size=font_sz)
+        qs.lb_l := label.new(x2_q, qs.pq_lo, "PQ L (" + q_tag_short + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=color.new(#00bcd4, 15), size=font_sz)
+    true
+
 if valid_tf and barstate.isconfirmed
+    if in_calc_win and (show_q_box or show_q_hl)
+        f_qbox_step(qbox, td_key, td_min)
     if in_calc_win
         bool bull_fvg_now = bar_index >= 2 and low > high[2] and close[1] > open[1] and (low - high[2]) >= min_fvg_gap
         bool bear_fvg_now = bar_index >= 2 and high < low[2] and close[1] < open[1] and (low[2] - high) >= min_fvg_gap
@@ -2791,6 +2917,9 @@ var box   bx_irl_b = na
 var label lb_irl_b = na
 var box   bx_irl_s = na
 var label lb_irl_s = na
+
+if barstate.islast or barstate.islastconfirmedhistory
+    f_qbox_render(qbox)
 
 if barstate.islast
     array.clear(placed_p)
@@ -2958,7 +3087,7 @@ if barstate.islast
         string gate_s = gate_ok_now ? (gate_daily_caut ? "✓ KZ OK (CAUT)" : "✓ KZ OK") : (gate_hard_block ? ("✗ BLOCK: " + gate_reason) : (gate_soft_warn ? ("⚠ WARN: " + gate_reason) : ("OFF (" + gate_reason + ")")))
         color  gate_c = gate_ok_now ? (gate_daily_caut ? col_warn : col_bull) : (gate_hard_block ? col_bear : (gate_soft_warn ? col_warn : col_neut))
 
-        table.cell(exec_tbl, 0, 0, "TRIGGER v6.4 (Min " + str.substring(min_rank_in, 0, 1) + ")", text_color=color.silver, bgcolor=col_hdr, text_size=font_sz, text_halign=text.align_left)
+        table.cell(exec_tbl, 0, 0, "TRIGGER v6.5 (Min " + str.substring(min_rank_in, 0, 1) + ")", text_color=color.silver, bgcolor=col_hdr, text_size=font_sz, text_halign=text.align_left)
         table.cell(exec_tbl, 1, 0, hdr_st, text_color=hdr_c, bgcolor=color.new(hdr_c, 84), text_size=font_sz, text_halign=text.align_center)
 
         table.cell(exec_tbl, 0, 1, "Gatekeeper",  text_color=color.silver, bgcolor=col_bg, text_size=font_sz, text_halign=text.align_left)

@@ -662,8 +662,13 @@ def lint_pine_file(path: Path) -> list[LintIssue]:
     issues.extend(check_multiline_indent(lines, path))
     issues.extend(check_tostring_formats(lines, path))
 
+    is_ind_only = path.name in ("trigger_position.pine", "mtf_trigger.pine") or path.parent.name == "indicators"
     for line_no, raw_line in enumerate(lines, start=1):
         code_no_str = strip_comments_and_strings(raw_line, preserve_strings=False)
+        if is_ind_only and re.search(r"\bstrategy\.", code_no_str):
+            issues.append(
+                LintIssue(path, line_no, "Indicator script MUST NOT contain strategy.* calls")
+            )
         dep_match = DEPRECATED_V5_RE.search(code_no_str)
         if dep_match is not None:
             issues.append(
@@ -741,10 +746,11 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
     pair = pair_dir.name
     preset_path = pair_dir / "preset.yaml"
     compass_path = pair_dir / f"01_compass_{pair}.pine"
-    trigger_path = pair_dir / f"02_trigger_{pair}.pine"
+    trigger_path = pair_dir / "indicators" / f"01_trigger_single_{pair}.pine"
+    mtf_trigger_path = pair_dir / "indicators" / f"02_trigger_mtf_{pair}.pine"
 
     if pair == "nasdaq":
-        for pine_path in sorted(pair_dir.glob("*.pine")):
+        for pine_path in sorted(pair_dir.rglob("*.pine")):
             for line_no, raw_line in enumerate(
                 pine_path.read_text(encoding="utf-8").splitlines(), start=1
             ):
@@ -777,18 +783,28 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
 
     compass_decl, compass_inputs = extract_inputs_and_indicator(compass_path)
     trigger_decl, trigger_inputs = extract_inputs_and_indicator(trigger_path)
-    backtest_path = pair_dir / f"03_backtest_{pair}.pine"
-    mtf_backtest_path = pair_dir / f"04_mtf_backtest_{pair}.pine"
+    backtest_path = pair_dir / "strategies" / f"01_backtest_single_{pair}.pine"
+    mtf_backtest_path = pair_dir / "strategies" / f"02_backtest_mtf_{pair}.pine"
+    expected_compass_st = {"xauusd": "XAU.Comp", "nasdaq": "NQ.Comp"}
+    expected_trig_st = {"xauusd": "XAU.Trig", "nasdaq": "NQ.Trig"}
+    expected_mtf_trig_st = {"xauusd": "XAU.MTF.I", "nasdaq": "NQ.MTF.I"}
     expected_bt_shorttitles = {"xauusd": "XAU.BT", "nasdaq": "NQ.BT"}
     expected_mtf_shorttitles = {"xauusd": "XAU.MTF", "nasdaq": "NQ.MTF"}
 
-    for label, pine_path, decl, inputs, section in (
-        ("compass", compass_path, compass_decl, compass_inputs, preset.get("compass", {})),
-        ("trigger", trigger_path, trigger_decl, trigger_inputs, preset.get("trigger", {})),
+    for label, pine_path, decl, inputs, section, st_map in (
+        ("compass", compass_path, compass_decl, compass_inputs, preset.get("compass", {}), expected_compass_st),
+        ("trigger", trigger_path, trigger_decl, trigger_inputs, preset.get("trigger", {}), expected_trig_st),
     ):
         if not isinstance(section, dict):
             issues.append(LintIssue(preset_path, None, f"Missing '{label}' mapping"))
             continue
+        exp_st = st_map.get(pair)
+        if exp_st is not None:
+            st_m = SHORTTITLE_RE.search(decl or "")
+            if st_m is None or st_m.group(1) != exp_st:
+                issues.append(
+                    LintIssue(pine_path, None, f"Expected shorttitle {exp_st!r} in indicator() declaration")
+                )
         expected_decl = section.get("indicator_decl")
         if expected_decl is not None and decl != expected_decl:
             issues.append(
@@ -814,30 +830,34 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
                     )
                 )
 
-    for strat_path, st_map in (
-        (backtest_path, expected_bt_shorttitles),
-        (mtf_backtest_path, expected_mtf_shorttitles),
+    for bundle_path, st_map, skip_extend in (
+        (mtf_trigger_path, expected_mtf_trig_st, False),
+        (backtest_path, expected_bt_shorttitles, True),
+        (mtf_backtest_path, expected_mtf_shorttitles, True),
     ):
-        if strat_path.is_file() and isinstance(preset.get("trigger"), dict):
-            bt_decl, bt_inputs = extract_inputs_and_indicator(strat_path)
+        if not bundle_path.is_file():
+            issues.append(LintIssue(bundle_path, None, "Missing generated pair bundle"))
+            continue
+        if isinstance(preset.get("trigger"), dict):
+            bt_decl, bt_inputs = extract_inputs_and_indicator(bundle_path)
             exp_st = st_map.get(pair)
             if exp_st is not None:
                 st_match = SHORTTITLE_RE.search(bt_decl or "")
                 if st_match is None or st_match.group(1) != exp_st:
                     issues.append(
                         LintIssue(
-                            strat_path,
+                            bundle_path,
                             None,
-                            f"Expected strategy shorttitle {exp_st!r} in strategy() declaration",
+                            f"Expected shorttitle {exp_st!r} in declaration",
                         )
                     )
             for key, expected_val in preset["trigger"].items():
-                if key in ("indicator_decl", "extend_bars"):
+                if key == "indicator_decl" or (skip_extend and key == "extend_bars"):
                     continue
                 if key not in bt_inputs:
                     issues.append(
                         LintIssue(
-                            strat_path,
+                            bundle_path,
                             None,
                             f"Missing input '{key}' required by preset.yaml trigger section",
                         )
@@ -845,7 +865,7 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
                 elif not values_equal(bt_inputs[key], expected_val):
                     issues.append(
                         LintIssue(
-                            strat_path,
+                            bundle_path,
                             None,
                             f"Input '{key}'={bt_inputs[key]!r} mismatches preset.yaml ({expected_val!r})",
                         )
@@ -855,9 +875,9 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
                     if not values_equal(compass_inputs[key], bt_inputs[key]):
                         issues.append(
                             LintIssue(
-                                strat_path,
+                                bundle_path,
                                 None,
-                                f"Compass vs Strategy mismatch on '{key}': "
+                                f"Compass vs Bundle mismatch on '{key}': "
                                 f"{compass_inputs[key]!r} vs {bt_inputs[key]!r}",
                             )
                         )
@@ -878,10 +898,11 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
 
 
 def discover_pine_files(repo_root: Path) -> list[Path]:
-    """Return sorted list of `.pine` files under `core/`, `pairs/*/`, and `backtest/`."""
+    """Return sorted list of `.pine` files under `core/`, `pairs/**/`, and `backtest/`."""
     files: list[Path] = []
-    for pattern in ("core/*.pine", "pairs/*/*.pine", "backtest/*.pine"):
-        files.extend(repo_root.glob(pattern))
+    files.extend((repo_root / "core").glob("*.pine"))
+    files.extend((repo_root / "pairs").rglob("*.pine"))
+    files.extend((repo_root / "backtest").glob("*.pine"))
     return sorted(set(files))
 
 

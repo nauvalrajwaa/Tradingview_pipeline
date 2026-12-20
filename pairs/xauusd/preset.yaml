@@ -33,7 +33,7 @@ compass:
   ext_erl_base: 48
 
 trigger:
-  indicator_decl: 'indicator("[XAU] Funded Trigger v6.4: ICT Gold + Triad/Pair SMT + Gatekeeper", shorttitle="XAU.Trig", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=200, calc_bars_count=0)'
+  indicator_decl: 'indicator("[XAU] Funded Trigger v6.5: ICT Gold + Triad/Pair SMT + Gatekeeper", shorttitle="XAU.Trig", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=200, calc_bars_count=0)'
   gate_mode: "Hard Block (Stop Signal)"
   adr_mode: "AVOID"
   adr_avoid_pct: 85.0
@@ -87,3 +87,5 @@ trigger:
   max_tp2_rr: 4.0
   cap_tp_adr: false
   extend_bars: 22
+  conf_ent_buf_mode: "Points"
+  conf_ent_buf_val: 1.0
