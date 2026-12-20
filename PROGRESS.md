@@ -1,9 +1,16 @@
 # PROGRESS.md — Tradingview_pipeline
 
 ## Status
-Completed **Fase E1 (`Backtest Strat v3.2` + `Trigger v6.4`)** of the approved TradingView Essential M5 execution plan (`essential_execution_plan.md`) and passed full hostile Pine v6 & non-repainting audit + all audit fixes (`H1`, `H2`, `M2`, `L2`), with all 6 pair bundles rebuilt and `10/10` `lint_pine.py` clean (`0` CR bytes). Ready for **Fase E2**: 5-minute 1-chunk M5 diagnostic test on `Aug 31 – Oct 24, 2026` with `smt_feed_tf = "15m"` / `"30m"` to verify live `SMT Sync %` during Bar Replay before Fase E3 A/B matrix.
+Completed **Fase E1 (`Backtest Strat v3.2` + `Trigger v6.4`)** and **Fase E2 (Live TradingView Essential M5 Bar Replay Verification)**. Empirically verified on `FX:XAUUSD` M5 Replay (`Sep 2 – Oct 23, 2026`): `SMT 5m: 0% BLIND` → **`SMT 15m: 42%`** → **`SMT 30m: 98%` (green, all 4H/1H/90m + `SS ✓ 4H` live)** → **`SMT 1H: 96%` (green, 4H/1H live)**, proving Essential caps cross-TF secondary `request.security()` at ~5,000 bars (`30m` ≈ 5 months, `60m` ≈ 10 months) while keeping execution 100% on M5. Ready for **Fase E3** controlled single-lever A/B matrix + NASDAQ M5 exports.
 
 ## Log (newest first)
+- 2026-12-20 **Fase E2 Complete — TradingView Essential M5 Replay SMT Diagnostic Verification**:
+  - Verified `03_backtest_xauusd.pine` v3.2 live on `FX:XAUUSD` M5 (`Bias: 4H+1H | SMT 5m: 100% | Cost: ON`, `+14.3R`, PF `5.53`, MaxDD `-1.1R`) and in Bar Replay (`Aug 31 – Oct 23, 2026`, Chunk 7):
+    - `Chart TF (5m)`: `SMT 5m: 0% BLIND` (`0/6` SMT trades).
+    - `15m`: `SMT 15m: 42%` (5K bars of 15m ≈ 2.5 months back to ~Oct 4; `SS ✓ 4H`, `MANIP 90m`, `MANIP 1H` rendered cleanly on M5).
+    - `30m`: **`SMT 30m: 98%`** (green; 5K bars of 30m ≈ 5 months back to ~Jul 20; all 4H/1H/90m SMT + `SS ✓ 4H` active).
+    - `60m`: **`SMT 1H: 96%`** (green; 5K bars of 60m ≈ 10 months back to ~Feb 20; 4H/1H SMT active, 90m auto-disabled).
+  - Also noted early reality check in Chunk 7: `SMT: MANIP/SMT` went `0/4 (-4.4R)` vs `No SMT` `2/3 (+3.4R)` under `30m`, underscoring why full multi-chunk A/B measurement (Fase E3) is essential.
 - 2026-12-20 **Fase E1 — `Backtest Strat v3.2` + `Trigger v6.4` (TradingView Essential M5 Upgrade) + Hostile Pine v6 Audit**:
   - **`core/backtest_lite.pine` (v3.1 → v3.2)**: Baked realistic friction defaults (`commission_value=0.003, slippage=20` for XAUUSD; `0.002 / 10` for NASDAQ via `scripts/build_pairs.py`); added `"M15"` to `irl_tf_in` with dynamic gated `f_htf_irl_fvg()` request; added `"tCISD / iFVG Saja (Tanpa FVG)"` to `entry_prio`; appended bottom `grp_v32` (anti-shift input architecture) with `min_sl_pct` (`@preset:min_sl_pct`, default `0.0`) and `smt_feed_tf` (`Chart TF`, `15m`, `30m`, `60m`) + `bt_tot_bars`/`bt_smt_bars` tracking; upgraded `bt_tbl` to 18 rows with Row 17 diagnostics (`Bias`, `SMT Sync %`, `Cost: ON / Cost: 0 ! / IRL`).
   - **`core/trigger_position.pine` (v6.3 → v6.4)**: Synced `"M15"` IRL (`irl_is_m15`), `"tCISD / iFVG Saja (Tanpa FVG)"` entry mode, bottom `grp_v64` `min_sl_pct` floor (both execution & live panel `live_min_sl`), keeping zero position sizing in `2.Trigger`.
