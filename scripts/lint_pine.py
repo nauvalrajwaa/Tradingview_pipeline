@@ -27,7 +27,7 @@ ALLOWED_TA_FUNCS: frozenset[str] = frozenset(
         "f_track_sess_erl",
     }
 )
-SHARED_SESSION_AND_GATE_KEYS: tuple[str, ...] = (
+SHARED_GATE_KEYS: tuple[str, ...] = (
     "adr_mode",
     "adr_avoid_pct",
     "sd_pd_mode",
@@ -35,6 +35,8 @@ SHARED_SESSION_AND_GATE_KEYS: tuple[str, ...] = (
     "sd_asia_min_adr",
     "avoid_fri_pm",
     "fri_pm_hour",
+)
+SHARED_SESSION_KEYS: tuple[str, ...] = (
     "en_asia_kz",
     "sess_asia",
     "en_ldn_kz",
@@ -48,6 +50,7 @@ SHARED_SESSION_AND_GATE_KEYS: tuple[str, ...] = (
     "sb_scope",
     "en_macros",
 )
+INDICATOR_EXCLUDED_GATE_KEYS: tuple[str, ...] = ("gate_mode",) + SHARED_GATE_KEYS
 
 DEPRECATED_V5_RE = re.compile(r"(?<![.\w])(study|security|iff|tostring)\s*\(")
 INVALID_BUILTIN_RE = re.compile(r"(?<![.\w])(dayofyear)\s*\(")
@@ -644,7 +647,6 @@ def check_chained_assign_and_forward_calls(lines: list[str], path: Path) -> list
 
 
 DRAWING_CALL_RE = re.compile(r"\b(line\.new|label\.new|box\.new|table\.new|bgcolor)\s*\(")
-INDICATOR_GATE_MODE = "Soft Warning (Tandai Saja)"
 
 
 def check_indicator_overlay_discipline(lines: list[str], path: Path) -> list[LintIssue]:
@@ -901,19 +903,30 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
         for key, expected_val in section.items():
             if key == "indicator_decl":
                 continue
-            target_val = INDICATOR_GATE_MODE if (label == "trigger" and key == "gate_mode") else expected_val
+            if label == "trigger" and key in INDICATOR_EXCLUDED_GATE_KEYS:
+                continue
             if key not in inputs:
                 issues.append(
                     LintIssue(pine_path, None, f"Missing input '{key}' required by preset.yaml")
                 )
-            elif not values_equal(inputs[key], target_val):
+            elif not values_equal(inputs[key], expected_val):
                 issues.append(
                     LintIssue(
                         pine_path,
                         None,
-                        f"Input '{key}'={inputs[key]!r} mismatches expected ({target_val!r})",
+                        f"Input '{key}'={inputs[key]!r} mismatches expected ({expected_val!r})",
                     )
                 )
+        if label == "trigger":
+            for gk_key in INDICATOR_EXCLUDED_GATE_KEYS:
+                if gk_key in inputs:
+                    issues.append(
+                        LintIssue(
+                            pine_path,
+                            None,
+                            f"Indicator bundle MUST NOT contain Gatekeeper input '{gk_key}'",
+                        )
+                    )
 
     for bundle_path, st_map, skip_extend, is_ind_bundle in (
         (mtf_trigger_path, expected_mtf_trig_st, False, True),
@@ -948,7 +961,8 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
             for key, expected_val in preset["trigger"].items():
                 if key == "indicator_decl" or (skip_extend and key == "extend_bars"):
                     continue
-                target_val = INDICATOR_GATE_MODE if (is_ind_bundle and key == "gate_mode") else expected_val
+                if is_ind_bundle and key in INDICATOR_EXCLUDED_GATE_KEYS:
+                    continue
                 if key not in bt_inputs:
                     issues.append(
                         LintIssue(
@@ -957,15 +971,26 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
                             f"Missing input '{key}' required by preset.yaml trigger section",
                         )
                     )
-                elif not values_equal(bt_inputs[key], target_val):
+                elif not values_equal(bt_inputs[key], expected_val):
                     issues.append(
                         LintIssue(
                             bundle_path,
                             None,
-                            f"Input '{key}'={bt_inputs[key]!r} mismatches expected ({target_val!r})",
+                            f"Input '{key}'={bt_inputs[key]!r} mismatches expected ({expected_val!r})",
                         )
                     )
-            for key in SHARED_SESSION_AND_GATE_KEYS:
+            if is_ind_bundle:
+                for gk_key in INDICATOR_EXCLUDED_GATE_KEYS:
+                    if gk_key in bt_inputs:
+                        issues.append(
+                            LintIssue(
+                                bundle_path,
+                                None,
+                                f"Indicator bundle MUST NOT contain Gatekeeper input '{gk_key}'",
+                            )
+                        )
+            parity_keys = SHARED_SESSION_KEYS if is_ind_bundle else (SHARED_GATE_KEYS + SHARED_SESSION_KEYS)
+            for key in parity_keys:
                 if key in compass_inputs and key in bt_inputs:
                     if not values_equal(compass_inputs[key], bt_inputs[key]):
                         issues.append(
@@ -977,7 +1002,7 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
                             )
                         )
 
-    for key in SHARED_SESSION_AND_GATE_KEYS:
+    for key in SHARED_SESSION_KEYS:
         if key in compass_inputs and key in trigger_inputs:
             if not values_equal(compass_inputs[key], trigger_inputs[key]):
                 issues.append(

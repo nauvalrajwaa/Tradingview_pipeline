@@ -33,6 +33,17 @@ MTF_TRIGGER_PAIR_META: dict[str, tuple[str, str]] = {
     "nasdaq": ("NQ.MTF.I", "[NQ] Funded MTF Trigger v1.0: ICT M15>M5>M3 + GxT SMT + QBox"),
 }
 
+GATEKEEPER_ONLY_KEYS: tuple[str, ...] = (
+    "gate_mode",
+    "adr_mode",
+    "adr_avoid_pct",
+    "sd_pd_mode",
+    "sd_asia_mode",
+    "sd_asia_min_adr",
+    "avoid_fri_pm",
+    "fri_pm_hour",
+)
+
 BACKTEST_PAIR_META: dict[str, tuple[str, str, float, int]] = {
     "xauusd": ("XAU.BT", "[XAU] Funded Backtest Strat v3.3: ICT Gold + 3-Sess + SMT", 0.003, 20),
     "nasdaq": ("NQ.BT", "[NQ] Funded Backtest Strat v3.3: ICT Index + 3-Sess + GxT SMT", 0.002, 10),
@@ -45,16 +56,18 @@ MTF_BACKTEST_PAIR_META: dict[str, tuple[str, str, float, int]] = {
 
 
 def build_single_trigger_preset(preset: dict[str, Any]) -> dict[str, Any]:
-    """Derive `trigger_position` indicator() preset values with warning-only gatekeeper."""
+    """Derive `trigger_position` indicator() preset values without Gatekeeper keys."""
     st_preset = dict(preset["trigger"])
-    st_preset["gate_mode"] = "Soft Warning (Tandai Saja)"
+    for gk_key in GATEKEEPER_ONLY_KEYS:
+        st_preset.pop(gk_key, None)
     return st_preset
 
 
 def build_mtf_trigger_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]:
-    """Derive `mtf_trigger` indicator() preset values from `preset['trigger']`."""
+    """Derive `mtf_trigger` indicator() preset values without Gatekeeper keys."""
     mt_preset = dict(preset["trigger"])
-    mt_preset["gate_mode"] = "Soft Warning (Tandai Saja)"
+    for gk_key in GATEKEEPER_ONLY_KEYS:
+        mt_preset.pop(gk_key, None)
     if pair in MTF_TRIGGER_PAIR_META:
         short_title, full_title = MTF_TRIGGER_PAIR_META[pair]
     else:
