@@ -109,7 +109,7 @@ en_smt_break     = input.bool(true,  "Aktifkan SMT Break Reversal (Triad 2-vs-1)
 en_strength_sw   = input.bool(true,  "Aktifkan Strength Switch (SS PSP 2-Bar)", group=grp_smt)
 smt_window       = input.int(12, "Jendela Confluence SMT (Bar)", minval=3, maxval=50, group=grp_smt)
 show_smt_ln      = input.bool(true, "Tampilkan Garis SMT di Chart", group=grp_smt)
-rm_inval_smt     = input.bool(true, "Hapus Garis SMT jika Invalid Total", group=grp_smt)
+rm_inval_smt     = input.bool(false, "Hapus Garis SMT jika Invalid Total", group=grp_smt)
 en_smt_4h        = input.bool(true, "Aktifkan SMT 4H", group=grp_smt)
 en_smt_1h        = input.bool(true, "Aktifkan SMT 1H", group=grp_smt)
 en_smt_90m       = input.bool(true, "Aktifkan SMT Session (90m)", group=grp_smt)
@@ -176,7 +176,7 @@ q_hl_cycle     = input.string("90m", "Siklus Garis PQ H / PQ L (Chart Utama)", o
 
 grp_ontrack = "13. Anotasi On-Track & Anti-Hapus"
 min_annot_bars  = input.int(500, "Minimal Bar ke Belakang (Anotasi On-Track)", minval=50, maxval=3000, step=50, group=grp_ontrack)
-max_ontrack_vis = input.int(180, "Maks Garis/Label Struktur On-Track (Ring-Buffer)", minval=40, maxval=320, step=20, group=grp_ontrack)
+max_ontrack_vis = input.int(180, "Maks Garis/Label Struktur On-Track (Ring-Buffer)", minval=40, maxval=220, step=20, group=grp_ontrack)
 
 // ============================================================================
 // 1B. KONSTANTA, UTILITAS & ANTI-TUMPUK LABEL LANE (6..40 BAR)
@@ -2821,7 +2821,7 @@ f_qt_hl_render(QtHlState qs) =>
         qs.lb_l := label.new(x2_q, qs.pq_l, "PQ L (" + q_tag + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=color.new(#00bcd4, 15), size=font_sz, force_overlay=true)
     true
 
-if in_annot_win and barstate.isconfirmed
+if in_annot_win
     bool en_w = show_qt_weekly
     bool en_d = show_qt_daily and cur_tf_sec <= 21600
     bool en_9 = show_qt_90m   and cur_tf_sec <= 5400
@@ -2888,7 +2888,7 @@ var label lb_irl_s = na
 if barstate.islast or barstate.islastconfirmedhistory
     f_qt_hl_render(qhl)
 
-if barstate.islast
+if barstate.islast or barstate.islastconfirmedhistory
     array.clear(placed_p)
     array.clear(placed_x)
     float min_v_gap = atr_eff * 0.45

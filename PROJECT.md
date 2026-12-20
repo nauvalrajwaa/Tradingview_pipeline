@@ -1,20 +1,20 @@
 # PROJECT.md — Tradingview_pipeline
 
 ## What
-Rule-based ICT + GxT Triad SMT TradingView Pine Script v6 indicator & strategy backtest pipeline built for Funded account discipline (live execution: `01_compass` v3 + `indicators/01_trigger_single` v6.5 + `indicators/02_trigger_mtf` v1.0 with dynamic webhook alerts, `tCISD/iFVG` entry buffer, & SSMT Quarter Box ribbon; backtesting/optimization: `strategies/01_backtest_single` v3.3 + `strategies/02_backtest_mtf` v1.1 `strategy()` with full 10K Essential bars, 3-session annotations, `smt_feed_tf`, `min_sl_pct`, realistic default friction, and 18/22-row diagnostic dashboards), calibrated for **XAUUSD (Gold)** and **NASDAQ (`US100`/`NAS100`)**.
+Rule-based ICT + GxT Triad SMT TradingView Pine Script v6 indicator & strategy backtest pipeline built for Funded account discipline (live execution: `01_compass` v3 + `indicators/01_trigger_single` v6.5 + `indicators/02_trigger_mtf` v1.0 using `overlay=false` + `force_overlay=true` for a dedicated `refs/qt.pine`-style stacked bottom-pane Quarterly Theory ribbon + on-chart `PQ H/L`, permanent on-track annotations with `min_annot_bars`, warning-only non-deleting `AVOID`, `M5 ↔ M1` `TS (M1)` parity, dynamic webhook alerts, & `tCISD/iFVG` entry buffer; backtesting/optimization: `strategies/01_backtest_single` v3.3 + `strategies/02_backtest_mtf` v1.1 `strategy()` with full 10K Essential bars, 3-session annotations, `smt_feed_tf`, `min_sl_pct`, realistic default friction, and 18/22-row diagnostic dashboards), calibrated for **XAUUSD (Gold)** and **NASDAQ (`US100`/`NAS100`)**.
 
 ## Stack & Tools
-- TradingView **Pine Script v6** (`indicator()` Compass v3 / Trigger v6.4 + `strategy()` Backtest Strat v3.2 & legacy mirror)
+- TradingView **Pine Script v6** (`indicator()` Compass v3 / Single Trigger v6.5 / MTF Trigger v1.0 + `strategy()` Backtest Single v3.3 / MTF v1.1 & legacy mirror)
 - YAML parameter presets (`pairs/<pair>/preset.yaml`)
 - Python 3 build & static lint pipeline (`scripts/build_pairs.py`, `scripts/lint_pine.py`)
 - Git + GitHub (`https://github.com/nauvalrajwaa/Tradingview_pipeline.git`)
 
 ## Key Paths
-- `core/` — Single Source of Truth (`compass_map.pine` v3 with 27 `@preset:` keys; `trigger_position.pine` v6.5 with 56 `@preset:` keys; `mtf_trigger.pine` v1.0 **Unified MTF Live `indicator()`** with 56 `@preset:` keys, zero sizing; `backtest_lite.pine` v3.3 `strategy()` with 55 `@preset:` keys; `mtf_backtest.pine` v1.1 **Unified Multi-TF `strategy()`** with 55 `@preset:` keys, `M15 > M5 > M3` MSS priority, `M15/M5/M3/M1` LTF sweep fallback via gated 1m intrabar bucketing, HTF `WAIT RETEST` auto-upgrade, 22-row diagnostic dashboard with `LTF 1m Sync %`; all 4 LTF cores include `grp_buf` + `grp_qbox`)
+- `core/` — Single Source of Truth (`compass_map.pine` v3 with 27 `@preset:` keys; `trigger_position.pine` v6.5 `overlay=false`/`force_overlay=true` with 56 `@preset:` keys; `mtf_trigger.pine` v1.0 **Unified MTF Live `indicator()`** `overlay=false`/`force_overlay=true` with 56 `@preset:` keys, zero sizing, exact `M5 ↔ M1` `TS (M1)` parity, `refs/qt.pine` bottom QT pane, `grp_ontrack` permanent ring-buffer, & warning-only `AVOID`; `backtest_lite.pine` v3.3 `strategy()` with 55 `@preset:` keys; `mtf_backtest.pine` v1.1 **Unified Multi-TF `strategy()`** with 55 `@preset:` keys, `M15 > M5 > M3` MSS priority, `M15/M5/M3/M1` LTF sweep fallback via gated 1m intrabar bucketing, HTF `WAIT RETEST` auto-upgrade, 22-row diagnostic dashboard with `LTF 1m Sync %`)
 - `pairs/xauusd/` — Gold ready-to-paste bundles (`01_compass_xauusd.pine`, `indicators/01_trigger_single_xauusd.pine`, `indicators/02_trigger_mtf_xauusd.pine`, `strategies/01_backtest_single_xauusd.pine`, `strategies/02_backtest_mtf_xauusd.pine`), `preset.yaml`, `README.md`
 - `pairs/nasdaq/` — NASDAQ ready-to-paste bundles (`01_compass_nasdaq.pine`, `indicators/01_trigger_single_nasdaq.pine`, `indicators/02_trigger_mtf_nasdaq.pine`, `strategies/01_backtest_single_nasdaq.pine`, `strategies/02_backtest_mtf_nasdaq.pine`), `preset.yaml`, `README.md`
 - `backtest/strategy_mirror.pine` — Legacy non-repainting Pine v6 `strategy()` reference
-- `scripts/build_pairs.py` & `scripts/lint_pine.py` — Automated pair bundle builder (10 bundles: Compass + 2 indicators + 2 strategies per pair) & Pine v6 static linter (16 `.pine` files, incl. UDT equality, CE10137/CE10271, `request.security_lower_tf`, and zero `strategy.*` indicator guard)
+- `scripts/build_pairs.py` & `scripts/lint_pine.py` — Automated pair bundle builder (10 bundles: Compass + 2 indicators + 2 strategies per pair; indicator-only `Soft Warning` gate override) & Pine v6 static linter (16 `.pine` files, incl. UDT equality, CE10137/CE10271, `request.security_lower_tf`, zero `strategy.*` indicator guard, and `overlay=false`/`force_overlay=true` discipline check)
 - `docs/01..04` — ICT Playbook, Initial Audit, XAUUSD vs NASDAQ Guide, and R0–R4 Revision Plan
 
 ## Run / Test

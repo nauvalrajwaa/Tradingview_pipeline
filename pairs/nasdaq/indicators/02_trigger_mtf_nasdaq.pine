@@ -88,7 +88,7 @@ auto_rm_inval   = input.bool(false, "Auto Hapus Setup Invalid (SL / Missed / Exp
 auto_rm_tp2     = input.bool(false, "Auto Hapus Setup Setelah Hit TP2 / BE (Selesai)", group=grp_clean)
 max_fill_bars   = input.int(30,     "Batas Kadaluarsa Limit Order (Bar, 0 = Tanpa Batas)", minval=0, maxval=500, group=grp_clean)
 keep_hist       = input.bool(true,  "Pertahankan Riwayat Setup Selesai di Chart", group=grp_clean)
-max_trade_vis   = input.int(25,     "Maks Riwayat Plan di Chart (Ring-Buffer)", minval=5, maxval=40, group=grp_clean)
+max_trade_vis   = input.int(25,     "Maks Riwayat Plan di Chart (Ring-Buffer)", minval=5, maxval=30, group=grp_clean)
 
 grp_smt = "6. GxT Triad SMT (SSMT + SMT Break + Strength Switch)"
 smt_mode          = input.string("Triad (GxT: 3 Aset)", "Mode Mesin SMT", options=["Triad (GxT: 3 Aset)", "Pair (2 Aset)", "Off"], group=grp_smt)
@@ -103,8 +103,8 @@ en_smt_break      = input.bool(true,  "Aktifkan SMT Break Reversal (Triad 2-vs-1
 en_strength_sw    = input.bool(true,  "Aktifkan Strength Switch (SS PSP 2-Bar)", group=grp_smt)
 smt_window        = input.int(12,     "Jendela Confluence SMT (Bar)", minval=3, maxval=50, group=grp_smt)
 show_smt_ln       = input.bool(true,  "Tampilkan Garis SMT di Chart (Ring-Buffer)", group=grp_smt)
-max_smt_vis       = input.int(25,     "Maks Garis SMT di Chart", minval=0, maxval=60, group=grp_smt)
-rm_inval_smt      = input.bool(true,  "Hapus Garis SMT jika Invalid Total", group=grp_smt)
+max_smt_vis       = input.int(25,     "Maks Garis SMT di Chart", minval=0, maxval=35, group=grp_smt)
+rm_inval_smt      = input.bool(false, "Hapus Garis SMT jika Invalid Total", group=grp_smt)
 en_smt_4h         = input.bool(true,  "Aktifkan SMT 4H", group=grp_smt)
 en_smt_1h         = input.bool(true,  "Aktifkan SMT 1H", group=grp_smt)
 en_smt_90m        = input.bool(true,  "Aktifkan SMT Session (90m)", group=grp_smt)
@@ -165,7 +165,7 @@ q_hl_cycle     = input.string("90m", "Siklus Garis PQ H / PQ L (Chart Utama)", o
 
 grp_ontrack = "14. Anotasi On-Track & Anti-Hapus"
 min_annot_bars  = input.int(500, "Minimal Bar ke Belakang (Anotasi On-Track)", minval=50, maxval=3000, step=50, group=grp_ontrack)
-max_ontrack_vis = input.int(180, "Maks Garis/Label Struktur On-Track (Ring-Buffer)", minval=40, maxval=320, step=20, group=grp_ontrack)
+max_ontrack_vis = input.int(180, "Maks Garis/Label Struktur On-Track (Ring-Buffer)", minval=40, maxval=200, step=20, group=grp_ontrack)
 
 // ============================================================================
 // 2. KONSTANTA, WARNA & WINDOW GATING (UNCONDITIONAL SERIES)
@@ -1539,13 +1539,16 @@ f_open_new_plan(ActivePlan p, TrigState s, TradeProposal prop, bool was_upg) =>
     ActivePlan.new(true, is_lim ? "WAIT RETEST" : "ACTIVE (MKT)", prop.is_bull, prop.mss_tf_sec, prop.mss_tf, badge, ps.sw_src, ps.sw_tf_sec, ps.sw_tf, ps.sw_gen_id, prop.rank, prop.score, prop.sw_lbl, prop.narr != "" ? prop.narr : "-", prop.conf, prop.c_smt ? prop.smt_raw : "-", prop.sess_detail, prop.ent_src, prop.dol_tag, prop.dol_p, prop.t1_lbl, prop.t2_lbl, prop.warn_tag, base_s, bar_index, prop.entry, prop.sl, prop.sl, prop.tp1, prop.tp2, prop.rr1, prop.rr2, false, false, v)
 
 f_upgrade_waiting_plan(ActivePlan p, TrigState s, TradeProposal prop) =>
-    f_remove_vis_from_ring(p.vis)
-    if in_window
-        TradeVis uv = TradeVis.new()
-        s.next_vis_id += 1
-        uv.vis_id     := s.next_vis_id
-        uv.lb_end     := f_lb(time, prop.is_bull ? (low - atr_eff * 0.25) : (high + atr_eff * 0.25), "UPG→" + prop.mss_tf, prop.is_bull ? label.style_label_up : label.style_label_down, col_entry)
-        f_push_vis_ring(uv)
+    if keep_hist
+        f_freeze_plan_drawings(p, time, "UPG→" + prop.mss_tf, col_entry)
+    else
+        f_remove_vis_from_ring(p.vis)
+        if in_window
+            TradeVis uv = TradeVis.new()
+            s.next_vis_id += 1
+            uv.vis_id     := s.next_vis_id
+            uv.lb_end     := f_lb(time, prop.is_bull ? (low - atr_eff * 0.25) : (high + atr_eff * 0.25), "UPG→" + prop.mss_tf, prop.is_bull ? label.style_label_up : label.style_label_down, col_entry)
+            f_push_vis_ring(uv)
     p.reset_idle()
     true
 
@@ -2092,7 +2095,7 @@ if in_warm_win
     int q_step_now = q_hl_cycle == "Daily (6H)" ? 360 : (q_hl_cycle == "1H" ? 60 : (q_hl_cycle == "4H" ? 240 : 90))
     int q_mod_now  = q_hl_cycle == "4H" ? 6 : 4
     cur_q_num := (int(math.floor(td_min / q_step_now)) % q_mod_now) + 1
-    if in_annot_win and barstate.isconfirmed
+    if in_annot_win
         bool en_w = show_qt_weekly
         bool en_d = show_qt_daily and cur_tf_sec <= 21600
         bool en_9 = show_qt_90m   and cur_tf_sec <= 5400
