@@ -34,6 +34,7 @@ hide_counter_smt = input.bool(true, "Sembunyikan Garis SMT Berlawanan Arah", gro
 grp_irl   = "2. HTF IRL (Gap / FVG Minimal H1) & IRL Tap"
 irl_tf_in        = input.string("H1", "Timeframe HTF IRL (M15 / H1 / 4H / D)", options=["M15", "H1", "4H", "Daily"], group=grp_irl)
 show_htf_irl     = input.bool(true, "Tampilkan Zona HTF IRL Terdekat (1 Bull + 1 Bear)", group=grp_irl)
+show_htf_ifvg    = input.bool(true, "Tampilkan Zona HTF iFVG Terdekat (Inversi IRL)", group=grp_irl)
 enable_irl_tap   = input.bool(true, "Aktifkan Trigger IRL Tap + Displace -> MSS (Tanpa Sweep)", group=grp_irl)
 cap_irl_tap_a    = input.bool(true, "IRL Tap (Tanpa Sweep) Maksimal Rank A (Rank S Wajib Sweep)", group=grp_irl)
 ext_irl          = input.int(16, "Jarak Label HTF IRL ke Kanan (Bar)", minval=2, maxval=40, group=grp_irl)
@@ -235,8 +236,11 @@ string irl_tf_req = switch irl_tf_in
     "Daily" => "D"
     => "60"
 
-int    cur_tf_sec   = timeframe.in_seconds()
-bool   valid_tf     = cur_tf_sec <= max_ltf_sec
+int    cur_tf_sec     = timeframe.in_seconds()
+bool   valid_tf       = cur_tf_sec <= max_ltf_sec
+int    irl_tf_sec     = irl_tf_in == "Daily" ? 86400 : (irl_tf_in == "4H" ? 14400 : (irl_tf_in == "H1" ? 3600 : 900))
+bool   show_irl_tf_ok = cur_tf_sec <= irl_tf_sec
+int    q_hl_sec       = q_hl_cycle == "Daily (6H)" ? 21600 : (q_hl_cycle == "4H" ? 14400 : (q_hl_cycle == "90m" ? 5400 : 3600))
 bool   track_cb_erl = counter_swp_mode != "Off (Bias Saja)"
 bool   track_cb_int = counter_swp_mode == "Semua (ERL + Internal)"
 int    bar_ms       = math.max(cur_tf_sec * 1000, 60000)
@@ -324,6 +328,13 @@ f_htf_irl_step(bool en, float c1, float l1, float h1, float o2, float c2, float 
     var array<float> sf_bot = array.new<float>()
     var array<int>   sf_t   = array.new<int>()
 
+    var float bi_t = na
+    var float bi_b = na
+    var int   bi_m = na
+    var float si_t = na
+    var float si_b = na
+    var int   si_m = na
+
     float out_bt = na
     float out_bb = na
     int   out_bm = na
@@ -332,10 +343,18 @@ f_htf_irl_step(bool en, float c1, float l1, float h1, float o2, float c2, float 
     int   out_sm = na
 
     if en
+        if not na(bi_b) and c1 < bi_b
+            bi_t := na, bi_b := na, bi_m := na
+        if not na(si_t) and c1 > si_t
+            si_t := na, si_b := na, si_m := na
+
         int b_sz = array.size(bf_top)
         if b_sz > 0
             for i = b_sz - 1 to 0
                 if c1 < array.get(bf_bot, i)
+                    si_t := array.get(bf_top, i)
+                    si_b := array.get(bf_bot, i)
+                    si_m := array.get(bf_t, i)
                     array.remove(bf_top, i)
                     array.remove(bf_bot, i)
                     array.remove(bf_t, i)
@@ -344,6 +363,9 @@ f_htf_irl_step(bool en, float c1, float l1, float h1, float o2, float c2, float 
         if s_sz > 0
             for i = s_sz - 1 to 0
                 if c1 > array.get(sf_top, i)
+                    bi_t := array.get(sf_top, i)
+                    bi_b := array.get(sf_bot, i)
+                    bi_m := array.get(sf_t, i)
                     array.remove(sf_top, i)
                     array.remove(sf_bot, i)
                     array.remove(sf_t, i)
@@ -388,7 +410,7 @@ f_htf_irl_step(bool en, float c1, float l1, float h1, float o2, float c2, float 
                         out_sb := bv
                         out_sm := array.get(sf_t, i)
 
-    [out_bt, out_bb, out_bm, out_st, out_sb, out_sm]
+    [out_bt, out_bb, out_bm, out_st, out_sb, out_sm, bi_t, bi_b, bi_m, si_t, si_b, si_m]
 
 f_htf_irl_fvg() =>
     f_htf_irl_step(true, close[1], low[1], high[1], open[2], close[2], high[3], low[3], time[3])
@@ -403,12 +425,12 @@ f_htf_bias_and_irl(bool want_irl) =>
     float h3   = high[3]
     float l3   = low[3]
     int   t3   = time[3]
-    [out_bt, out_bb, out_bm, out_st, out_sb, out_sm] = f_htf_irl_step(want_irl, c1, l1, h1, o2, c2, h3, l3, t3)
-    [bias, out_bt, out_bb, out_bm, out_st, out_sb, out_sm]
+    [out_bt, out_bb, out_bm, out_st, out_sb, out_sm, out_bit, out_bib, out_bim, out_sit, out_sib, out_sim] = f_htf_irl_step(want_irl, c1, l1, h1, o2, c2, h3, l3, t3)
+    [bias, out_bt, out_bb, out_bm, out_st, out_sb, out_sm, out_bit, out_bib, out_bim, out_sit, out_sib, out_sim]
 
 f_daily_bundle(float d_sma_prev, bool want_irl) =>
-    [b_d, bt, bb, bm, st, sb, sm] = f_htf_bias_and_irl(want_irl)
-    [high[1], low[1], d_sma_prev, b_d, bt, bb, bm, st, sb, sm]
+    [b_d, bt, bb, bm, st, sb, sm, bit, bib, bim, sit, sib, sim] = f_htf_bias_and_irl(want_irl)
+    [high[1], low[1], d_sma_prev, b_d, bt, bb, bm, st, sb, sm, bit, bib, bim, sit, sib, sim]
 
 bool irl_is_d    = irl_tf_in == "Daily"
 bool irl_is_4h   = irl_tf_in == "4H"
@@ -418,10 +440,10 @@ bool irl_in_tf3  = (irl_is_h1 or irl_is_m15) and safe_bias_tf3 == safe_irl_tf
 bool irl_need_fb = (irl_is_h1 or irl_is_m15) and safe_bias_tf3 != safe_irl_tf
 
 // Merged HTF Bias + IRL (4 base + 0..2 dynamic SMT + 0..1 Custom-TF IRL fallback; max 6 normal, 5 Pair, 4 Off)
-[bias_4h, bt_4h, bb_4h, bm_4h, st_4h_irl, sb_4h_irl, sm_4h_irl] = request.security(syminfo.tickerid, safe_bias_4h,  f_htf_bias_and_irl(irl_is_4h),  lookahead=barmerge.lookahead_on)
-[bias_3,  bt_3,  bb_3,  bm_3,  st_3_irl,  sb_3_irl,  sm_3_irl]  = request.security(syminfo.tickerid, safe_bias_tf3, f_htf_bias_and_irl(irl_in_tf3), lookahead=barmerge.lookahead_on)
+[bias_4h, bt_4h, bb_4h, bm_4h, st_4h_irl, sb_4h_irl, sm_4h_irl, bit_4h, bib_4h, bim_4h, sit_4h, sib_4h, sim_4h] = request.security(syminfo.tickerid, safe_bias_4h,  f_htf_bias_and_irl(irl_is_4h),  lookahead=barmerge.lookahead_on)
+[bias_3,  bt_3,  bb_3,  bm_3,  st_3_irl,  sb_3_irl,  sm_3_irl,  bit_3,  bib_3,  bim_3,  sit_3,  sib_3,  sim_3]  = request.security(syminfo.tickerid, safe_bias_tf3, f_htf_bias_and_irl(irl_in_tf3), lookahead=barmerge.lookahead_on)
 [w_ph_sec, w_pl_sec] = request.security(syminfo.tickerid, "W", [high[1], low[1]], lookahead=barmerge.lookahead_on)
-[d_ph_sec_r, d_pl_sec_r, d_adr_r, bias_d, bt_d, bb_d, bm_d, st_d_irl, sb_d_irl, sm_d_irl] = request.security(syminfo.tickerid, safe_bias_d, f_daily_bundle(ta.sma(high - low, adr_len)[1], irl_is_d), lookahead=barmerge.lookahead_on)
+[d_ph_sec_r, d_pl_sec_r, d_adr_r, bias_d, bt_d, bb_d, bm_d, st_d_irl, sb_d_irl, sm_d_irl, bit_d, bib_d, bim_d, sit_d, sib_d, sim_d] = request.security(syminfo.tickerid, safe_bias_d, f_daily_bundle(ta.sma(high - low, adr_len)[1], irl_is_d), lookahead=barmerge.lookahead_on)
 
 float htf_bf_top = irl_is_d ? bt_d     : (irl_is_4h ? bt_4h     : (irl_in_tf3 ? bt_3     : na))
 float htf_bf_bot = irl_is_d ? bb_d     : (irl_is_4h ? bb_4h     : (irl_in_tf3 ? bb_3     : na))
@@ -429,15 +451,27 @@ int   htf_bf_t   = irl_is_d ? bm_d     : (irl_is_4h ? bm_4h     : (irl_in_tf3 ? 
 float htf_sf_top = irl_is_d ? st_d_irl : (irl_is_4h ? st_4h_irl : (irl_in_tf3 ? st_3_irl : na))
 float htf_sf_bot = irl_is_d ? sb_d_irl : (irl_is_4h ? sb_4h_irl : (irl_in_tf3 ? sb_3_irl : na))
 int   htf_sf_t   = irl_is_d ? sm_d_irl : (irl_is_4h ? sm_4h_irl : (irl_in_tf3 ? sm_3_irl : na))
+float htf_bi_top = irl_is_d ? bit_d    : (irl_is_4h ? bit_4h    : (irl_in_tf3 ? bit_3    : na))
+float htf_bi_bot = irl_is_d ? bib_d    : (irl_is_4h ? bib_4h    : (irl_in_tf3 ? bib_3    : na))
+int   htf_bi_t   = irl_is_d ? bim_d    : (irl_is_4h ? bim_4h    : (irl_in_tf3 ? bim_3    : na))
+float htf_si_top = irl_is_d ? sit_d    : (irl_is_4h ? sit_4h    : (irl_in_tf3 ? sit_3    : na))
+float htf_si_bot = irl_is_d ? sib_d    : (irl_is_4h ? sib_4h    : (irl_in_tf3 ? sib_3    : na))
+int   htf_si_t   = irl_is_d ? sim_d    : (irl_is_4h ? sim_4h    : (irl_in_tf3 ? sim_3    : na))
 
 if irl_need_fb
-    [fb_bt, fb_bb, fb_bm, fb_st, fb_sb, fb_sm] = request.security(syminfo.tickerid, safe_irl_tf, f_htf_irl_fvg(), lookahead=barmerge.lookahead_on)
+    [fb_bt, fb_bb, fb_bm, fb_st, fb_sb, fb_sm, fb_bit, fb_bib, fb_bim, fb_sit, fb_sib, fb_sim] = request.security(syminfo.tickerid, safe_irl_tf, f_htf_irl_fvg(), lookahead=barmerge.lookahead_on)
     htf_bf_top := fb_bt
     htf_bf_bot := fb_bb
     htf_bf_t   := fb_bm
     htf_sf_top := fb_st
     htf_sf_bot := fb_sb
     htf_sf_t   := fb_sm
+    htf_bi_top := fb_bit
+    htf_bi_bot := fb_bib
+    htf_bi_t   := fb_bim
+    htf_si_top := fb_sit
+    htf_si_bot := fb_sib
+    htf_si_t   := fb_sim
 
 float d_ph_sec   = cur_tf_sec > 86400 ? na : d_ph_sec_r
 float d_pl_sec   = cur_tf_sec > 86400 ? na : d_pl_sec_r
@@ -473,6 +507,12 @@ int raw_b_d  = timeframe.in_seconds("D")   >= cur_tf_sec ? nz(bias_d, 0)  : 0
 int raw_b_4h = timeframe.in_seconds("240") >= cur_tf_sec ? nz(bias_4h, 0) : 0
 int raw_b_1h = timeframe.in_seconds("60")  >= cur_tf_sec ? nz(bias_3, 0)  : 0
 int raw_b_cu = timeframe.in_seconds(htf_bias_tf) >= cur_tf_sec ? nz(bias_3, 0) : 0
+int bias_41  = (raw_b_4h == 1 and raw_b_1h == 1) ? 1 : ((raw_b_4h == -1 and raw_b_1h == -1) ? -1 : 0)
+
+f_ifvg_bias_info(bool is_bull) =>
+    bool al = (is_bull and bias_41 == 1) or (not is_bull and bias_41 == -1)
+    bool cb = (is_bull and bias_41 == -1) or (not is_bull and bias_41 == 1)
+    [al ? " [4H+1H ✓]" : (cb ? " [CB 4H+1H]" : " [MIX]"), al ? col_ifvg : (cb ? col_warn : color.new(col_ifvg, 35))]
 
 int htf_bias = switch bias_align_mode
     "1H Only"             => raw_b_1h
@@ -2516,8 +2556,9 @@ f_validate_candidate(CandidateState cand, PendingSetup pend, bool is_bull, bool 
                     f_push_ontrack(c_ln, c_lb)
                 if ifvg_now and not na(cand.ifvg_t) and not na(cand.ifvg_p)
                     pend.ifvg_drawn := true
-                    line  i_ln = line.new(cand.ifvg_t, cand.ifvg_p, time, cand.ifvg_p, xloc=xloc.bar_time, color=col_ifvg, width=1, style=line.style_dotted, force_overlay=true)
-                    label i_lb = label.new(time, cand.ifvg_p, "iFVG (" + tf_lbl + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_ifvg, size=font_sz, force_overlay=true)
+                    [i_bt, i_bc] = f_ifvg_bias_info(is_bull)
+                    line  i_ln = line.new(cand.ifvg_t, cand.ifvg_p, time, cand.ifvg_p, xloc=xloc.bar_time, color=i_bc, width=1, style=line.style_dotted, force_overlay=true)
+                    label i_lb = label.new(time, cand.ifvg_p, "iFVG (" + tf_lbl + ")" + i_bt, xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=i_bc, size=font_sz, force_overlay=true)
                     f_push_ontrack(i_ln, i_lb)
             cand.reset()
         else if is_run_bad or is_time_x
@@ -2563,8 +2604,9 @@ f_process_pending(PendingSetup pend, ActivePlan p, bool is_bull, float piv_mss, 
                 pend.ifvg_hit := true
                 if not pend.ifvg_drawn and show_conf_vis and in_annot_win and not na(pend.ifvg_t)
                     pend.ifvg_drawn := true
-                    line  i_ln = line.new(pend.ifvg_t, pend.ifvg_lvl, time, pend.ifvg_lvl, xloc=xloc.bar_time, color=col_ifvg, width=1, style=line.style_dotted, force_overlay=true)
-                    label i_lb = label.new(time, pend.ifvg_lvl, "iFVG (" + tf_lbl + ")", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_ifvg, size=font_sz, force_overlay=true)
+                    [i_bt, i_bc] = f_ifvg_bias_info(is_bull)
+                    line  i_ln = line.new(pend.ifvg_t, pend.ifvg_lvl, time, pend.ifvg_lvl, xloc=xloc.bar_time, color=i_bc, width=1, style=line.style_dotted, force_overlay=true)
+                    label i_lb = label.new(time, pend.ifvg_lvl, "iFVG (" + tf_lbl + ")" + i_bt, xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=i_bc, size=font_sz, force_overlay=true)
                     f_push_ontrack(i_ln, i_lb)
 
             if pend.is_ts and not pend.has_disp and (disp_c or fvg_now or pend.cisd_hit)
@@ -2815,7 +2857,7 @@ f_qt_hl_render(QtHlState qs) =>
     if not na(qs.lb_l)
         label.delete(qs.lb_l)
         qs.lb_l := na
-    if show_q_hl and valid_tf and not na(qs.pq_h) and not na(qs.pq_l) and not na(qs.pq_t0)
+    if show_q_hl and cur_tf_sec <= q_hl_sec and not na(qs.pq_h) and not na(qs.pq_l) and not na(qs.pq_t0)
         string q_tag = q_hl_cycle == "Daily (6H)" ? "6H" : q_hl_cycle
         int x1_q = math.max(qs.pq_t0, first_bar_t)
         int x2_q = time + bar_ms * 4
@@ -2850,9 +2892,10 @@ if in_annot_win
     int sub_q   = m_in_90 < 22 ? 1 : (m_in_90 < 45 ? 2 : (m_in_90 < 67 ? 3 : 4))
     f_qt_row_step(qt_mic, en_m, td_key * 1000 + q90_idx * 10 + sub_q, "Q" + str.tostring(sub_q) + "/" + str.tostring(q90_num), f_qt_color(sub_q), r_m, 80)
 
+if in_calc_win and cur_tf_sec <= q_hl_sec and barstate.isconfirmed and show_q_hl
+    f_qt_hl_step(qhl, td_key, td_min)
+
 if valid_tf and barstate.isconfirmed
-    if in_calc_win and show_q_hl
-        f_qt_hl_step(qhl, td_key, td_min)
     if in_calc_win
         bool bull_fvg_now = bar_index >= 2 and low > high[2] and close[1] > open[1] and (low - high[2]) >= min_fvg_gap
         bool bear_fvg_now = bar_index >= 2 and high < low[2] and close[1] < open[1] and (low[2] - high) >= min_fvg_gap
@@ -2894,10 +2937,14 @@ if valid_tf and barstate.isconfirmed
 // ============================================================================
 // 10. RENDER SISI KANAN + AUTO-STAGGER ANTI-TUMPUK (LANE 6..40 BAR)
 // ============================================================================
-var box   bx_irl_b = na
-var label lb_irl_b = na
-var box   bx_irl_s = na
-var label lb_irl_s = na
+var box   bx_irl_b  = na
+var label lb_irl_b  = na
+var box   bx_irl_s  = na
+var label lb_irl_s  = na
+var box   bx_ifvg_b = na
+var label lb_ifvg_b = na
+var box   bx_ifvg_s = na
+var label lb_ifvg_s = na
 
 if barstate.islast or barstate.islastconfirmedhistory
     f_qt_hl_render(qhl)
@@ -2934,8 +2981,8 @@ if barstate.islast or barstate.islastconfirmedhistory
             if not na(plan.lb_tp2)
                 label.set_x(plan.lb_tp2, t_2)
 
-    bool ok_irl_b = valid_tf and show_htf_irl and not na(htf_bf_top) and not na(htf_bf_bot) and not na(htf_bf_t)
-    bool ok_irl_s = valid_tf and show_htf_irl and not na(htf_sf_top) and not na(htf_sf_bot) and not na(htf_sf_t)
+    bool ok_irl_b = show_irl_tf_ok and show_htf_irl and not na(htf_bf_top) and not na(htf_bf_bot) and not na(htf_bf_t)
+    bool ok_irl_s = show_irl_tf_ok and show_htf_irl and not na(htf_sf_top) and not na(htf_sf_bot) and not na(htf_sf_t)
 
     if ok_irl_b
         int   x1_b  = math.max(htf_bf_t, first_bar_t)
@@ -2970,6 +3017,33 @@ if barstate.islast or barstate.islastconfirmedhistory
         label.delete(lb_irl_s)
         bx_irl_s := na
         lb_irl_s := na
+
+    for side = 0 to 1
+        bool  is_b    = side == 0
+        bool  ok_ifvg = show_irl_tf_ok and show_htf_ifvg and (is_b ? (not na(htf_bi_top) and not na(htf_bi_bot) and not na(htf_bi_t)) : (not na(htf_si_top) and not na(htf_si_bot) and not na(htf_si_t)))
+        box   cur_ibx = is_b ? bx_ifvg_b : bx_ifvg_s
+        label cur_ilb = is_b ? lb_ifvg_b : lb_ifvg_s
+        if ok_ifvg
+            float t_p   = is_b ? htf_bi_top : htf_si_top
+            float b_p   = is_b ? htf_bi_bot : htf_si_bot
+            int   x1_i  = math.max(is_b ? htf_bi_t : htf_si_t, first_bar_t)
+            float mid_i = (t_p + b_p) * 0.5
+            int   x2_i  = time + f_stagger_x(mid_i, ext_irl, min_v_gap) * bar_ms
+            [b_tag, ic] = f_ifvg_bias_info(is_b)
+            string txt  = "iFVG " + irl_tf_in + (is_b ? " (+)" : " (-)") + b_tag
+            if na(cur_ibx)
+                cur_ibx := box.new(x1_i, t_p, x2_i, b_p, xloc=xloc.bar_time, bgcolor=color.new(ic, 90), border_color=color.new(ic, 45), border_width=1, border_style=line.style_dashed, force_overlay=true)
+                cur_ilb := label.new(x2_i, mid_i, txt, xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=ic, size=font_sz, force_overlay=true)
+            else
+                box.set_lefttop(cur_ibx, x1_i, t_p), box.set_rightbottom(cur_ibx, x2_i, b_p)
+                box.set_bgcolor(cur_ibx, color.new(ic, 90)), box.set_border_color(cur_ibx, color.new(ic, 45))
+                label.set_xy(cur_ilb, x2_i, mid_i), label.set_text(cur_ilb, txt), label.set_textcolor(cur_ilb, ic)
+        else if not na(cur_ibx)
+            box.delete(cur_ibx), label.delete(cur_ilb), cur_ibx := na, cur_ilb := na
+        if is_b
+            bx_ifvg_b := cur_ibx, lb_ifvg_b := cur_ilb
+        else
+            bx_ifvg_s := cur_ibx, lb_ifvg_s := cur_ilb
 
     if valid_tf
         if show_erl_sw
