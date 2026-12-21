@@ -15,7 +15,7 @@ Rule-based ICT + GxT Triad SMT TradingView Pine Script v6 indicator & strategy b
 - `pairs/nasdaq/` — NASDAQ ready-to-paste bundles (`01_compass_nasdaq.pine`, `indicators/01_trigger_single_nasdaq.pine`, `indicators/02_trigger_mtf_nasdaq.pine`, `strategies/01_backtest_single_nasdaq.pine`, `strategies/02_backtest_mtf_nasdaq.pine`), `preset.yaml`, `README.md`
 - `backtest/strategy_mirror.pine` — Legacy non-repainting Pine v6 `strategy()` reference
 - `scripts/build_pairs.py` & `scripts/lint_pine.py` — Automated pair bundle builder (10 bundles: Compass + 2 indicators + 2 strategies per pair; strips Gatekeeper keys on indicator bundles while preserving them for Compass & strategies) & Pine v6 static linter (16 `.pine` files, incl. UDT equality, CE10137/CE10271, `INVALID_BUILTIN_RE`, `request.security_lower_tf`, zero `strategy.*` / zero Gatekeeper indicator guards, and `overlay=false`/`force_overlay=true` discipline check)
-- `docs/01..04` — ICT Playbook, Initial Audit, XAUUSD vs NASDAQ Guide, and R0–R4 Revision Plan
+- `docs/01..05` — ICT Playbook, Initial Audit, XAUUSD vs NASDAQ Guide, R0–R4 Revision Plan, and Exhaustive Script Options & Annotations Reference (`docs/05_script_options_and_annotations.md`)
 
 ## Run / Test
 - Build all 10 pair bundles: `python3 scripts/build_pairs.py`
