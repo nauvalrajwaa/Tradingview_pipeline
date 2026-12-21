@@ -66,6 +66,9 @@ min_sl_action   = input.string("Perluas SL ke Min ATR", "Aksi jika SL < Min ATR"
 max_sl_atr      = input.float(3.5,  "Max Jarak SL (x ATR, 0 = Nonaktif)", minval=0.0, maxval=15.0, step=0.25, group=grp_core) // @preset:max_sl_atr
 be_trigger_mode = input.string("TP1 Hit (Partial + BE)", "Mode Trigger True BE", options=["TP1 Hit (Partial + BE)", "1:1 R (Early BE)", "Off (Hold Full ke TP2)"], group=grp_core)
 be_offset_atr   = input.float(0.02, "Offset True BE saat Hit TP1 (x ATR)", minval=0.0, maxval=0.5, step=0.01, group=grp_core) // @preset:be_offset_atr
+early_mode      = input.string("iFVG + tCISD (Ketat)", "Mode Early Entry (Sebelum MSS / V-Shape)", options=["Off (Wajib MSS)", "iFVG + tCISD (Ketat)", "iFVG Saja", "tCISD Saja"], group=grp_core)
+early_req_kz    = input.bool(true, "Early Entry Wajib di Dalam Kill Zone", group=grp_core)
+early_req_poi   = input.bool(true, "Early Entry Wajib Setelah IRL Tap / Sweep ERL", group=grp_core)
 
 grp_clean = "5. Proteksi Plan Aktif, Pembersihan & Lifecycle"
 protect_active  = input.bool(true,  "Lindungi Trade Aktif (FILLED / TP1 BE) dari Overwrite", group=grp_clean) // @preset:protect_active
@@ -1052,20 +1055,27 @@ f_fvg_target_price(bool is_bull, float close_p, float sl_p, float fvg_top, float
         tag := fvg_entry_lvl == "Outer Edge" ? "FVG" : "FVG50"
     [res, tag]
 
-f_pick_limit_entry(bool is_bull, float close_p, float sl_p, float fvg_top, float fvg_bot, bool cisd_ok, float cisd_p, bool ifvg_ok, float ifvg_p, float mss_p, float conf_ent_buf) =>
+f_pick_limit_entry(bool is_bull, float close_p, float sl_p, float fvg_top, float fvg_bot, bool cisd_ok, float cisd_p, bool ifvg_ok, float ifvg_p, float mss_p, float conf_ent_buf, bool is_early = false) =>
     bool   is_only  = entry_prio == "tCISD / iFVG Saja (Tanpa FVG)"
     bool   cisd_1st = is_only or entry_prio == "tCISD / iFVG Dulu"
     float  ent_p    = is_only ? na : (close_p + sl_p) * 0.5
     string e_src    = is_only ? "" : "EQ"
-    [fvg_p, fvg_tag] = f_fvg_target_price(is_bull, close_p, sl_p, fvg_top, fvg_bot)
-    for k = 0 to (is_only ? 1 : 3)
-        int   st = (not cisd_1st and k < 3) ? (k == 0 ? 2 : k - 1) : k
-        float cp = st == 0 ? cisd_p : (st == 1 ? ifvg_p : (st == 2 ? fvg_p : mss_p))
-        bool  ok = (st == 0 ? cisd_ok : (st == 1 ? ifvg_ok : true)) and not na(cp) and (is_bull ? (cp < close_p and cp > sl_p) : (cp > close_p and cp < sl_p))
-        if ok
-            ent_p := cp
-            e_src := st == 0 ? "tCISD" : (st == 1 ? "iFVG" : (st == 2 ? fvg_tag : "MSS"))
-            break
+    bool   ok_ifvg  = ifvg_ok and not na(ifvg_p) and (is_bull ? (ifvg_p < close_p and ifvg_p > sl_p) : (ifvg_p > close_p and ifvg_p < sl_p))
+    bool   ok_cisd  = cisd_ok and not na(cisd_p) and (is_bull ? (cisd_p < close_p and cisd_p > sl_p) : (cisd_p > close_p and cisd_p < sl_p))
+    if is_early and (ok_ifvg or ok_cisd)
+        bool pick_i = ok_ifvg and (not ok_cisd or math.abs(close_p - ifvg_p) <= math.abs(close_p - cisd_p))
+        ent_p := pick_i ? ifvg_p : cisd_p
+        e_src := pick_i ? "iFVG" : "tCISD"
+    else
+        [fvg_p, fvg_tag] = f_fvg_target_price(is_bull, close_p, sl_p, fvg_top, fvg_bot)
+        for k = 0 to (is_only ? 1 : 3)
+            int   st = (not cisd_1st and k < 3) ? (k == 0 ? 2 : k - 1) : k
+            float cp = st == 0 ? cisd_p : (st == 1 ? ifvg_p : (st == 2 ? fvg_p : mss_p))
+            bool  ok = (st == 0 ? cisd_ok : (st == 1 ? ifvg_ok : true)) and not na(cp) and (is_bull ? (cp < close_p and cp > sl_p) : (cp > close_p and cp < sl_p))
+            if ok
+                ent_p := cp
+                e_src := st == 0 ? "tCISD" : (st == 1 ? "iFVG" : (st == 2 ? fvg_tag : "MSS"))
+                break
     if (e_src == "tCISD" or e_src == "iFVG") and conf_ent_buf > 0 and not na(ent_p)
         if is_bull
             float max_lim = close_p - syminfo.mintick
@@ -1152,11 +1162,12 @@ type PendingSetup
     int    ifvg_hit_t   = na
     bool   ifvg_drawn   = false
     bool   mss_drawn    = false
+    bool   early_fired  = false
     float  disp_fvg_top = na
     float  disp_fvg_bot = na
 
 method cancel(PendingSetup this) =>
-    this.active := false
+    this.active := false, this.early_fired := false
     true
 
 type TfEngine
@@ -1260,10 +1271,13 @@ type TradeProposal
     PendingSetup src         = na
     string       sess_major  = "NY"
     string       sess_detail = "NY"
+    bool         in_kz       = false
+    bool         is_early    = false
 
 type BarCtx
     string  sess_major      = ""
     string  sess_detail     = ""
+    bool    in_kz           = false
     int     last_b_erl_t    = na
     int     last_s_erl_t    = na
     int     last_b_irl_t    = na
@@ -1322,13 +1336,15 @@ type ActivePlan
     bool     tp1_hit      = false
     bool     be_moved     = false
     bool     was_filled   = false
+    bool     in_kz        = false
+    bool     is_early     = false
     TradeVis vis          = na
 
 method is_protected(ActivePlan this) =>
     protect_active and this.exists and (this.status == "FILLED ✓" or this.status == "ACTIVE (MKT)" or this.status == "BE (1:1 R)" or this.status == "TP1 HIT (BE)" or this.status == "TP1 HIT (HOLD)")
 
 method reset_idle(ActivePlan this) =>
-    this.vis := na, this.exists := false, this.status := "STANDBY", this.tp1_hit := false, this.be_moved := false, this.was_filled := false
+    this.vis := na, this.exists := false, this.status := "STANDBY", this.tp1_hit := false, this.be_moved := false, this.was_filled := false, this.in_kz := false, this.is_early := false
     true
 
 type TrigState
@@ -1440,7 +1456,7 @@ f_freeze_plan_drawings(ActivePlan p, int end_t, string end_tag, color end_col) =
                 2 => v.lb_tp1
                 => v.lb_tp2
             string txt = switch li
-                0 => "ENT [" + p.mss_tf + "] (" + p.ent_src + ") • " + ent_st
+                0 => "ENT " + (p.is_early ? "⚡EARLY " : "") + "[" + p.mss_tf + "] (" + p.ent_src + ") • " + ent_st
                 1 => (p.be_moved or str.contains(end_tag, "BE")) ? "BE" : "SL"
                 2 => p.t1_tag
                 => p.t2_tag
@@ -1493,11 +1509,13 @@ f_open_new_plan(ActivePlan p, TrigState s, TradeProposal prop, bool was_upg) =>
         else
             f_remove_vis_from_ring(p.vis)
 
-    PendingSetup ps    = prop.src
-    string       badge = f_mtf_badge(prop, was_upg)
-    string       n_tag = prop.narr != "" ? (" | " + prop.narr) : ""
-    string       w_suf = prop.warn_tag != "" ? (" [" + prop.warn_tag + "]") : ""
-    string       dir_t = (prop.is_bull ? "▲ [" + prop.rank + "] BUY " : "▼ [" + prop.rank + "] SELL ") + badge + " [" + prop.sess_detail + "]"
+    PendingSetup ps     = prop.src
+    string       badge  = f_mtf_badge(prop, was_upg)
+    string       e_pre  = prop.is_early ? "⚡EARLY " : ""
+    string       sess_s = prop.sess_detail + (prop.in_kz and prop.sess_detail != "" ? " KZ✓" : "")
+    string       n_tag  = prop.narr != "" ? (" | " + prop.narr) : ""
+    string       w_suf  = prop.warn_tag != "" ? (" [" + prop.warn_tag + "]") : ""
+    string       dir_t  = (prop.is_bull ? "▲ [" + prop.rank + "] BUY " : "▼ [" + prop.rank + "] SELL ") + e_pre + badge + (sess_s != "" ? (" [" + sess_s + "]") : "")
     string       base_s = dir_t + n_tag + (prop.c_smt ? " +SMT" : "") + w_suf
 
     TradeVis v = na
@@ -1509,8 +1527,8 @@ f_open_new_plan(ActivePlan p, TrigState s, TradeProposal prop, bool was_upg) =>
         color  r_col  = prop.rank == "S" ? col_rank_s : (bull ? col_bull : col_bear)
         string dol_tt = not na(prop.dol_p) ? (prop.dol_tag + " @ " + f_px(prop.dol_p)) : "StdDev Only"
         string tt = (
-             (bull ? "BUY " : "SELL ") + "[" + prop.rank + " " + str.tostring(prop.score) + "/5] " + badge + " " + prop.sw_lbl + "\n" +
-             "Session: " + prop.sess_detail + " (" + prop.sess_major + ")\n" +
+             (bull ? "BUY " : "SELL ") + "[" + prop.rank + " " + str.tostring(prop.score) + "/5] " + e_pre + badge + " " + prop.sw_lbl + "\n" +
+             "Session: " + sess_s + " (" + prop.sess_major + ")\n" +
              "ENT (" + prop.ent_src + "): " + f_px(prop.entry) + "\n" +
              "SL: " + f_px(prop.sl) + "\n" +
              prop.t1_lbl + ": " + f_px(prop.tp1) + " (1:" + str.tostring(prop.rr1, "0.0") + ")\n" +
@@ -1526,7 +1544,7 @@ f_open_new_plan(ActivePlan p, TrigState s, TradeProposal prop, bool was_upg) =>
             float  yp = li == 0 ? prop.entry : (li == 1 ? prop.sl : (li == 2 ? prop.tp1 : prop.tp2))
             color  lc = li == 0 ? col_entry  : (li == 1 ? col_bear : col_bull)
             string ls = li == 0 ? line.style_solid : (li == 3 ? line.style_dashed : line.style_dotted)
-            string lt = li == 0 ? ("◄ ENTRY [" + prop.mss_tf + "] (" + prop.ent_src + ") " + f_px(prop.entry) + (is_lim ? " • WAIT" : " • IN ✓")) : (li == 1 ? ("SL " + f_px(prop.sl)) : (li == 2 ? (prop.t1_lbl + " (1:" + str.tostring(prop.rr1, "0.0") + ")") : (prop.t2_lbl + " (1:" + str.tostring(prop.rr2, "0.0") + ")")))
+            string lt = li == 0 ? ("◄ ENTRY " + e_pre + "[" + prop.mss_tf + "] (" + prop.ent_src + ") " + f_px(prop.entry) + (is_lim ? " • WAIT" : " • IN ✓")) : (li == 1 ? ("SL " + f_px(prop.sl)) : (li == 2 ? (prop.t1_lbl + " (1:" + str.tostring(prop.rr1, "0.0") + ")") : (prop.t2_lbl + " (1:" + str.tostring(prop.rr2, "0.0") + ")")))
             line   lo = f_ln(time, yp, end_t, lc, ls)
             label  bo = f_lb(end_t, yp, lt, label.style_label_left, lc)
             if li == 0
@@ -1539,7 +1557,7 @@ f_open_new_plan(ActivePlan p, TrigState s, TradeProposal prop, bool was_upg) =>
                 v.ln_tp2 := lo, v.lb_tp2 := bo
         f_push_vis_ring(v)
 
-    ActivePlan.new(true, is_lim ? "WAIT RETEST" : "ACTIVE (MKT)", prop.is_bull, prop.mss_tf_sec, prop.mss_tf, badge, ps.sw_src, ps.sw_tf_sec, ps.sw_tf, ps.sw_gen_id, prop.rank, prop.score, prop.sw_lbl, prop.narr != "" ? prop.narr : "-", prop.conf, prop.c_smt ? prop.smt_raw : "-", prop.sess_detail, prop.ent_src, prop.dol_tag, prop.dol_p, prop.t1_lbl, prop.t2_lbl, prop.warn_tag, base_s, bar_index, prop.entry, prop.sl, prop.sl, prop.tp1, prop.tp2, prop.rr1, prop.rr2, false, false, not is_lim, v)
+    ActivePlan.new(true, is_lim ? "WAIT RETEST" : "ACTIVE (MKT)", prop.is_bull, prop.mss_tf_sec, prop.mss_tf, badge, ps.sw_src, ps.sw_tf_sec, ps.sw_tf, ps.sw_gen_id, prop.rank, prop.score, prop.sw_lbl, prop.narr != "" ? prop.narr : "-", prop.conf, prop.c_smt ? prop.smt_raw : "-", sess_s, prop.ent_src, prop.dol_tag, prop.dol_p, prop.t1_lbl, prop.t2_lbl, prop.warn_tag, base_s, bar_index, prop.entry, prop.sl, prop.sl, prop.tp1, prop.tp2, prop.rr1, prop.rr2, false, false, not is_lim, prop.in_kz, prop.is_early, v)
 
 f_upgrade_waiting_plan(ActivePlan p, TrigState s, TradeProposal prop) =>
     if keep_hist
@@ -1651,7 +1669,7 @@ f_attach_sweep_to_pend(TfEngine eng, PendingSetup pend, SweepEvent ev, bool is_b
     pend.ifvg_t   := has_i ? (is_bull ? eng.act_bear_fvg_t   : eng.act_bull_fvg_t)   : na
     pend.ifvg_idx := has_i ? (is_bull ? eng.act_bear_fvg_idx : eng.act_bull_fvg_idx) : na
     pend.ifvg_hit := false, pend.ifvg_hit_t := na, pend.disp_fvg_top := na, pend.disp_fvg_bot := na
-    pend.cisd_drawn := false, pend.ifvg_drawn := false, pend.mss_drawn := false
+    pend.cisd_drawn := false, pend.ifvg_drawn := false, pend.mss_drawn := false, pend.early_fired := false
     true
 
 f_nearest_erl_local(bool find_high, float ref_p, float min_dist, ErlSnap erl) =>
@@ -1714,20 +1732,37 @@ f_process_pending_mtf(TfEngine eng, PendingSetup pend, TrigState s, bool is_bull
             bool mss_broke   = not na(pend.mss_lvl) and eng.idx > pend.mss_idx and (is_bull ? bc > pend.mss_lvl : bc < pend.mss_lvl)
             bool mss_disp_ok = not req_mss_disp or disp_c or fvg_now
 
-            if mss_broke and mss_disp_ok
-                pend.active := false
-                if not pend.mss_drawn and show_mss_lbl and in_annot_win and not na(pend.mss_t) and not na(pend.mss_lvl)
-                    pend.mss_drawn := true
-                    color m_col = is_bull ? col_mss_b : col_mss_s
-                    int   x1_m  = math.max(pend.mss_t, first_bar_t)
-                    f_push_ontrack(f_ln(x1_m, pend.mss_lvl, math.max(bt_open, x1_m), m_col, line.style_dashed), f_lb(x1_m, pend.mss_lvl, "MSS (" + eng.tf_lbl + ")", label.style_label_right, m_col))
-                bool   is_lim = entry_type == "Limit (Retest PD Array)"
-                float  sl_p   = is_bull ? (pend.sl_raw - eng_sl_buf) : (pend.sl_raw + eng_sl_buf)
-                float  ent_p  = bc
-                string e_src  = "MKT"
+            int   last_erl_t = is_bull ? ctx.last_b_erl_t : ctx.last_s_erl_t
+            int   last_irl_t = is_bull ? ctx.last_b_irl_t : ctx.last_s_irl_t
+            float opp_irl_p  = is_bull ? ctx.opp_b_irl_p  : ctx.opp_s_irl_p
+            int   win_ms     = (max_wait_mss + 2) * eng.tf_ms
+            bool  has_erl    = pend.sw_src == "ERL" or (not na(last_erl_t) and last_erl_t <= eng.cur_end and (eng.cur_end - last_erl_t) <= win_ms)
+            bool  has_irl    = pend.is_irl_tr or (not na(last_irl_t) and last_irl_t <= eng.cur_end and (eng.cur_end - last_irl_t) <= win_ms)
+
+            bool early_c   = early_mode == "iFVG + tCISD (Ketat)" ? (pend.cisd_hit and pend.ifvg_hit) : (early_mode == "iFVG Saja" ? pend.ifvg_hit : (early_mode == "tCISD Saja" ? pend.cisd_hit : false))
+            bool early_kz  = not early_req_kz or ctx.in_kz
+            bool early_poi = not early_req_poi or has_erl or has_irl
+            bool mss_ok    = mss_broke and mss_disp_ok
+            bool early_ok  = not mss_ok and not pend.early_fired and early_c and early_kz and early_poi and (pend.has_disp or disp_c or fvg_now)
+
+            if mss_ok or early_ok
+                if mss_ok
+                    pend.active := false
+                    if not pend.mss_drawn and show_mss_lbl and in_annot_win and not na(pend.mss_t) and not na(pend.mss_lvl)
+                        pend.mss_drawn := true
+                        color m_col = is_bull ? col_mss_b : col_mss_s
+                        int   x1_m  = math.max(pend.mss_t, first_bar_t)
+                        f_push_ontrack(f_ln(x1_m, pend.mss_lvl, math.max(bt_open, x1_m), m_col, line.style_dashed), f_lb(x1_m, pend.mss_lvl, "MSS (" + eng.tf_lbl + ")", label.style_label_right, m_col))
+                else
+                    pend.early_fired := true
+                bool   is_lim  = entry_type == "Limit (Retest PD Array)"
+                float  ref_lvl = early_ok ? bc : pend.mss_lvl
+                float  sl_p    = is_bull ? (pend.sl_raw - eng_sl_buf) : (pend.sl_raw + eng_sl_buf)
+                float  ent_p   = bc
+                string e_src   = "MKT"
                 if is_lim
                     float conf_ent_buf = conf_ent_buf_mode == "Points" ? conf_ent_buf_val : (conf_ent_buf_mode == "Ticks" ? conf_ent_buf_val * syminfo.mintick : (conf_ent_buf_mode == "ATR Fraction" ? eng_atr * conf_ent_buf_val : 0.0))
-                    [ep_o, es_o] = f_pick_limit_entry(is_bull, bc, sl_p, pend.disp_fvg_top, pend.disp_fvg_bot, pend.cisd_hit, pend.cisd_open, pend.ifvg_hit, pend.ifvg_lvl, pend.mss_lvl, conf_ent_buf)
+                    [ep_o, es_o] = f_pick_limit_entry(is_bull, bc, sl_p, pend.disp_fvg_top, pend.disp_fvg_bot, pend.cisd_hit, pend.cisd_open, pend.ifvg_hit, pend.ifvg_lvl, ref_lvl, conf_ent_buf, early_ok)
                     ent_p := ep_o, e_src := es_o
 
                 if not na(ent_p)
@@ -1743,13 +1778,6 @@ f_process_pending_mtf(TfEngine eng, PendingSetup pend, TrigState s, bool is_bull
                     bool  sl_cap_ok = sl_min_ok and (eff_max_sl_d <= 0 or sl_d <= eff_max_sl_d)
                     float min_dist  = math.max(sl_d * 1.2, eng_atr * 0.3)
 
-                    int   last_erl_t = is_bull ? ctx.last_b_erl_t : ctx.last_s_erl_t
-                    int   last_irl_t = is_bull ? ctx.last_b_irl_t : ctx.last_s_irl_t
-                    float opp_irl_p  = is_bull ? ctx.opp_b_irl_p  : ctx.opp_s_irl_p
-                    int   win_ms     = (max_wait_mss + 2) * eng.tf_ms
-                    bool  has_erl    = pend.sw_src == "ERL" or (not na(last_erl_t) and last_erl_t <= eng.cur_end and (eng.cur_end - last_erl_t) <= win_ms)
-                    bool  has_irl    = pend.is_irl_tr or (not na(last_irl_t) and last_irl_t <= eng.cur_end and (eng.cur_end - last_irl_t) <= win_ms)
-
                     [erl_tp, erl_tt]         = f_nearest_erl_local(is_bull, ent_p, min_dist, ctx.erl)
                     [narr_s, dol_p, dol_tag] = f_resolve_narr_dol(is_bull, ent_p, min_dist, has_erl, has_irl, erl_tp, erl_tt, opp_irl_p, "IRL " + irl_tf_in)
                     bool   c_narr = narr_s != ""
@@ -1764,7 +1792,7 @@ f_process_pending_mtf(TfEngine eng, PendingSetup pend, TrigState s, bool is_bull
                         r_val := math.min(r_val, 3), tot_score := math.min(tot_score, 4)
 
                     if r_val >= min_rank_val and sl_d > 0 and sl_cap_ok
-                        float leg_rng   = math.abs(pend.mss_lvl - pend.sl_raw)
+                        float leg_rng   = math.abs(ref_lvl - pend.sl_raw)
                         float obs_min_d = eng_atr * 0.1
                         [obs_erl_p, _obs_t] = f_nearest_erl_local(is_bull, ent_p, obs_min_d, ctx.erl)
                         float obs_thr    = is_bull ? (ent_p + obs_min_d) : (ent_p - obs_min_d)
@@ -1772,7 +1800,7 @@ f_process_pending_mtf(TfEngine eng, PendingSetup pend, TrigState s, bool is_bull
                         bool  obs_irl_ok = not na(opp_irl_p) and (is_bull ? opp_irl_p > obs_thr : opp_irl_p < obs_thr)
                         float obs_p      = (obs_erl_ok and obs_irl_ok) ? (is_bull ? math.min(obs_erl_p, opp_irl_p) : math.max(obs_erl_p, opp_irl_p)) : (obs_erl_ok ? obs_erl_p : (obs_irl_ok ? opp_irl_p : na))
 
-                        [tp1_p, tp2_p, t1_lbl, t2_lbl, has_dol_obs] = f_calc_targets(is_bull, ent_p, sl_p, pend.mss_lvl, leg_rng, dol_p, dol_tag, obs_p, cur_d_h, cur_d_l, d_adr, eng_atr)
+                        [tp1_p, tp2_p, t1_lbl, t2_lbl, has_dol_obs] = f_calc_targets(is_bull, ent_p, sl_p, ref_lvl, leg_rng, dol_p, dol_tag, obs_p, cur_d_h, cur_d_l, d_adr, eng_atr)
                         bool  obs_block = has_dol_obs and dol_obs_mode == "Skip Setup"
                         float rr1       = (is_bull ? (tp1_p - ent_p) : (ent_p - tp1_p)) / sl_d
                         float rr2       = (is_bull ? (tp2_p - ent_p) : (ent_p - tp2_p)) / sl_d
@@ -1784,7 +1812,7 @@ f_process_pending_mtf(TfEngine eng, PendingSetup pend, TrigState s, bool is_bull
                             if has_dol_obs and dol_obs_mode == "Warn Only"
                                 w_tag := "⚠ DOL Obs"
                             string smt_cat = not c_smt ? "No SMT" : str.contains(smt_s, "SS ✓") ? "SS ✓" : str.contains(smt_s, "SMT BRK") ? "SMT BRK" : "MANIP/SMT"
-                            prop := TradeProposal.new(true, is_bull, eng.tf_sec, eng.tf_lbl, eng.cur_end, na, na, ent_p, sl_p, tp1_p, tp2_p, rr1, rr2, r_val == 4 ? "S" : r_val == 3 ? "A" : r_val == 2 ? "B" : "C", tot_score, pend.is_irl_tr ? ("IRL+Disp (" + irl_tf_in + ")") : (pend.sw_tag + " (" + pend.sw_src + " " + pend.sw_tf + ")"), c_narr ? narr_s : "", conf_s, smt_s, c_smt, smt_cat, e_src, dol_p, dol_tag != "" ? dol_tag : "-", t1_lbl, t2_lbl, w_tag, pend.copy(), ctx.sess_major, ctx.sess_detail)
+                            prop := TradeProposal.new(true, is_bull, eng.tf_sec, eng.tf_lbl, eng.cur_end, na, na, ent_p, sl_p, tp1_p, tp2_p, rr1, rr2, r_val == 4 ? "S" : r_val == 3 ? "A" : r_val == 2 ? "B" : "C", tot_score, pend.is_irl_tr ? ("IRL+Disp (" + irl_tf_in + ")") : (pend.sw_tag + " (" + pend.sw_src + " " + pend.sw_tf + ")"), c_narr ? narr_s : "", conf_s, smt_s, c_smt, smt_cat, e_src, dol_p, dol_tag != "" ? dol_tag : "-", t1_lbl, t2_lbl, w_tag, pend.copy(), ctx.sess_major, ctx.sess_detail, ctx.in_kz, early_ok)
     prop
 
 f_validate_cand_uni(CandidateState cand, SweepEvent dst_ev, TrigState s, bool is_bull, float bh, float bl, float bc, int cur_idx, int bt_open, int b_end, bool disp_c, bool fvg_now, float cand_atr, int src_tf_sec_v, string src_tf_lbl, bool allow_ot_draw, bool allow_sig) =>
@@ -2070,6 +2098,7 @@ else
 
 bool   in_lunch        = false
 bool   in_rollover     = false
+bool   in_kz_now       = false
 string sess_major_now  = ""
 string sess_detail_now = ""
 bool   sess_el         = false
@@ -2139,6 +2168,7 @@ if in_warm_win
     bool in_sb_nypm = en_sb and (sb_all or en_nypm_kz) and ny_min_day >= 840 and ny_min_day < 900
     bool in_sb      = in_sb_ldn or in_sb_nyam or in_sb_nypm
     bool in_macros  = en_macros and ((ny_min_day >= 590 and ny_min_day < 610) or (ny_min_day >= 650 and ny_min_day < 670) or (ny_min_day >= 830 and ny_min_day < 850) or (ny_min_day >= 915 and ny_min_day < 945))
+    in_kz_now      := in_asia_kz or in_ldn_kz or in_ny_kz or in_ldnc_kz or in_nypm_kz or in_sb or in_macros
     in_lunch       := ny_min_day >= 720 and ny_min_day < 810
     in_rollover    := ny_min_day >= 960 and ny_min_day < 1080
 
@@ -2214,7 +2244,7 @@ bool   ev_closed  = false
 bool   cl_is_bull = plan.is_bull
 string cl_rank    = plan.rank
 int    cl_score   = plan.score
-string cl_tf_tag  = plan.badge
+string cl_tf_tag  = (plan.is_early ? "EARLY " : "") + plan.badge
 string cl_sess    = plan.sess_tag
 string cl_ent_src = plan.ent_src
 string cl_narr    = plan.narr
@@ -2255,9 +2285,9 @@ if in_calc_win and plan.exists and bar_index > plan.bar and barstate.isconfirmed
                 if not na(plan.vis.lb_sig)
                     label.set_text(plan.vis.lb_sig, plan.sig_base_txt + " | IN ✓")
                 if not na(plan.vis.lb_ent)
-                    label.set_text(plan.vis.lb_ent, "◄ ENTRY [" + plan.mss_tf + "] (" + plan.ent_src + ") " + f_px(plan.entry) + " • IN ✓")
+                    label.set_text(plan.vis.lb_ent, "◄ ENTRY " + (plan.is_early ? "⚡EARLY " : "") + "[" + plan.mss_tf + "] (" + plan.ent_src + ") " + f_px(plan.entry) + " • IN ✓")
                 if in_window and na(plan.vis.lb_in)
-                    plan.vis.lb_in := f_lb(time, plan.entry, "IN ✓ [" + plan.mss_tf + "]", plan.is_bull ? label.style_label_up : label.style_label_down, col_entry)
+                    plan.vis.lb_in := f_lb(time, plan.entry, "IN ✓ " + (plan.is_early ? "⚡EARLY " : "") + "[" + plan.mss_tf + "]", plan.is_bull ? label.style_label_up : label.style_label_down, col_entry)
             bool close_past_tp2 = plan.is_bull ? (close >= plan.tp2) : (close <= plan.tp2)
             bool close_past_tp1 = plan.is_bull ? (close >= plan.tp1) : (close <= plan.tp1)
             bool close_past_1r  = sl_dist_init > 0 and (plan.is_bull ? (close >= plan.entry + sl_dist_init) : (close <= plan.entry - sl_dist_init))
@@ -2395,7 +2425,7 @@ if in_warm_win
 
     if valid_tf and barstate.isconfirmed
         array<TradeProposal> bar_props = array.new<TradeProposal>(3, na)
-        BarCtx               bar_ctx   = BarCtx.new(sess_major_now, sess_detail_now, last_bull_erl_t, last_bear_erl_t, last_bull_irl_t, last_bear_irl_t, htf_sf_bot, htf_bf_top, erl_snap)
+        BarCtx               bar_ctx   = BarCtx.new(sess_major_now, sess_detail_now, in_kz_now, last_bull_erl_t, last_bear_erl_t, last_bull_irl_t, last_bear_irl_t, htf_sf_bot, htf_bf_top, erl_snap)
 
         TfEngine ch_eng = cur_tf_sec == 60 ? eng_m1 : (cur_tf_sec == 180 ? eng_m3 : (cur_tf_sec == 300 ? eng_m5 : eng_m15))
         bool     do_ltf = need_ltf and has_ltf
@@ -2652,11 +2682,11 @@ if barstate.islast or barstate.islastconfirmedhistory
 
         if plan.exists
             s1 := "✓ " + plan.sw_tag, c1 := col_bull
-            s2 := "✓ MSS " + plan.badge, c2 := col_bull
+            s2 := plan.is_early ? ("⚡ EARLY " + plan.conf + " " + plan.badge) : ("✓ MSS " + plan.badge), c2 := plan.is_early ? col_trig : col_bull
             s3 := plan.narr != "-" ? ("✓ " + plan.narr + " → " + plan.dol_tag) : ("- (" + plan.dol_tag + ")"), c3 := plan.narr != "-" ? col_bull : col_neut
             s4 := plan.conf != "MSS Only" ? ("✓ " + plan.conf) : "✗ MSS Only", c4 := plan.conf != "MSS Only" ? col_bull : col_neut
             s5 := smt_mode == "Off" ? "OFF" : (plan.smt != "-" ? ("✓ " + plan.smt) : ("✗ (" + str.tostring(smt_pct, "0") + "%)")), c5 := plan.smt != "-" ? col_bull : col_neut
-            rk_txt := (plan.is_bull ? "▲ BUY " : "▼ SELL ") + "[" + plan.rank + " " + str.tostring(plan.score) + "/5] " + plan.badge
+            rk_txt := (plan.is_bull ? "▲ BUY " : "▼ SELL ") + "[" + plan.rank + " " + str.tostring(plan.score) + "/5] " + (plan.is_early ? "⚡EARLY " : "") + plan.badge
             rk_col := plan.rank == "S" ? col_rank_s : (plan.rank == "A" ? col_bull : col_trig)
         else
             bool act_is_b = eng_m15.b_pend.active ? true : (eng_m15.s_pend.active ? false : (eng_m5.b_pend.active ? true : (eng_m5.s_pend.active ? false : (eng_m3.b_pend.active ? true : (eng_m3.s_pend.active ? false : (allow_bull and not allow_bear ? true : (allow_bear and not allow_bull ? false : true)))))))
@@ -2757,10 +2787,11 @@ f_build_alert_msg(string ev, bool is_bull, string r_str, int sc, string mtf_b, s
     msg
 
 if en_dyn_alert and barstate.isconfirmed
-    bool is_new_sig = (sig_buy_valid or sig_sell_valid) and plan.exists
+    bool   is_new_sig = (sig_buy_valid or sig_sell_valid) and plan.exists
+    string pl_tf_tag  = (plan.is_early ? "EARLY " : "") + plan.badge
     if is_new_sig
         string ev_new = (plan.status == "ACTIVE (MKT)" ? "NEW MKT SETUP" : "NEW LIMIT SETUP") + (alert_on_exit and ev_closed ? (" (Prev: " + cl_reason + ")") : "")
-        alert(f_build_alert_msg(ev_new, plan.is_bull, plan.rank, plan.score, plan.badge, plan.sess_tag, plan.ent_src, plan.narr, plan.smt, plan.entry, plan.sl, plan.tp1, plan.tp2, plan.rr1, plan.rr2, plan.warn_tag), alert.freq_once_per_bar_close)
+        alert(f_build_alert_msg(ev_new, plan.is_bull, plan.rank, plan.score, pl_tf_tag, plan.sess_tag, plan.ent_src, plan.narr, plan.smt, plan.entry, plan.sl, plan.tp1, plan.tp2, plan.rr1, plan.rr2, plan.warn_tag), alert.freq_once_per_bar_close)
     else if alert_on_exit and ev_closed
         string ev_ex = (ev_filled ? "FILLED + " : "") + cl_reason
         alert(f_build_alert_msg(ev_ex, cl_is_bull, cl_rank, cl_score, cl_tf_tag, cl_sess, cl_ent_src, cl_narr, cl_smt, cl_entry, cl_sl, cl_tp1, cl_tp2, cl_rr1, cl_rr2, cl_warn), alert.freq_once_per_bar_close)
@@ -2770,9 +2801,9 @@ if en_dyn_alert and barstate.isconfirmed
     else if (ev_tp1 or ev_be_1r) and alert_on_tp1 and plan.exists
         string base_t1 = ev_tp1 ? (plan.be_moved ? "TP1 HIT (BE)" : "TP1 HIT (HOLD)") : (plan.tp1_hit ? "MOVE SL TO BE" : "1:1 R EARLY BE")
         string ev_t1   = (alert_on_fill and ev_filled ? "FILLED + " : "") + base_t1
-        alert(f_build_alert_msg(ev_t1, plan.is_bull, plan.rank, plan.score, plan.badge, plan.sess_tag, plan.ent_src, plan.narr, plan.smt, plan.entry, plan.sl, plan.tp1, plan.tp2, plan.rr1, plan.rr2, plan.warn_tag), alert.freq_once_per_bar_close)
+        alert(f_build_alert_msg(ev_t1, plan.is_bull, plan.rank, plan.score, pl_tf_tag, plan.sess_tag, plan.ent_src, plan.narr, plan.smt, plan.entry, plan.sl, plan.tp1, plan.tp2, plan.rr1, plan.rr2, plan.warn_tag), alert.freq_once_per_bar_close)
     else if alert_on_fill and ev_filled and plan.exists
-        alert(f_build_alert_msg("FILLED", plan.is_bull, plan.rank, plan.score, plan.badge, plan.sess_tag, plan.ent_src, plan.narr, plan.smt, plan.entry, nz(plan.sl_init, plan.sl), plan.tp1, plan.tp2, plan.rr1, plan.rr2, plan.warn_tag), alert.freq_once_per_bar_close)
+        alert(f_build_alert_msg("FILLED", plan.is_bull, plan.rank, plan.score, pl_tf_tag, plan.sess_tag, plan.ent_src, plan.narr, plan.smt, plan.entry, nz(plan.sl_init, plan.sl), plan.tp1, plan.tp2, plan.rr1, plan.rr2, plan.warn_tag), alert.freq_once_per_bar_close)
 
 alertcondition(sig_buy_valid,  title="MTF Ranked BUY Setup Confirmed",  message="Setup MTF BUY v1.0 terkonfirmasi (Trigger + MTF MSS + Rank OK) pada {{ticker}} ({{interval}})")
 alertcondition(sig_sell_valid, title="MTF Ranked SELL Setup Confirmed", message="Setup MTF SELL v1.0 terkonfirmasi (Trigger + MTF MSS + Rank OK) pada {{ticker}} ({{interval}})")
