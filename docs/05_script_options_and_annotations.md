@@ -1,14 +1,14 @@
 # Referensi Lengkap Opsi Input & Anotasi Chart (Semua 5 Skrip Core)
 
-Dokumen ini merupakan referensi kanonik (100% tanpa penghilangan) untuk seluruh **217 variabel input unik**, anotasi chart, status *order plan*, panel *live*, dan *dashboard* statistik di seluruh 5 skrip `core/` dan 10 *pair bundle* (`XAUUSD` & `NASDAQ`).
+Dokumen ini merupakan referensi kanonik (100% tanpa penghilangan) untuk seluruh **218 variabel input unik**, anotasi chart, status *order plan*, panel *live*, dan *dashboard* statistik di seluruh 5 skrip `core/` dan 10 *pair bundle* (`XAUUSD` & `NASDAQ`).
 
 ## Legenda Cakupan Skrip
 
 | Kode | File `core/` | Bundle Pair (`pairs/<pair>/`) | Peran & Mode Chart | Jumlah Input |
 | :--- | :--- | :--- | :--- | :---: |
 | **`Comp`** | `core/compass_map.pine` (`v3`) | `01_compass_<pair>.pine` | Gatekeeper harian, Kill Zones, PO3, & ERL makro (`overlay=true`) | 64 |
-| **`IS`** | `core/trigger_position.pine` (`v6.5`) | `indicators/01_trigger_single_<pair>.pine` | Indikator *Single-TF* + panel QT bawah (`overlay=false`, `force_overlay=true`, tanpa Gatekeeper) | 149 |
-| **`IM`** | `core/mtf_trigger.pine` (`v1.0`) | `indicators/02_trigger_mtf_<pair>.pine` | Indikator **MTF** (`M15>M5>M3` MSS + fallback 1m) + panel QT bawah (`overlay=false`, tanpa Gatekeeper) | 149 |
+| **`IS`** | `core/trigger_position.pine` (`v6.5`) | `indicators/01_trigger_single_<pair>.pine` | Indikator *Single-TF* + panel QT bawah (`overlay=false`, `force_overlay=true`, tanpa Gatekeeper) | 150 |
+| **`IM`** | `core/mtf_trigger.pine` (`v1.0`) | `indicators/02_trigger_mtf_<pair>.pine` | Indikator **MTF** (`M15>M5>M3` MSS + fallback 1m) + panel QT bawah (`overlay=false`, tanpa Gatekeeper) | 150 |
 | **`SS`** | `core/backtest_lite.pine` (`v3.3`) | `strategies/01_backtest_single_<pair>.pine` | `strategy()` *Single-TF* 10K bar + 3-Sesi + *Dashboard* 18-baris (`overlay=true`) | 113 |
 | **`SM`** | `core/mtf_backtest.pine` (`v1.1`) | `strategies/02_backtest_mtf_<pair>.pine` | `strategy()` **MTF** 10K bar + *Ribbon* QT on-chart + *Dashboard* 22-baris (`overlay=true`) | 122 |
 
@@ -30,7 +30,8 @@ Dokumen ini merupakan referensi kanonik (100% tanpa penghilangan) untuk seluruh 
 | `TS-2B` | `IS`, `IM` | Garis *Dashed* 1px (`col_ts` `#ab47bc`) + label `TS-2B (<sumber>)` | **Turtle Soup 2-Bar**: bar pertama menembus level tanpa melewati batas *run* (`run_atr_max`), lalu bar berikutnya (`cand.bar + 1`) langsung *close* reclaim kembali ke dalam level (tanpa wajib *displacement* bila `req_disp_on_ts=false`). |
 | `TS-2B+Disp` | `IS`, `IM` | Garis *Dashed* 1px (`col_ts` `#ab47bc`) + label `TS-2B+Disp (<sumber>)` | **Turtle Soup 2-Bar + Displacement**: pola `TS-2B` yang disertai *displacement*, *FVG*, atau *tCISD* saat *reclaim* atau setelahnya. |
 | `Swp+Disp` | `IS`, `IM`, `SS`, `SM` | Garis *Dashed* 1px (`col_trig` `#e65100`) + label `Swp+Disp (<sumber>)` | Sapuan likuiditas yang tidak *reclaim* pada 1–2 bar pertama, tetapi kembali *reclaim* + *displacement* dalam batas `<= max_reclaim_bars` tanpa melanggar batas *run*. |
-| `IRL H1 (+)`, `IRL M15 (+)`, `IRL 4H (+)`, `IRL Daily (+)` / `(-)` | `IS`, `IM` | Kotak zona *Dotted* (`col_bull` `#089981` untuk `+` Bullish, `col_bear` `#f23645` untuk `-` Bearish) | *Fair Value Gap* (FVG) HTF terdekat yang belum ter-mitigasi sesuai pilihan `irl_tf_in` (`M15`, `H1`, `4H`, `Daily`). |
+| `IRL H1 (+)`, `IRL M15 (+)`, `IRL 4H (+)`, `IRL Daily (+)` / `(-)` | `IS`, `IM` | Kotak zona *Dotted* (`col_bull` `#089981` untuk `+` Bullish, `col_bear` `#f23645` untuk `-` Bearish) | *Fair Value Gap* (FVG) HTF terdekat yang belum ter-mitigasi sesuai `irl_tf_in` (`M15`, `H1`, `4H`, `Daily`). Tetap tampil hingga chart TF `<= irl_tf_in` (mis. `IRL H1` tetap tampil di `M30` dan `H1`). |
+| `iFVG H1 (+)` / `(-)` `[4H+1H ✓]` / `[CB 4H+1H]` / `[MIX]` | `IS`, `IM` | Kotak zona *Dashed* (`col_ifvg` jika `[4H+1H ✓]`, `col_warn` jika `[CB 4H+1H]`, redup jika `[MIX]`) | **HTF Inversion FVG** (bagian dari HTF IRL): dipromosikan otomatis saat FVG HTF di-*close* tembus, tetap aktif sampai di-*close* tembus balik oleh HTF, dan tampil hingga chart TF `<= irl_tf_in` (`show_htf_ifvg=true`). |
 | `IRL Tap (<TF>)` / `IRL+Disp (<TF>)` | `IS`, `IM`, `SS`, `SM` | Garis *Dashed* 1px (`col_entry` `#00838f`) + label `IRL Tap (<TF>)` / `✓ IRL+Disp (<TF>)` | Harga menyentuh zona *HTF IRL FVG* (`enable_irl_tap=true`) tanpa invalidasi dan menghasilkan *displacement* / *FVG* / *tCISD* ke arah bias (label *on-track* memakai `IRL Tap (<TF>)`; status *trigger/panel/tooltip* menampilkan `IRL+Disp (<TF>)`). |
 | `[CB]` | `IS`, `IM` | Garis & label diwarnai `col_warn` (`#c67c00`) dengan akhiran `[CB]` | **Counter-Bias (Visual Saja)**: sapuan ERL/sesi (atau internal jika `counter_swp_mode="Semua (ERL + Internal)"`) yang berlawanan dengan arah bias HTF. Tidak pernah memicu sinyal, `PendingSetup`, atau menggeser checklist panel. |
 
@@ -41,7 +42,7 @@ Dokumen ini merupakan referensi kanonik (100% tanpa penghilangan) untuk seluruh 
 | Tag / Badge | Skrip | Warna / Gaya | Arti & Logika Eksekusi |
 | :--- | :--- | :--- | :--- |
 | `tCISD (<TF>)` | `IS`, `IM`, `SS`, `SM` | `IS`/`IM`: *Dashed* (`col_tcisd` `#b45309`); `SS`/`SM`: *Dashed* (oranye/kuning) | **True Change in State of Delivery**: *close* menembus harga *open* rangkaian candle searah terakhir (*down-run* untuk BUY, *up-run* untuk SELL) setelah *sweep*/*IRL Tap*. |
-| `iFVG (<TF>)` | `IS`, `IM`, `SS`, `SM` | `IS`/`IM`: *Dotted* (`col_ifvg` `#1565c0`); `SS`/`SM`: *Dotted* | **Inversion FVG**: FVG lawan arah terbaru (usia `<= fvg_lookback` bar dan ukuran `>= min_fvg_atr × ATR`) yang ditembus oleh *close* searah setup. |
+| `iFVG (<TF>) [4H+1H ✓]` / `[CB 4H+1H]` / `[MIX]` | `IS`, `IM`, `SS`, `SM` | `IS`/`IM`: *Dotted* (`col_ifvg` jika searah `4H+1H`, `col_warn` jika lawan bias, redup jika `MIX`); `SS`/`SM`: *Dotted* | **Inversion FVG**: FVG lawan arah terbaru (usia `<= fvg_lookback` bar, ukuran `>= min_fvg_atr × ATR`) yang ditembus oleh *close* searah setup. Di indikator (`IS`/`IM`), otomatis menampilkan tag keselarasan terhadap bias aktual `4H + 1H`. |
 | `MSS (<TF>)` | `IS`, `IM`, `SS`, `SM` | *Dashed* 1px (`col_mss_b` `#089981` BUY / `col_mss_s` `#d32f2f` SELL) | **Market Structure Shift**: *close* menembus *swing pivot* LTF (`mss_left`/`mss_right`) setelah *sweep*/*IRL Tap* (dalam `<= max_wait_mss` bar; wajib *displacement* jika `req_mss_disp=true`). |
 | `FVG` | `IS`, `IM`, `SS`, `SM` | Tag sumber entry pada label garis `ENTRY` & *tooltip* | Sumber *limit entry* dari tepi luar FVG (*Outer Edge*) ketika `fvg_entry_lvl = "Outer Edge"`. |
 | `FVG50` | `IS`, `IM`, `SS`, `SM` | Tag sumber entry pada label garis `ENTRY` & *tooltip* | Sumber *limit entry* dari titik tengah FVG (*Consequent Encroachment* 50%) ketika `fvg_entry_lvl = "50% CE"`. |
@@ -318,7 +319,8 @@ Format label sinyal di chart:
 | Setting (UI TradingView) | Variabel | Skrip | Default (`Core` / `XAU` / `NQ`) | Opsi / Range | Efek ke Perilaku Skrip |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Timeframe HTF IRL (M15 / H1 / 4H / D) | `irl_tf_in` | `IS`, `IM`, `SS`, `SM` | `"H1"` | `["M15", "H1", "4H", "Daily"]` | Timeframe FVG eksternal/internal yang dilacak non-repainting sebagai zona HTF IRL & target `DOL`. |
-| Tampilkan Zona HTF IRL Terdekat (1 Bull + 1 Bear) | `show_htf_irl` | `IS`, `IM` | `true` | `bool` | Menggambar kotak `IRL <TF> (+)` dan `IRL <TF> (-)` terdekat yang belum ter-mitigasi. |
+| Tampilkan Zona HTF IRL Terdekat (1 Bull + 1 Bear) | `show_htf_irl` | `IS`, `IM` | `true` | `bool` | Menggambar kotak `IRL <TF> (+)` dan `IRL <TF> (-)` terdekat yang belum ter-mitigasi (tetap tampil di `M30`/`H1` selama chart TF `<= irl_tf_in`). |
+| Tampilkan Zona HTF iFVG Terdekat (Inversi IRL) | `show_htf_ifvg` | `IS`, `IM` | `true` | `bool` | Menggambar kotak *dashed* `iFVG <TF> (+)/(-)` terbaru hasil inversi FVG HTF beserta tag bias `[4H+1H ✓]` / `[CB 4H+1H]` / `[MIX]` (tetap tampil di `M30`/`H1` selama chart TF `<= irl_tf_in`). |
 | Aktifkan Trigger IRL Tap + Displace -> MSS (Tanpa Sweep) | `enable_irl_tap` | `IS`, `IM`, `SS`, `SM` | `true` | `bool` | Mengizinkan sentuhan zona HTF IRL + *displacement* memicu `PendingSetup` menuju MSS tanpa perlu *sweep* level likuiditas. |
 | IRL Tap (Tanpa Sweep) Maksimal Rank A (Rank S Wajib Sweep) | `cap_irl_tap_a` | `IS`, `IM`, `SS`, `SM` | `true` | `bool` | Membatasi skor setup berbasis `IRL Tap` maksimal `4/5` (Rank A) agar Rank S selalu eksklusif untuk setup berbasis *Sweep*. |
 | Jarak Label HTF IRL ke Kanan (Bar) | `ext_irl` | `IS`, `IM` | `16` | `2..40` | Perpanjangan kotak & posisi label zona HTF IRL ke kanan candle terakhir. |

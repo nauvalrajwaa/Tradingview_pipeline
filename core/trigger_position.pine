@@ -347,22 +347,28 @@ f_htf_irl_step(bool en, float c1, float l1, float h1, float o2, float c2, float 
 
         int b_sz = array.size(bf_top)
         if b_sz > 0
+            bool got_si = false
             for i = b_sz - 1 to 0
                 if c1 < array.get(bf_bot, i)
-                    si_t := array.get(bf_top, i)
-                    si_b := array.get(bf_bot, i)
-                    si_m := array.get(bf_t, i)
+                    if not got_si
+                        si_t   := array.get(bf_top, i)
+                        si_b   := array.get(bf_bot, i)
+                        si_m   := array.get(bf_t, i)
+                        got_si := true
                     array.remove(bf_top, i)
                     array.remove(bf_bot, i)
                     array.remove(bf_t, i)
 
         int s_sz = array.size(sf_top)
         if s_sz > 0
+            bool got_bi = false
             for i = s_sz - 1 to 0
                 if c1 > array.get(sf_top, i)
-                    bi_t := array.get(sf_top, i)
-                    bi_b := array.get(sf_bot, i)
-                    bi_m := array.get(sf_t, i)
+                    if not got_bi
+                        bi_t   := array.get(sf_top, i)
+                        bi_b   := array.get(sf_bot, i)
+                        bi_m   := array.get(sf_t, i)
+                        got_bi := true
                     array.remove(sf_top, i)
                     array.remove(sf_bot, i)
                     array.remove(sf_t, i)

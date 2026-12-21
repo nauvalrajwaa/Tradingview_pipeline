@@ -49,10 +49,10 @@ Tradingview_pipeline/
     ├── 02_audit_and_evaluation.md# Audit awal v2/v5.3
     ├── 03_xauusd_vs_nasdaq_guide.md # Panduan kalibrasi XAUUSD vs NASDAQ
     ├── 04_revision_plan.md       # Rencana revisi R0–R4 (selesai diimplementasikan)
-    └── 05_script_options_and_annotations.md # Referensi lengkap 217 input, anotasi, panel & dashboard
+    └── 05_script_options_and_annotations.md # Referensi lengkap 218 input, anotasi, panel & dashboard
 ```
 
-- **Referensi Lengkap Opsi & Anotasi**: [docs/05_script_options_and_annotations.md](docs/05_script_options_and_annotations.md) — seluruh 217 input settings, anotasi chart, status lifecycle, panel live, & dashboard backtest.
+- **Referensi Lengkap Opsi & Anotasi**: [docs/05_script_options_and_annotations.md](docs/05_script_options_and_annotations.md) — seluruh 218 input settings, anotasi chart, status lifecycle, panel live, & dashboard backtest.
 
 ## Cara Pakai di TradingView
 

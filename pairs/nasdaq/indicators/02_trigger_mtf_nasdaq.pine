@@ -365,15 +365,18 @@ f_htf_irl_step(bool en, float c1, float l1, float h1, float o2, float c2, float 
             array<int>   tm_a  = is_b ? bf_t   : sf_t
             int sz = top_a.size()
             if sz > 0
+                bool got_i = false
                 for i = sz - 1 to 0
                     if is_b ? (c1 < bot_a.get(i)) : (c1 > top_a.get(i))
-                        float tv = top_a.get(i)
-                        float bv = bot_a.get(i)
-                        int   mv = tm_a.get(i)
-                        if is_b
-                            si_t := tv, si_b := bv, si_m := mv
-                        else
-                            bi_t := tv, bi_b := bv, bi_m := mv
+                        if not got_i
+                            float tv = top_a.get(i)
+                            float bv = bot_a.get(i)
+                            int   mv = tm_a.get(i)
+                            if is_b
+                                si_t := tv, si_b := bv, si_m := mv
+                            else
+                                bi_t := tv, bi_b := bv, bi_m := mv
+                            got_i := true
                         top_a.remove(i), bot_a.remove(i), tm_a.remove(i)
             if bar_index >= 3 and (is_b ? (l1 > h3 and c2 > o2) : (h1 < l3 and c2 < o2))
                 if top_a.size() >= 8
