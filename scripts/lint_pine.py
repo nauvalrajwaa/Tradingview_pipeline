@@ -737,7 +737,12 @@ def lint_pine_file(path: Path) -> list[LintIssue]:
     issues.extend(check_multiline_indent(lines, path))
     issues.extend(check_tostring_formats(lines, path))
 
-    is_ind_only = path.name in ("trigger_position.pine", "mtf_trigger.pine") or path.parent.name == "indicators"
+    is_ind_only = path.name in (
+        "trigger_position.pine",
+        "trigger_position_v66.pine",
+        "mtf_trigger.pine",
+        "mtf_trigger_v11.pine",
+    ) or path.parent.name == "indicators"
     if is_ind_only:
         issues.extend(check_indicator_overlay_discipline(lines, path))
     for line_no, raw_line in enumerate(lines, start=1):
@@ -833,7 +838,9 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
     preset_path = pair_dir / "preset.yaml"
     compass_path = pair_dir / f"01_compass_{pair}.pine"
     trigger_path = pair_dir / "indicators" / f"01_trigger_single_{pair}.pine"
+    trigger_v66_path = pair_dir / "indicators" / f"01_trigger_single_{pair}_v66.pine"
     mtf_trigger_path = pair_dir / "indicators" / f"02_trigger_mtf_{pair}.pine"
+    mtf_trigger_v11_path = pair_dir / "indicators" / f"02_trigger_mtf_{pair}_v11.pine"
 
     if pair == "nasdaq":
         for pine_path in sorted(pair_dir.rglob("*.pine")):
@@ -873,7 +880,9 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
     mtf_backtest_path = pair_dir / "strategies" / f"02_backtest_mtf_{pair}.pine"
     expected_compass_st = {"xauusd": "XAU.Comp", "nasdaq": "NQ.Comp"}
     expected_trig_st = {"xauusd": "XAU.Trig", "nasdaq": "NQ.Trig"}
+    expected_trig_v66_st = {"xauusd": "XAU.Tr66", "nasdaq": "NQ.Tr66"}
     expected_mtf_trig_st = {"xauusd": "XAU.MTF.I", "nasdaq": "NQ.MTF.I"}
+    expected_mtf_trig_v11_st = {"xauusd": "XAU.M11", "nasdaq": "NQ.M11"}
     expected_bt_shorttitles = {"xauusd": "XAU.BT", "nasdaq": "NQ.BT"}
     expected_mtf_shorttitles = {"xauusd": "XAU.MTF", "nasdaq": "NQ.MTF"}
 
@@ -929,7 +938,9 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
                     )
 
     for bundle_path, st_map, skip_extend, is_ind_bundle in (
+        (trigger_v66_path, expected_trig_v66_st, False, True),
         (mtf_trigger_path, expected_mtf_trig_st, False, True),
+        (mtf_trigger_v11_path, expected_mtf_trig_v11_st, False, True),
         (backtest_path, expected_bt_shorttitles, True, False),
         (mtf_backtest_path, expected_mtf_shorttitles, True, False),
     ):

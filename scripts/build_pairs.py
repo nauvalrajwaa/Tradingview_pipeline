@@ -23,14 +23,26 @@ DEFAULT_PAIRS: tuple[str, ...] = ("xauusd", "nasdaq")
 COMPONENT_SPECS: tuple[tuple[str, Path, str, str], ...] = (
     ("compass", Path("core/compass_map.pine"), "01_compass_{pair}.pine", "1.Compass"),
     ("trigger_single", Path("core/trigger_position.pine"), "indicators/01_trigger_single_{pair}.pine", "2A.Trigger-Single"),
+    ("trigger_single_v66", Path("core/trigger_position_v66.pine"), "indicators/01_trigger_single_{pair}_v66.pine", "2A.Trigger-Single-v6.6"),
     ("trigger_mtf", Path("core/mtf_trigger.pine"), "indicators/02_trigger_mtf_{pair}.pine", "2B.Trigger-MTF"),
+    ("trigger_mtf_v11", Path("core/mtf_trigger_v11.pine"), "indicators/02_trigger_mtf_{pair}_v11.pine", "2B.Trigger-MTF-v1.1"),
     ("backtest_single", Path("core/backtest_lite.pine"), "strategies/01_backtest_single_{pair}.pine", "3A.Backtest-Single"),
     ("backtest_mtf", Path("core/mtf_backtest.pine"), "strategies/02_backtest_mtf_{pair}.pine", "3B.Backtest-MTF"),
 )
 
+SINGLE_TRIGGER_V66_PAIR_META: dict[str, tuple[str, str]] = {
+    "xauusd": ("XAU.Tr66", "[XAU] Funded Trigger v6.6: ICT Gold + Triad/Pair SMT"),
+    "nasdaq": ("NQ.Tr66", "[NQ] Funded Trigger v6.6: ICT Index + GxT Triad SMT"),
+}
+
 MTF_TRIGGER_PAIR_META: dict[str, tuple[str, str]] = {
     "xauusd": ("XAU.MTF.I", "[XAU] Funded MTF Trigger v1.0: ICT M15>M5>M3 + SMT + QBox"),
     "nasdaq": ("NQ.MTF.I", "[NQ] Funded MTF Trigger v1.0: ICT M15>M5>M3 + GxT SMT + QBox"),
+}
+
+MTF_TRIGGER_V11_PAIR_META: dict[str, tuple[str, str]] = {
+    "xauusd": ("XAU.M11", "[XAU] Funded MTF Trigger v1.1: ICT M15>M5>M3 + GxT SMT + QBox"),
+    "nasdaq": ("NQ.M11", "[NQ] Funded MTF Trigger v1.1: ICT M15>M5>M3 + GxT SMT + QBox"),
 }
 
 GATEKEEPER_ONLY_KEYS: tuple[str, ...] = (
@@ -63,22 +75,61 @@ def build_single_trigger_preset(preset: dict[str, Any]) -> dict[str, Any]:
     return st_preset
 
 
-def build_mtf_trigger_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]:
-    """Derive `mtf_trigger` indicator() preset values without Gatekeeper keys."""
-    mt_preset = dict(preset["trigger"])
+def _build_indicator_preset_with_meta(
+    preset: dict[str, Any],
+    pair: str,
+    meta_map: dict[str, tuple[str, str]],
+    fallback_short_fmt: str,
+    fallback_title_fmt: str,
+) -> dict[str, Any]:
+    """Derive indicator() preset values without Gatekeeper keys and with versioned header."""
+    ind_preset = dict(preset["trigger"])
     for gk_key in GATEKEEPER_ONLY_KEYS:
-        mt_preset.pop(gk_key, None)
-    if pair in MTF_TRIGGER_PAIR_META:
-        short_title, full_title = MTF_TRIGGER_PAIR_META[pair]
+        ind_preset.pop(gk_key, None)
+    if pair in meta_map:
+        short_title, full_title = meta_map[pair]
     else:
         tag = str(preset.get("pair", pair)).upper()
-        short_title = f"{tag[:5]}.MTF.I"
-        full_title = f"[{tag}] Funded MTF Trigger v1.0: ICT M15>M5>M3 + GxT SMT + QBox"
-    mt_preset["indicator_decl"] = (
+        short_title = fallback_short_fmt.format(tag=tag[:5])
+        full_title = fallback_title_fmt.format(tag=tag)
+    ind_preset["indicator_decl"] = (
         f'indicator("{full_title}", shorttitle="{short_title}", overlay=false, '
         "max_lines_count=500, max_labels_count=500, max_boxes_count=500, calc_bars_count=0)"
     )
-    return mt_preset
+    return ind_preset
+
+
+def build_mtf_trigger_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]:
+    """Derive `mtf_trigger` indicator() preset values without Gatekeeper keys."""
+    return _build_indicator_preset_with_meta(
+        preset,
+        pair,
+        MTF_TRIGGER_PAIR_META,
+        "{tag}.MTF.I",
+        "[{tag}] Funded MTF Trigger v1.0: ICT M15>M5>M3 + GxT SMT + QBox",
+    )
+
+
+def build_single_trigger_v66_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]:
+    """Derive `trigger_position_v66` indicator() preset values without Gatekeeper keys."""
+    return _build_indicator_preset_with_meta(
+        preset,
+        pair,
+        SINGLE_TRIGGER_V66_PAIR_META,
+        "{tag}.Tr66",
+        "[{tag}] Funded Trigger v6.6: ICT + GxT Triad SMT",
+    )
+
+
+def build_mtf_trigger_v11_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]:
+    """Derive `mtf_trigger_v11` indicator() preset values without Gatekeeper keys."""
+    return _build_indicator_preset_with_meta(
+        preset,
+        pair,
+        MTF_TRIGGER_V11_PAIR_META,
+        "{tag}.M11",
+        "[{tag}] Funded MTF Trigger v1.1: ICT M15>M5>M3 + GxT SMT + QBox",
+    )
 
 
 def build_backtest_preset(
@@ -333,8 +384,12 @@ def build_pair(repo_root: Path, pair: str, components: set[str] | None = None) -
             preset_section = build_backtest_preset(preset, pair, component_key=section_key)
         elif section_key == "trigger_mtf":
             preset_section = build_mtf_trigger_preset(preset, pair)
+        elif section_key == "trigger_mtf_v11":
+            preset_section = build_mtf_trigger_v11_preset(preset, pair)
         elif section_key == "trigger_single":
             preset_section = build_single_trigger_preset(preset)
+        elif section_key == "trigger_single_v66":
+            preset_section = build_single_trigger_v66_preset(preset, pair)
         else:
             preset_section = preset[section_key]
         compiled = build_component(
