@@ -16,9 +16,11 @@ Rule-based ICT + GxT Triad SMT TradingView Pine Script v6 indicator & strategy b
 - `backtest/strategy_mirror.pine` — Legacy non-repainting Pine v6 `strategy()` reference
 - `scripts/build_pairs.py` & `scripts/lint_pine.py` — Automated pair bundle builder (10 bundles: Compass + 2 indicators + 2 strategies per pair; strips Gatekeeper keys on indicator bundles while preserving them for Compass & strategies) & Pine v6 static linter (16 `.pine` files, incl. UDT equality, CE10137/CE10271, `INVALID_BUILTIN_RE`, `request.security_lower_tf`, zero `strategy.*` / zero Gatekeeper indicator guards, and `overlay=false`/`force_overlay=true` discipline check)
 - `docs/01..05` — ICT Playbook, Initial Audit, XAUUSD vs NASDAQ Guide, R0–R4 Revision Plan, and Exhaustive Script Options & Annotations Reference (`docs/05_script_options_and_annotations.md`)
+- `manuals/` — Pair-separated (`xauusd/`, `nasdaq/`) & script-separated (`01_compass/`, `02_trigger/`) Indonesian user manuals (`2` Markdown files + `1` combined A4 PDF per script, generated reproducibly via `scripts/build_manuals.py`)
 
 ## Run / Test
 - Build all 10 pair bundles: `python3 scripts/build_pairs.py`
 - Lint all 16 Pine Script files & preset parity: `python3 scripts/lint_pine.py`
-- Python syntax check: `python3 -m py_compile scripts/build_pairs.py scripts/lint_pine.py scripts/analyze_backtest.py`
+- Build all 4 combined manual PDFs: `python3 scripts/build_manuals.py`
+- Python syntax check: `python3 -m py_compile scripts/build_pairs.py scripts/lint_pine.py scripts/analyze_backtest.py scripts/build_manuals.py`
 - TradingView verification: Paste generated `.pine` bundles into TradingView Pine Editor (Pine v6) & export Strategy Tester List of Trades CSV from `strategies/*.pine`.
