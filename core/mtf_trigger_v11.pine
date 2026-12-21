@@ -217,7 +217,7 @@ f_clb(int x, float y, string sh_t, string full_t, string st, color c) =>
 f_ent_src_tag(string src, float bd) =>
     if (src == "tCISD" or src == "iFVG") and math.abs(bd) >= syminfo.mintick * 0.5
         string sgn = bd > 0 ? " +" : " "
-        src + sgn + str.tostring(bd, math.abs(bd) >= 0.1 ? "0.0" : format.mintick)
+        src + sgn + (math.abs(bd) >= 0.01 ? str.tostring(bd, "0.0#") : str.tostring(bd, format.mintick))
     else
         src
 
@@ -1584,7 +1584,8 @@ f_open_new_plan(ActivePlan p, TrigState s, TradeProposal prop, bool was_upg) =>
     bool is_lim = entry_type == "Limit (Retest PD Array)"
     if p.exists
         if keep_hist
-            f_freeze_plan_drawings(p, time, "", col_neut)
+            string prev_end = p.status == "TP1 HIT (BE)" ? "TP1 (RF)" : (p.status == "BE (1:1 R)" ? "RISK-FREE" : "")
+            f_freeze_plan_drawings(p, time, prev_end, col_entry)
         else
             f_remove_vis_from_ring(p.vis)
 

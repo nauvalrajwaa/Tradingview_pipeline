@@ -201,7 +201,7 @@ f_px(float p) =>
 f_ent_src_tag(string src, float bd) =>
     if (src == "tCISD" or src == "iFVG") and math.abs(bd) >= syminfo.mintick * 0.5
         string sgn = bd > 0 ? " +" : " "
-        src + sgn + str.tostring(bd, math.abs(bd) >= 0.1 ? "0.0" : format.mintick)
+        src + sgn + (math.abs(bd) >= 0.01 ? str.tostring(bd, "0.0#") : str.tostring(bd, format.mintick))
     else
         src
 
@@ -2770,7 +2770,8 @@ f_process_pending(PendingSetup pend, ActivePlan p, bool is_bull, float piv_mss, 
 
                             if not obs_block and rw1 > 0 and rr_chk >= min_rr
                                 if p.exists
-                                    p.cleanup(keep_hist, "", col_neut)
+                                    string prev_end = p.status == "TP1 HIT (BE)" ? "TP1 (RF)" : (p.status == "BE (1:1 R)" ? "RISK-FREE" : "")
+                                    p.cleanup(keep_hist, prev_end, col_entry)
 
                                 string w_tag = ""
                                 if has_dol_obs and dol_obs_mode == "Warn Only"
