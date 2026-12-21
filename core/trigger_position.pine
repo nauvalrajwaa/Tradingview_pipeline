@@ -2590,7 +2590,7 @@ f_process_pending(PendingSetup pend, ActivePlan p, bool is_bull, float piv_mss, 
                         f_push_ontrack(m_ln, m_lb)
                 else
                     pend.early_fired := true
-                if not p.is_protected() and not (p.exists and p.status == "WAIT RETEST" and p.is_early and not early_ok)
+                if not p.is_protected() and not (p.exists and p.status == "WAIT RETEST" and p.is_early and not early_ok and p.is_bull == is_bull)
                     bool   is_lim  = entry_type == "Limit (Retest PD Array)"
                     float  ref_lvl = early_ok ? close : pend.mss_lvl
                     float  sl_p    = is_bull ? (pend.sl_raw - sl_buf) : (pend.sl_raw + sl_buf)
