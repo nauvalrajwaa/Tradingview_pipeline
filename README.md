@@ -44,14 +44,19 @@ Tradingview_pipeline/
 │   ├── analyze_backtest.py       # Analyzer multi-chunk XLSX/CSV tanpa dependensi
 │   ├── build_pairs.py            # Build otomatis core/ + preset.yaml -> 6 pairs/*/*.pine
 │   └── lint_pine.py              # Linter statis Pine v6 + cek konsistensi pair
-└── docs/
-    ├── 01_trading_playbook.md    # SOP / "Cara Bermain" ICT
-    ├── 02_audit_and_evaluation.md# Audit awal v2/v5.3
-    ├── 03_xauusd_vs_nasdaq_guide.md # Panduan kalibrasi XAUUSD vs NASDAQ
-    ├── 04_revision_plan.md       # Rencana revisi R0–R4 (selesai diimplementasikan)
-    └── 05_script_options_and_annotations.md # Referensi lengkap 218 input, anotasi, panel & dashboard
+├── docs/
+│   ├── 01_trading_playbook.md    # SOP / "Cara Bermain" ICT
+│   ├── 02_audit_and_evaluation.md# Audit awal v2/v5.3
+│   ├── 03_xauusd_vs_nasdaq_guide.md # Panduan kalibrasi XAUUSD vs NASDAQ
+│   ├── 04_revision_plan.md       # Rencana revisi R0–R4 (selesai diimplementasikan)
+│   └── 05_script_options_and_annotations.md # Referensi lengkap 218 input, anotasi, panel & dashboard
+└── manuals/                      # Manual pengguna per pair & skrip (Markdown + PDF siap cetak A4)
+    ├── README.md
+    ├── xauusd/{01_compass,02_trigger}/
+    └── nasdaq/{01_compass,02_trigger}/
 ```
 
+- **Manual Pengguna Pair-Spesifik (MD + PDF A4)**: [manuals/README.md](manuals/README.md) — panduan operasional, anotasi, panel live, & 100% opsi terkalibrasi terpisah untuk `XAUUSD` dan `NASDAQ` (`01_compass` & `02_trigger`).
 - **Referensi Lengkap Opsi & Anotasi**: [docs/05_script_options_and_annotations.md](docs/05_script_options_and_annotations.md) — seluruh 218 input settings, anotasi chart, status lifecycle, panel live, & dashboard backtest.
 
 ## Cara Pakai di TradingView
