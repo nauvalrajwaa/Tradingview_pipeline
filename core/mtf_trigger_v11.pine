@@ -96,11 +96,12 @@ en_smt_break      = input.bool(true,  "Aktifkan SMT Break Reversal (Triad 2-vs-1
 en_strength_sw    = input.bool(true,  "Aktifkan Strength Switch (SS PSP 2-Bar)", group=grp_smt) // @preset:en_strength_sw
 smt_window        = input.int(12,     "Jendela Confluence SMT (Bar)", minval=3, maxval=50, group=grp_smt)
 show_smt_ln       = input.bool(true,  "Tampilkan Garis SMT di Chart (Ring-Buffer)", group=grp_smt)
-max_smt_vis       = input.int(25,     "Maks Garis SMT di Chart", minval=0, maxval=35, group=grp_smt)
+max_smt_vis       = input.int(30,     "Maks Garis SMT di Chart", minval=0, maxval=50, group=grp_smt)
 rm_inval_smt      = input.bool(false, "Hapus Garis SMT jika Invalid Total", group=grp_smt)
 en_smt_4h         = input.bool(true,  "Aktifkan SMT 4H", group=grp_smt)
 en_smt_1h         = input.bool(true,  "Aktifkan SMT 1H", group=grp_smt)
 en_smt_90m        = input.bool(true,  "Aktifkan SMT Session (90m)", group=grp_smt)
+en_smt_15m        = input.bool(true,  "Aktifkan SMT M15 (15m)", group=grp_smt)
 
 grp_tp = "7. Target TP (Hybrid DOL + StdDev) & Filter R:R"
 tp_mode      = input.string("Hybrid (DOL + StdDev)", "Mode Target TP", options=["Hybrid (DOL + StdDev)", "StdDev Saja (-2 & -2.5 SD)", "CRT Opposite Range"], group=grp_tp)
@@ -185,7 +186,7 @@ show_qt_micro  = input.bool(true,  "Tampilkan Micro Cycle (22.5m: Q1/1..Q4/4, TF
 show_qt_weekly = input.bool(false, "Tampilkan Weekly Cycle (Sen=Q1..Kam=Q4)", group=grp_qbox)
 show_qt_lbl    = input.bool(true,  "Tampilkan Label Q1-Q4 di Kotak Quarter", group=grp_qbox)
 show_q_hl      = input.bool(true,  "Garis Horizontal PQ H / PQ L di Chart Utama (SSMT)", group=grp_qbox)
-q_hl_cycle     = input.string("90m", "Siklus Garis PQ H / PQ L (Chart Utama)", options=["90m", "Daily (6H)", "1H", "4H"], group=grp_qbox)
+q_hl_cycle     = input.string("90m", "Siklus Garis PQ H / PQ L (Chart Utama)", options=["90m", "Daily (6H)", "1H", "4H", "15m"], group=grp_qbox)
 
 grp_ontrack = "14. Anotasi On-Track & Anti-Hapus"
 min_annot_bars        = input.int(500, "Minimal Bar ke Belakang (Anotasi On-Track)", minval=50, maxval=3000, step=50, group=grp_ontrack)
@@ -258,7 +259,7 @@ int    cur_tf_sec     = timeframe.in_seconds()
 bool   valid_tf       = cur_tf_sec >= 60 and cur_tf_sec <= 900
 int    irl_tf_sec     = irl_tf_in == "Daily" ? 86400 : (irl_tf_in == "4H" ? 14400 : (irl_tf_in == "H1" ? 3600 : 900))
 bool   show_irl_tf_ok = cur_tf_sec <= irl_tf_sec
-int    q_hl_sec       = q_hl_cycle == "Daily (6H)" ? 21600 : (q_hl_cycle == "4H" ? 14400 : (q_hl_cycle == "90m" ? 5400 : 3600))
+int    q_hl_sec       = q_hl_cycle == "Daily (6H)" ? 21600 : (q_hl_cycle == "4H" ? 14400 : (q_hl_cycle == "90m" ? 5400 : (q_hl_cycle == "15m" ? 900 : 3600)))
 int    bar_ms       = math.max(cur_tf_sec * 1000, 60000)
 int    chart_tc     = na(time_close) ? (time + cur_tf_sec * 1000) : time_close
 var int first_bar_t = time
@@ -941,44 +942,49 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
 var TriadCycle st_4h  = f_new_triad()
 var TriadCycle st_1h  = f_new_triad()
 var TriadCycle st_90m = f_new_triad()
+var TriadCycle st_15m = f_new_triad()
 
 f_resolve_smt_overlap(bool is_bull) =>
-    SmtSide sd4 = is_bull ? st_4h.bull  : st_4h.bear
-    SmtSide sd1 = is_bull ? st_1h.bull  : st_1h.bear
-    SmtSide sd9 = is_bull ? st_90m.bull : st_90m.bear
-    bool  a4 = sd4.active and not na(sd4.lb)
-    bool  a1 = sd1.active and not na(sd1.lb)
-    bool  a9 = sd9.active and not na(sd9.lb)
-    int   t4 = is_bull ? st_4h.cq_l0_t  : st_4h.cq_h0_t
-    int   t1 = is_bull ? st_1h.cq_l0_t  : st_1h.cq_h0_t
-    int   t9 = is_bull ? st_90m.cq_l0_t : st_90m.cq_h0_t
-    float p4 = is_bull ? st_4h.cq_l0    : st_4h.cq_h0
-    float p1 = is_bull ? st_1h.cq_l0    : st_1h.cq_h0
-    float p9 = is_bull ? st_90m.cq_l0   : st_90m.cq_h0
+    array<SmtSide> sds = array.from(is_bull ? st_4h.bull : st_4h.bear, is_bull ? st_1h.bull : st_1h.bear, is_bull ? st_90m.bull : st_90m.bear, is_bull ? st_15m.bull : st_15m.bear)
+    array<int>     ts  = array.from(is_bull ? st_4h.cq_l0_t : st_4h.cq_h0_t, is_bull ? st_1h.cq_l0_t : st_1h.cq_h0_t, is_bull ? st_90m.cq_l0_t : st_90m.cq_h0_t, is_bull ? st_15m.cq_l0_t : st_15m.cq_h0_t)
+    array<float>   ps  = array.from(is_bull ? st_4h.cq_l0   : st_4h.cq_h0,   is_bull ? st_1h.cq_l0   : st_1h.cq_h0,   is_bull ? st_90m.cq_l0   : st_90m.cq_h0,   is_bull ? st_15m.cq_l0   : st_15m.cq_h0)
+    array<bool>    act = array.new<bool>(4, false)
 
-    int   t_tol = 3 * bar_ms
-    float p_tol = atr_eff * 0.45
-    bool  c41   = a4 and a1 and math.abs(t4 - t1) <= t_tol and math.abs(p4 - p1) <= p_tol
-    bool  c49   = a4 and a9 and math.abs(t4 - t9) <= t_tol and math.abs(p4 - p9) <= p_tol
-    bool  c19   = a1 and a9 and math.abs(t1 - t9) <= t_tol and math.abs(p1 - p9) <= p_tol
-
+    int    t_tol = 3 * bar_ms
+    float  p_tol = atr_eff * 0.45
+    float  tiny  = is_bull ? (-atr_eff * 0.22) : (atr_eff * 0.22)
     string s_ctr = is_bull ? label.style_label_up          : label.style_label_down
     string s_lft = is_bull ? label.style_label_upper_right : label.style_label_lower_right
     string s_rgt = is_bull ? label.style_label_upper_left  : label.style_label_lower_left
 
-    array<SmtSide> sds = array.from(sd4, sd1, sd9)
-    array<int>     ts  = array.from(t4, t1, t9)
-    array<float>   ps  = array.from(p4, p1, p9)
-    for i = 0 to 2
+    for i = 0 to 3
         SmtSide s = sds.get(i)
-        if s.active and not na(s.lb)
+        bool ok = s.active and not na(s.lb)
+        act.set(i, ok)
+        if ok
             label.set_xy(s.lb, ts.get(i), ps.get(i)), label.set_style(s.lb, s_ctr)
 
-    if c41 or c49 or c19
-        label.set_style(c41 or c49 ? sd4.lb : sd1.lb, s_lft)
-        label.set_style(c41 ? (c49 and c19 ? sd9.lb : sd1.lb) : sd9.lb, s_rgt)
-        if c41 and c49 and c19
-            label.set_xy(sd1.lb, t1, p1 + (is_bull ? (-atr_eff * 0.22) : (atr_eff * 0.22))), label.set_style(sd1.lb, s_ctr)
+    for i = 0 to 3
+        if act.get(i)
+            int  slot = 0
+            bool peer = false
+            int   ti  = ts.get(i)
+            float pi  = ps.get(i)
+            for j = 0 to 3
+                if j != i and act.get(j) and math.abs(ti - ts.get(j)) <= t_tol and math.abs(pi - ps.get(j)) <= p_tol
+                    peer := true
+                    if j < i
+                        slot += 1
+            if peer
+                SmtSide s = sds.get(i)
+                if slot == 0
+                    label.set_style(s.lb, s_lft)
+                else if slot == 1
+                    label.set_style(s.lb, s_rgt)
+                else if slot == 2
+                    label.set_xy(s.lb, ti, pi + tiny), label.set_style(s.lb, s_ctr)
+                else
+                    label.set_xy(s.lb, ti, pi + tiny), label.set_style(s.lb, s_rgt)
     true
 
 get_smt_confluence(bool is_bull) =>
@@ -986,10 +992,10 @@ get_smt_confluence(bool is_bull) =>
     bool   is_conf = false
     if smt_mode != "Off"
         for pass = 0 to 1
-            for ti = 0 to 2
+            for ti = 0 to 3
                 if not is_conf
-                    TriadCycle st  = ti == 0 ? st_4h : (ti == 1 ? st_1h : st_90m)
-                    string     tag = ti == 0 ? " (4H)" : (ti == 1 ? " (1H)" : " (90m)")
+                    TriadCycle st  = ti == 0 ? st_4h : (ti == 1 ? st_1h : (ti == 2 ? st_90m : st_15m))
+                    string     tag = ti == 0 ? " (4H)" : (ti == 1 ? " (1H)" : (ti == 2 ? " (90m)" : " (15m)"))
                     SmtSide    sd  = is_bull ? st.bull : st.bear
                     if pass == 0 and sd.confirmed
                         res := sd.status + tag, is_conf := true
@@ -2131,7 +2137,7 @@ f_qt_row_step(QtRow r, bool en, int key, string txt, color col, float row_top, i
     true
 
 f_qt_hl_step(QtHlState qs, int td_k, int td_m) =>
-    int q_step = q_hl_cycle == "Daily (6H)" ? 360 : (q_hl_cycle == "1H" ? 60 : (q_hl_cycle == "4H" ? 240 : 90))
+    int q_step = q_hl_cycle == "Daily (6H)" ? 360 : (q_hl_cycle == "1H" ? 60 : (q_hl_cycle == "4H" ? 240 : (q_hl_cycle == "15m" ? 15 : 90)))
     int q_key  = td_k * 100 + int(math.floor(td_m / q_step))
     if q_key != qs.prev_k
         if not na(qs.cur_h)
@@ -2166,6 +2172,7 @@ var int   prev_bar_t      = na
 var int   prev_key_4h     = -1
 var int   prev_key_1h     = -1
 var int   prev_key_90m    = -1
+var int   prev_key_15m    = -1
 var int   last_bull_erl_t = na
 var int   last_bear_erl_t = na
 var int   last_bull_irl_t = na
@@ -2219,7 +2226,7 @@ if in_warm_win
         td_key += 1
     prev_td_min := td_min, prev_bar_t := time
 
-    int q_step_now = q_hl_cycle == "Daily (6H)" ? 360 : (q_hl_cycle == "1H" ? 60 : (q_hl_cycle == "4H" ? 240 : 90))
+    int q_step_now = q_hl_cycle == "Daily (6H)" ? 360 : (q_hl_cycle == "1H" ? 60 : (q_hl_cycle == "4H" ? 240 : (q_hl_cycle == "15m" ? 15 : 90)))
     int q_mod_now  = q_hl_cycle == "4H" ? 6 : 4
     cur_q_num := (int(math.floor(td_min / q_step_now)) % q_mod_now) + 1
     if in_annot_win
@@ -2287,10 +2294,12 @@ if in_warm_win
     int  key_4h  = td_key * 10  + int(math.floor(td_min / 240))
     int  key_1h  = td_key * 100 + int(math.floor(td_min / 60))
     int  key_90m = td_key * 100 + int(math.floor(td_min / 90))
+    int  key_15m = td_key * 100 + int(math.floor(td_min / 15))
     bool is_new_4h  = prev_key_4h  != -1 and key_4h  != prev_key_4h
     bool is_new_1h  = prev_key_1h  != -1 and key_1h  != prev_key_1h
     bool is_new_90m = prev_key_90m != -1 and key_90m != prev_key_90m
-    prev_key_4h := key_4h, prev_key_1h := key_1h, prev_key_90m := key_90m
+    bool is_new_15m = prev_key_15m != -1 and key_15m != prev_key_15m
+    prev_key_4h := key_4h, prev_key_1h := key_1h, prev_key_90m := key_90m, prev_key_15m := key_15m
 
     bool c1_sync     = smt_is_chart ? (not na(c1_t) and c1_t == time) : (not na(c1_t) and not na(c1_tc) and time_close == c1_tc)
     bool c2_sync     = smt_is_chart ? (not na(c2_t) and c2_t == time) : (not na(c2_t) and not na(c2_tc) and time_close == c2_tc)
@@ -2316,12 +2325,12 @@ if in_warm_win
 
     bool ub_any = false
     bool us_any = false
-    for smt_i = 0 to 2
-        TriadCycle cur_st  = smt_i == 0 ? st_4h  : (smt_i == 1 ? st_1h : st_90m)
-        bool       smt_en  = smt_i == 0 ? en_smt_4h : (smt_i == 1 ? en_smt_1h : (en_smt_90m and smt_req_tf != "60"))
-        int        cyc_sec = smt_i == 0 ? 14400 : (smt_i == 1 ? 3600 : 5400)
-        bool       is_nw   = smt_i == 0 ? is_new_4h : (smt_i == 1 ? is_new_1h : is_new_90m)
-        string     smt_tag = smt_i == 0 ? "4H" : (smt_i == 1 ? "1H" : "90m")
+    for smt_i = 0 to 3
+        TriadCycle cur_st  = smt_i == 0 ? st_4h  : (smt_i == 1 ? st_1h : (smt_i == 2 ? st_90m : st_15m))
+        bool       smt_en  = smt_i == 0 ? en_smt_4h : (smt_i == 1 ? en_smt_1h : (smt_i == 2 ? (en_smt_90m and smt_req_tf != "60") : (en_smt_15m and smt_tf_ms <= 900000)))
+        int        cyc_sec = smt_i == 0 ? 14400 : (smt_i == 1 ? 3600 : (smt_i == 2 ? 5400 : 900))
+        bool       is_nw   = smt_i == 0 ? is_new_4h : (smt_i == 1 ? is_new_1h : (smt_i == 2 ? is_new_90m : is_new_15m))
+        string     smt_tag = smt_i == 0 ? "4H" : (smt_i == 1 ? "1H" : (smt_i == 2 ? "90m" : "15m"))
         [ub_i, us_i] = cur_st.update_triad(smt_en, cyc_sec, is_nw, smt_tag, is_triad_mode, c1_sync, c2_sync, c1_t, c2_t, src0_h, src0_l, src1_h, src1_l, src2_h, src2_l, s0_o, close, s0_h, s0_l, c1_o, c1_c, c1_h, c1_l, c2_o, c2_c, c2_h, c2_l, smt_vis_ok, draw_b_smt, draw_s_smt, smt_hist_lns, smt_hist_lbs)
         ub_any := ub_any or ub_i, us_any := us_any or us_i
 
