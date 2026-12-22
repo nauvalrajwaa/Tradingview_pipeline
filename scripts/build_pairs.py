@@ -26,6 +26,7 @@ COMPONENT_SPECS: tuple[tuple[str, Path, str, str], ...] = (
     ("trigger_single_v66", Path("core/trigger_position_v66.pine"), "indicators/01_trigger_single_{pair}_v66.pine", "2A.Trigger-Single-v6.6"),
     ("trigger_mtf", Path("core/mtf_trigger.pine"), "indicators/02_trigger_mtf_{pair}.pine", "2B.Trigger-MTF"),
     ("trigger_mtf_v11", Path("core/mtf_trigger_v11.pine"), "indicators/02_trigger_mtf_{pair}_v11.pine", "2B.Trigger-MTF-v1.1"),
+    ("ict_map_mtf_v10", Path("core/ict_map_mtf_v10.pine"), "maps/01_ict_map_mtf_{pair}_v10.pine", "2C.ICT-Map-MTF-v1.0"),
     ("backtest_single", Path("core/backtest_lite.pine"), "strategies/01_backtest_single_{pair}.pine", "3A.Backtest-Single"),
     ("backtest_mtf", Path("core/mtf_backtest.pine"), "strategies/02_backtest_mtf_{pair}.pine", "3B.Backtest-MTF"),
 )
@@ -45,6 +46,11 @@ MTF_TRIGGER_V11_PAIR_META: dict[str, tuple[str, str]] = {
     "nasdaq": ("NQ.M11", "[NQ] Funded MTF Trigger v1.1: ICT M15>M5>M3 + GxT SMT + QBox"),
 }
 
+ICT_MAP_MTF_V10_PAIR_META: dict[str, tuple[str, str]] = {
+    "xauusd": ("XAU.Map10", "[XAU] ICT Map Annotator v1.0: MTF + H1/H4 CE + SMT + QBox"),
+    "nasdaq": ("NQ.Map10", "[NQ] ICT Map Annotator v1.0: MTF + H1/H4 CE + SMT + QBox"),
+}
+
 GATEKEEPER_ONLY_KEYS: tuple[str, ...] = (
     "gate_mode",
     "adr_mode",
@@ -54,6 +60,26 @@ GATEKEEPER_ONLY_KEYS: tuple[str, ...] = (
     "sd_asia_min_adr",
     "avoid_fri_pm",
     "fri_pm_hour",
+)
+
+ENTRY_EXEC_ONLY_KEYS: tuple[str, ...] = (
+    "fvg_entry_lvl",
+    "sl_buf_mode",
+    "sl_buf_val",
+    "min_sl_atr",
+    "min_sl_action",
+    "min_sl_pct",
+    "max_sl_atr",
+    "be_offset_atr",
+    "protect_active",
+    "sess_exp_limit",
+    "dol_obs_mode",
+    "max_tp1_rr",
+    "max_tp2_rr",
+    "cap_tp_adr",
+    "extend_bars",
+    "conf_ent_buf_mode",
+    "conf_ent_buf_val",
 )
 
 BACKTEST_PAIR_META: dict[str, tuple[str, str, float, int]] = {
@@ -130,6 +156,20 @@ def build_mtf_trigger_v11_preset(preset: dict[str, Any], pair: str) -> dict[str,
         "{tag}.M11",
         "[{tag}] Funded MTF Trigger v1.1: ICT M15>M5>M3 + GxT SMT + QBox",
     )
+
+
+def build_ict_map_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]:
+    """Derive `ict_map_mtf_v10` pure map preset values without Gatekeeper or entry/SL/TP keys."""
+    map_preset = _build_indicator_preset_with_meta(
+        preset,
+        pair,
+        ICT_MAP_MTF_V10_PAIR_META,
+        "{tag}.Map10",
+        "[{tag}] ICT Map Annotator v1.0: MTF + H1/H4 CE + SMT + QBox",
+    )
+    for exec_key in ENTRY_EXEC_ONLY_KEYS:
+        map_preset.pop(exec_key, None)
+    return map_preset
 
 
 def build_backtest_preset(
@@ -386,6 +426,8 @@ def build_pair(repo_root: Path, pair: str, components: set[str] | None = None) -
             preset_section = build_mtf_trigger_preset(preset, pair)
         elif section_key == "trigger_mtf_v11":
             preset_section = build_mtf_trigger_v11_preset(preset, pair)
+        elif section_key == "ict_map_mtf_v10":
+            preset_section = build_ict_map_preset(preset, pair)
         elif section_key == "trigger_single":
             preset_section = build_single_trigger_preset(preset)
         elif section_key == "trigger_single_v66":

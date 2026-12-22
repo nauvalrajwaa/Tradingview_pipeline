@@ -21,6 +21,7 @@ ALLOWED_TA_FUNCS: frozenset[str] = frozenset(
         "f_htf_irl_fvg",
         "f_htf_irl_step",
         "f_htf_bias_and_irl",
+        "f_htf_bias_irl_gap",
         "f_daily_bundle",
         "f_htf_daily_bundle",
         "f_track_sess",
@@ -51,6 +52,26 @@ SHARED_SESSION_KEYS: tuple[str, ...] = (
     "en_macros",
 )
 INDICATOR_EXCLUDED_GATE_KEYS: tuple[str, ...] = ("gate_mode",) + SHARED_GATE_KEYS
+MAP_EXCLUDED_EXEC_KEYS: tuple[str, ...] = (
+    "fvg_entry_lvl",
+    "sl_buf_mode",
+    "sl_buf_val",
+    "min_sl_atr",
+    "min_sl_action",
+    "min_sl_pct",
+    "max_sl_atr",
+    "be_offset_atr",
+    "protect_active",
+    "sess_exp_limit",
+    "dol_obs_mode",
+    "max_tp1_rr",
+    "max_tp2_rr",
+    "cap_tp_adr",
+    "extend_bars",
+    "conf_ent_buf_mode",
+    "conf_ent_buf_val",
+)
+MAP_FORBIDDEN_TOKENS: tuple[str, ...] = ("ActivePlan", "TradeProposal", "TradeVis", "◄ ENTRY")
 
 DEPRECATED_V5_RE = re.compile(r"(?<![.\w])(study|security|iff|tostring)\s*\(")
 INVALID_BUILTIN_RE = re.compile(r"(?<![.\w])(dayofyear)\s*\(")
@@ -315,6 +336,7 @@ def check_security_calls(lines: list[str], path: Path) -> list[LintIssue]:
             "f_htf_bias(" in code
             or "f_htf_irl_fvg(" in code
             or "f_htf_bias_and_irl(" in code
+            or "f_htf_bias_irl_gap(" in code
             or "f_daily_bundle(" in code
             or "f_htf_daily_bundle(" in code
         ) and ("barmerge.lookahead_off" in code):
@@ -742,7 +764,9 @@ def lint_pine_file(path: Path) -> list[LintIssue]:
         "trigger_position_v66.pine",
         "mtf_trigger.pine",
         "mtf_trigger_v11.pine",
-    ) or path.parent.name == "indicators"
+        "ict_map_mtf_v10.pine",
+    ) or path.parent.name in ("indicators", "maps")
+    is_map_only = path.name == "ict_map_mtf_v10.pine" or path.parent.name == "maps"
     if is_ind_only:
         issues.extend(check_indicator_overlay_discipline(lines, path))
     for line_no, raw_line in enumerate(lines, start=1):
@@ -751,6 +775,16 @@ def lint_pine_file(path: Path) -> list[LintIssue]:
             issues.append(
                 LintIssue(path, line_no, "Indicator script MUST NOT contain strategy.* calls")
             )
+        if is_map_only:
+            for tok in MAP_FORBIDDEN_TOKENS:
+                if tok in raw_line:
+                    issues.append(
+                        LintIssue(
+                            path,
+                            line_no,
+                            f"Pure map script MUST NOT contain order-plan token {tok!r}",
+                        )
+                    )
         dep_match = DEPRECATED_V5_RE.search(code_no_str)
         if dep_match is not None:
             issues.append(
@@ -841,6 +875,7 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
     trigger_v66_path = pair_dir / "indicators" / f"01_trigger_single_{pair}_v66.pine"
     mtf_trigger_path = pair_dir / "indicators" / f"02_trigger_mtf_{pair}.pine"
     mtf_trigger_v11_path = pair_dir / "indicators" / f"02_trigger_mtf_{pair}_v11.pine"
+    ict_map_v10_path = pair_dir / "maps" / f"01_ict_map_mtf_{pair}_v10.pine"
 
     if pair == "nasdaq":
         for pine_path in sorted(pair_dir.rglob("*.pine")):
@@ -883,6 +918,7 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
     expected_trig_v66_st = {"xauusd": "XAU.Tr66", "nasdaq": "NQ.Tr66"}
     expected_mtf_trig_st = {"xauusd": "XAU.MTF.I", "nasdaq": "NQ.MTF.I"}
     expected_mtf_trig_v11_st = {"xauusd": "XAU.M11", "nasdaq": "NQ.M11"}
+    expected_ict_map_v10_st = {"xauusd": "XAU.Map10", "nasdaq": "NQ.Map10"}
     expected_bt_shorttitles = {"xauusd": "XAU.BT", "nasdaq": "NQ.BT"}
     expected_mtf_shorttitles = {"xauusd": "XAU.MTF", "nasdaq": "NQ.MTF"}
 
@@ -937,12 +973,13 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
                         )
                     )
 
-    for bundle_path, st_map, skip_extend, is_ind_bundle in (
-        (trigger_v66_path, expected_trig_v66_st, False, True),
-        (mtf_trigger_path, expected_mtf_trig_st, False, True),
-        (mtf_trigger_v11_path, expected_mtf_trig_v11_st, False, True),
-        (backtest_path, expected_bt_shorttitles, True, False),
-        (mtf_backtest_path, expected_mtf_shorttitles, True, False),
+    for bundle_path, st_map, skip_extend, is_ind_bundle, is_map_bundle in (
+        (trigger_v66_path, expected_trig_v66_st, False, True, False),
+        (mtf_trigger_path, expected_mtf_trig_st, False, True, False),
+        (mtf_trigger_v11_path, expected_mtf_trig_v11_st, False, True, False),
+        (ict_map_v10_path, expected_ict_map_v10_st, False, True, True),
+        (backtest_path, expected_bt_shorttitles, True, False, False),
+        (mtf_backtest_path, expected_mtf_shorttitles, True, False, False),
     ):
         if not bundle_path.is_file():
             issues.append(LintIssue(bundle_path, None, "Missing generated pair bundle"))
@@ -974,6 +1011,8 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
                     continue
                 if is_ind_bundle and key in INDICATOR_EXCLUDED_GATE_KEYS:
                     continue
+                if is_map_bundle and key in MAP_EXCLUDED_EXEC_KEYS:
+                    continue
                 if key not in bt_inputs:
                     issues.append(
                         LintIssue(
@@ -998,6 +1037,16 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
                                 bundle_path,
                                 None,
                                 f"Indicator bundle MUST NOT contain Gatekeeper input '{gk_key}'",
+                            )
+                        )
+            if is_map_bundle:
+                for ex_key in MAP_EXCLUDED_EXEC_KEYS:
+                    if ex_key in bt_inputs:
+                        issues.append(
+                            LintIssue(
+                                bundle_path,
+                                None,
+                                f"Pure map bundle MUST NOT contain entry/SL/TP input '{ex_key}'",
                             )
                         )
             parity_keys = SHARED_SESSION_KEYS if is_ind_bundle else (SHARED_GATE_KEYS + SHARED_SESSION_KEYS)

@@ -31,6 +31,11 @@ grp_irl = "2. HTF IRL (Gap / FVG Minimal H1) & IRL Tap"
 irl_tf_in      = input.string("H1", "Timeframe HTF IRL (M15 / H1 / 4H / D)", options=["M15", "H1", "4H", "Daily"], group=grp_irl)
 show_htf_irl   = input.bool(true, "Tampilkan Zona HTF IRL Terdekat (1 Bull + 1 Bear)", group=grp_irl)
 show_htf_ifvg  = input.bool(true, "Tampilkan Zona HTF iFVG Terdekat (Inversi IRL)", group=grp_irl)
+show_h1_fvg    = input.bool(true, "Tampilkan GAP (FVG) H1 Permanen", group=grp_irl)
+show_h4_fvg    = input.bool(true, "Tampilkan GAP (FVG) H4 Permanen", group=grp_irl)
+show_htf_ce    = input.bool(true, "Garis Tipis 50% CE pada GAP H1/H4", group=grp_irl)
+ce_ln_w        = input.int(1,     "Tebal Garis 50% CE (Tipis)", minval=1, maxval=2, group=grp_irl)
+max_htf_fvg_vis = input.int(35,   "Maks GAP (FVG) H1/H4 Permanen (Ring-Buffer)", minval=10, maxval=35, step=5, group=grp_irl)
 enable_irl_tap = input.bool(true, "Aktifkan Trigger IRL Tap + Displace -> MSS (Tanpa Sweep)", group=grp_irl)
 cap_irl_tap_a  = input.bool(true, "IRL Tap (Tanpa Sweep) Maksimal Rank A (Rank S Wajib Sweep)", group=grp_irl)
 ext_irl        = input.int(16,   "Jarak Label HTF IRL ke Kanan (Bar)", minval=2, maxval=40, group=grp_irl)
@@ -96,7 +101,7 @@ en_smt_break      = input.bool(true,  "Aktifkan SMT Break Reversal (Triad 2-vs-1
 en_strength_sw    = input.bool(true,  "Aktifkan Strength Switch (SS PSP 2-Bar)", group=grp_smt) // @preset:en_strength_sw
 smt_window        = input.int(12,     "Jendela Confluence SMT (Bar)", minval=3, maxval=50, group=grp_smt)
 show_smt_ln       = input.bool(true,  "Tampilkan Garis SMT di Chart (Ring-Buffer)", group=grp_smt)
-max_smt_vis       = input.int(30,     "Maks Garis SMT di Chart", minval=0, maxval=50, group=grp_smt)
+max_smt_vis       = input.int(30,     "Maks Garis SMT di Chart", minval=0, maxval=40, group=grp_smt)
 rm_inval_smt      = input.bool(false, "Hapus Garis SMT jika Invalid Total", group=grp_smt)
 en_smt_4h         = input.bool(true,  "Aktifkan SMT 4H", group=grp_smt)
 en_smt_1h         = input.bool(true,  "Aktifkan SMT 1H", group=grp_smt)
@@ -191,7 +196,7 @@ q_hl_cycle     = input.string("90m", "Siklus Garis PQ H / PQ L (Chart Utama)", o
 grp_ontrack = "14. Anotasi On-Track & Anti-Hapus"
 min_annot_bars        = input.int(500, "Minimal Bar ke Belakang (Anotasi On-Track)", minval=50, maxval=3000, step=50, group=grp_ontrack)
 max_ontrack_vis       = input.int(120, "Maks Garis/Label Struktur On-Track (Ring-Buffer)", minval=40, maxval=140, step=20, group=grp_ontrack)
-max_sub_vis           = input.int(60,  "Maks Anotasi Sub-TF Mikro (Buffer Terpisah)", minval=20, maxval=80, step=10, group=grp_ontrack)
+max_sub_vis           = input.int(50,  "Maks Anotasi Sub-TF Mikro (Buffer Terpisah)", minval=20, maxval=60, step=10, group=grp_ontrack)
 sync_vis_to_annot_win = input.bool(true, "Ikutkan Order Plan & SMT ke Batas Bar Anotasi", group=grp_ontrack)
 
 // ============================================================================
@@ -436,14 +441,26 @@ f_htf_bias_and_irl(bool en_irl) =>
     [bt, bb, bm, st, sb, sm, bit, bib, bim, sit, sib, sim] = f_htf_irl_step(en_irl, close[1], low[1], high[1], open[2], close[2], high[3], low[3], time[3])
     [b, bt, bb, bm, st, sb, sm, bit, bib, bim, sit, sib, sim]
 
+f_htf_bias_irl_gap(bool en_irl) =>
+    [b, bt, bb, bm, st, sb, sm, bit, bib, bim, sit, sib, sim] = f_htf_bias_and_irl(en_irl)
+    bool  b_new = bar_index >= 3 and low[1] > high[3] and close[2] > open[2]
+    bool  s_new = bar_index >= 3 and high[1] < low[3] and close[2] < open[2]
+    float nb_t  = b_new ? low[1]  : na
+    float nb_b  = b_new ? high[3] : na
+    int   nb_tm = b_new ? time[3] : na
+    float ns_t  = s_new ? low[3]  : na
+    float ns_b  = s_new ? high[1] : na
+    int   ns_tm = s_new ? time[3] : na
+    [b, bt, bb, bm, st, sb, sm, bit, bib, bim, sit, sib, sim, nb_t, nb_b, nb_tm, ns_t, ns_b, ns_tm, close[1]]
+
 f_htf_daily_bundle(bool en_irl, float adr_prev) =>
     [b, bt, bb, bm, st, sb, sm, bit, bib, bim, sit, sib, sim] = f_htf_bias_and_irl(en_irl)
     [high[1], low[1], adr_prev, b, bt, bb, bm, st, sb, sm, bit, bib, bim, sit, sib, sim]
 
 [w_ph_sec, w_pl_sec] = request.security(syminfo.tickerid, "W", [high[1], low[1]], lookahead=barmerge.lookahead_on)
 [d_ph_sec_r, d_pl_sec_r, d_adr_r, bias_d, d_bt, d_bb, d_bm, d_st, d_sb, d_sm, d_bit, d_bib, d_bim, d_sit, d_sib, d_sim] = request.security(syminfo.tickerid, safe_bias_d, f_htf_daily_bundle(irl_tf_in == "Daily", ta.sma(high - low, adr_len)[1]), lookahead=barmerge.lookahead_on)
-[bias_4h, h4_bt, h4_bb, h4_bm, h4_st, h4_sb, h4_sm, h4_bit, h4_bib, h4_bim, h4_sit, h4_sib, h4_sim] = request.security(syminfo.tickerid, safe_bias_4h, f_htf_bias_and_irl(irl_tf_in == "4H"), lookahead=barmerge.lookahead_on)
-[bias_1h, h1_bt, h1_bb, h1_bm, h1_st, h1_sb, h1_sm, h1_bit, h1_bib, h1_bim, h1_sit, h1_sib, h1_sim] = request.security(syminfo.tickerid, safe_bias_1h, f_htf_bias_and_irl(irl_tf_in == "H1"), lookahead=barmerge.lookahead_on)
+[bias_4h, h4_bt, h4_bb, h4_bm, h4_st, h4_sb, h4_sm, h4_bit, h4_bib, h4_bim, h4_sit, h4_sib, h4_sim, h4_nb_t, h4_nb_b, h4_nb_tm, h4_ns_t, h4_ns_b, h4_ns_tm, h4_c1] = request.security(syminfo.tickerid, safe_bias_4h, f_htf_bias_irl_gap(irl_tf_in == "4H"), lookahead=barmerge.lookahead_on)
+[bias_1h, h1_bt, h1_bb, h1_bm, h1_st, h1_sb, h1_sm, h1_bit, h1_bib, h1_bim, h1_sit, h1_sib, h1_sim, h1_nb_t, h1_nb_b, h1_nb_tm, h1_ns_t, h1_ns_b, h1_ns_tm, h1_c1] = request.security(syminfo.tickerid, safe_bias_1h, f_htf_bias_irl_gap(irl_tf_in == "H1"), lookahead=barmerge.lookahead_on)
 
 [htf_bf_top, htf_bf_bot, htf_bf_t, htf_sf_top, htf_sf_bot, htf_sf_t, htf_bi_top, htf_bi_bot, htf_bi_t, htf_si_top, htf_si_bot, htf_si_t] = switch irl_tf_in
     "Daily" => [d_bt, d_bb, d_bm, d_st, d_sb, d_sm, d_bit, d_bib, d_bim, d_sit, d_sib, d_sim]
@@ -1469,6 +1486,159 @@ f_push_ontrack(line ln, label lb, bool is_sub = false) =>
         lns.push(ln), lbs.push(lb)
     true
 
+type HtfGapVis
+    string tf_tag
+    int    tf_sec
+    bool   is_bull
+    float  top
+    float  bot
+    int    t_start
+    int    start_bar
+    bool   mitigated  = false
+    int    mit_t      = na
+    int    end_bar
+    bool   is_ifvg    = false
+    bool   ifvg_mit   = false
+    int    ifvg_end_t = na
+    box    bx         = na
+    line   ln_ce      = na
+    label  lb         = na
+
+type HtfGapTracker
+    int last_h1_bf_t = na
+    int last_h1_sf_t = na
+    int last_h4_bf_t = na
+    int last_h4_sf_t = na
+
+var array<HtfGapVis> htf_gaps = array.new<HtfGapVis>()
+var HtfGapTracker    gap_tr   = HtfGapTracker.new()
+
+f_del_htf_gap(HtfGapVis g) =>
+    if not na(g)
+        if not na(g.bx)
+            box.delete(g.bx), g.bx := na
+        if not na(g.ln_ce)
+            line.delete(g.ln_ce), g.ln_ce := na
+        if not na(g.lb)
+            label.delete(g.lb), g.lb := na
+    true
+
+f_spawn_htf_gap(array<HtfGapVis> gaps, string tf_tag, int tf_sec, bool is_bull, float top_p, float bot_p, int t_st) =>
+    if max_htf_fvg_vis > 0 and not na(top_p) and not na(bot_p) and not na(t_st) and top_p > bot_p
+        gaps.push(HtfGapVis.new(tf_tag = tf_tag, tf_sec = tf_sec, is_bull = is_bull, top = top_p, bot = bot_p, t_start = t_st, start_bar = bar_index, end_bar = bar_index))
+        while gaps.size() > max_htf_fvg_vis
+            int ev_idx = 0
+            for k = 0 to gaps.size() - 1
+                HtfGapVis ck = gaps.get(k)
+                if ck.mitigated and (not show_htf_ifvg or not ck.is_ifvg or ck.ifvg_mit)
+                    ev_idx := k
+                    break
+            f_del_htf_gap(gaps.get(ev_idx))
+            gaps.remove(ev_idx)
+    true
+
+f_update_htf_gaps(array<HtfGapVis> gaps, HtfGapTracker tr, float h1_c, float h1_bt, float h1_bb, int h1_btm, float h1_st, float h1_sb, int h1_stm, float h4_c, float h4_bt, float h4_bb, int h4_btm, float h4_st, float h4_sb, int h4_stm) =>
+    int sz = gaps.size()
+    if sz > 0
+        for i = sz - 1 to 0
+            HtfGapVis rec = gaps.get(i)
+            float htf_c1  = rec.tf_sec == 3600 ? h1_c : h4_c
+            if not na(htf_c1)
+                if not rec.mitigated
+                    rec.end_bar := bar_index
+                    if rec.is_bull ? (htf_c1 < rec.bot) : (htf_c1 > rec.top)
+                        rec.mitigated := true, rec.mit_t := time, rec.end_bar := bar_index
+                        if show_htf_ifvg
+                            rec.is_ifvg := true
+                else if show_htf_ifvg and rec.is_ifvg and not rec.ifvg_mit
+                    rec.end_bar := bar_index
+                    if rec.is_bull ? (htf_c1 > rec.top) : (htf_c1 < rec.bot)
+                        rec.ifvg_mit := true, rec.ifvg_end_t := time, rec.end_bar := bar_index
+            if rec.mitigated and (not show_htf_ifvg or not rec.is_ifvg or rec.ifvg_mit) and (last_bar_index - rec.end_bar) > min_annot_bars
+                f_del_htf_gap(rec)
+                gaps.remove(i)
+
+    if show_h1_fvg and cur_tf_sec <= 3600
+        if not na(h1_btm) and (na(tr.last_h1_bf_t) or h1_btm != tr.last_h1_bf_t)
+            tr.last_h1_bf_t := h1_btm
+            f_spawn_htf_gap(gaps, "H1", 3600, true, h1_bt, h1_bb, h1_btm)
+        if not na(h1_stm) and (na(tr.last_h1_sf_t) or h1_stm != tr.last_h1_sf_t)
+            tr.last_h1_sf_t := h1_stm
+            f_spawn_htf_gap(gaps, "H1", 3600, false, h1_st, h1_sb, h1_stm)
+    if show_h4_fvg and cur_tf_sec <= 14400
+        if not na(h4_btm) and (na(tr.last_h4_bf_t) or h4_btm != tr.last_h4_bf_t)
+            tr.last_h4_bf_t := h4_btm
+            f_spawn_htf_gap(gaps, "H4", 14400, true, h4_bt, h4_bb, h4_btm)
+        if not na(h4_stm) and (na(tr.last_h4_sf_t) or h4_stm != tr.last_h4_sf_t)
+            tr.last_h4_sf_t := h4_stm
+            f_spawn_htf_gap(gaps, "H4", 14400, false, h4_st, h4_sb, h4_stm)
+    true
+
+f_render_htf_gaps(array<HtfGapVis> gaps) =>
+    int sz = gaps.size()
+    if sz > 0
+        for i = sz - 1 to 0
+            HtfGapVis g = gaps.get(i)
+            bool tf_vis = (g.tf_sec == 3600 and show_h1_fvg and cur_tf_sec <= 3600) or (g.tf_sec == 14400 and show_h4_fvg and cur_tf_sec <= 14400)
+            if not tf_vis or (last_bar_index - g.end_bar) > min_annot_bars
+                f_del_htf_gap(g)
+                gaps.remove(i)
+
+    int n_g = gaps.size()
+    if n_g > 0
+        for i = 0 to n_g - 1
+            HtfGapVis rec         = gaps.get(i)
+            bool      is_act_fvg  = not rec.mitigated
+            bool      is_act_ifvg = rec.mitigated and show_htf_ifvg and rec.is_ifvg and not rec.ifvg_mit
+            bool      is_active   = is_act_fvg or is_act_ifvg
+            bool      is_h4       = rec.tf_tag == "H4"
+            float     ce          = (rec.top + rec.bot) * 0.5
+            int       x1          = math.max(rec.t_start, first_bar_t)
+            int       raw_end     = (rec.is_ifvg and rec.ifvg_mit and not na(rec.ifvg_end_t)) ? rec.ifvg_end_t : nz(rec.mit_t, time)
+            int       x2          = is_active ? math.max(time + ext_irl * bar_ms, x1) : math.max(raw_end, x1)
+
+            color  base_c = rec.is_bull ? col_bull : col_bear
+            color  zone_c = base_c
+            string b_tag  = ""
+            if is_act_ifvg
+                [bt_i, ic_i] = f_ifvg_bias_info(not rec.is_bull)
+                b_tag := bt_i, zone_c := ic_i
+
+            int    bg_t   = is_act_ifvg ? 90 : (is_act_fvg ? (is_h4 ? 88 : 92) : (is_h4 ? 93 : 95))
+            int    br_t   = is_active ? (is_act_ifvg ? 45 : (is_h4 ? 45 : 55)) : 65
+            int    bw     = is_h4 ? math.min(core_ln_w, 2) : 1
+            string bsty   = is_act_ifvg ? line.style_dashed : (is_h4 ? line.style_solid : line.style_dotted)
+            color  bg_c   = color.new(zone_c, bg_t)
+            color  br_c   = color.new(zone_c, br_t)
+            color  ce_c   = color.new(zone_c, is_active ? 20 : 40)
+            string ce_sty = is_h4 ? line.style_solid : line.style_dashed
+            color  lb_c   = is_active ? zone_c : color.new(zone_c, 35)
+            string lb_sty = is_active ? label.style_label_left : label.style_label_right
+
+            bool   dir_b  = is_act_ifvg ? (not rec.is_bull) : rec.is_bull
+            string ds_f   = dir_b ? "(+)" : "(-)"
+            string ds_c   = dir_b ? "+" : "-"
+            string lb_txt = is_act_ifvg ? (compact_lbl ? ("iFVG " + rec.tf_tag + ds_c + b_tag) : ("iFVG " + rec.tf_tag + " " + ds_f + b_tag)) : (is_active ? (compact_lbl ? (rec.tf_tag + ds_c + " CE") : ("FVG " + rec.tf_tag + " " + ds_f + " • CE")) : (compact_lbl ? (rec.tf_tag + ds_c) : (rec.tf_tag + " " + ds_f + " ✓")))
+            string tt_txt = (is_act_ifvg ? "iFVG " : "FVG ") + rec.tf_tag + (dir_b ? " Bull (+)" : " Bear (-)") + (is_active ? " [ACTIVE]" : " [MITIGATED]") + "\nTop: " + f_px(rec.top) + "\n50% CE: " + f_px(ce) + "\nBot: " + f_px(rec.bot)
+
+            if na(rec.bx)
+                rec.bx := box.new(x1, rec.top, x2, rec.bot, xloc=xloc.bar_time, bgcolor=bg_c, border_color=br_c, border_width=bw, border_style=bsty, force_overlay=true)
+                if show_htf_ce
+                    rec.ln_ce := line.new(x1, ce, x2, ce, xloc=xloc.bar_time, color=ce_c, width=ce_ln_w, style=ce_sty, force_overlay=true)
+                rec.lb := f_lb(x2, ce, lb_txt, lb_sty, lb_c, tt_txt)
+            else
+                box.set_lefttop(rec.bx, x1, rec.top), box.set_rightbottom(rec.bx, x2, rec.bot)
+                box.set_bgcolor(rec.bx, bg_c), box.set_border_color(rec.bx, br_c), box.set_border_width(rec.bx, bw), box.set_border_style(rec.bx, bsty)
+                if show_htf_ce
+                    if na(rec.ln_ce)
+                        rec.ln_ce := line.new(x1, ce, x2, ce, xloc=xloc.bar_time, color=ce_c, width=ce_ln_w, style=ce_sty, force_overlay=true)
+                    else
+                        line.set_xy1(rec.ln_ce, x1, ce), line.set_xy2(rec.ln_ce, x2, ce), line.set_color(rec.ln_ce, ce_c), line.set_width(rec.ln_ce, ce_ln_w), line.set_style(rec.ln_ce, ce_sty)
+                else if not na(rec.ln_ce)
+                    line.delete(rec.ln_ce), rec.ln_ce := na
+                label.set_xy(rec.lb, x2, ce), label.set_text(rec.lb, lb_txt), label.set_style(rec.lb, lb_sty), label.set_textcolor(rec.lb, lb_c), label.set_tooltip(rec.lb, tt_txt)
+    true
+
 type QtRow
     int        prev_key = -1
     array<box> bxs      = na
@@ -2476,6 +2646,7 @@ if in_warm_win
     bool in_bear_irl_now = not na(htf_sf_top) and not na(htf_sf_bot) and high >= htf_sf_bot and low <= htf_sf_top and close <= htf_sf_top
 
     if barstate.isconfirmed
+        f_update_htf_gaps(htf_gaps, gap_tr, h1_c1, h1_nb_t, h1_nb_b, h1_nb_tm, h1_ns_t, h1_ns_b, h1_ns_tm, h4_c1, h4_nb_t, h4_nb_b, h4_nb_tm, h4_ns_t, h4_ns_b, h4_ns_tm)
         bool hit_pwl = not pwl_sw and not na(w_pl_sec) and low < w_pl_sec
         bool hit_pwh = not pwh_sw and not na(w_ph_sec) and high > w_ph_sec
         bool hit_pdl = not pdl_sw and not na(act_pdl) and low < act_pdl
@@ -2710,11 +2881,13 @@ if barstate.islast or barstate.islastconfirmedhistory
             if not na(lb)
                 label.set_x(lb, end_t)
 
+    f_render_htf_gaps(htf_gaps)
+    bool use_legacy_irl = irl_tf_in == "Daily" or irl_tf_in == "M15"
     for side = 0 to 1
         bool  is_b    = side == 0
-        bool  ok_irl  = show_irl_tf_ok and show_htf_irl and (is_b ? (not na(htf_bf_top) and not na(htf_bf_bot) and not na(htf_bf_t)) : (not na(htf_sf_top) and not na(htf_sf_bot) and not na(htf_sf_t)))
+        bool  ok_irl  = use_legacy_irl and show_irl_tf_ok and show_htf_irl and (is_b ? (not na(htf_bf_top) and not na(htf_bf_bot) and not na(htf_bf_t)) : (not na(htf_sf_top) and not na(htf_sf_bot) and not na(htf_sf_t)))
         [nb1, nl1]    = f_render_htf_zone(ok_irl, is_b ? bx_irl_b : bx_irl_s, is_b ? lb_irl_b : lb_irl_s, is_b ? htf_bf_top : htf_sf_top, is_b ? htf_bf_bot : htf_sf_bot, is_b ? htf_bf_t : htf_sf_t, is_b ? col_bull : col_bear, "IRL " + irl_tf_in + (is_b ? " (+)" : " (-)"), line.style_dotted, 91, 55)
-        bool  ok_ifvg = show_irl_tf_ok and show_htf_ifvg and (is_b ? (not na(htf_bi_top) and not na(htf_bi_bot) and not na(htf_bi_t)) : (not na(htf_si_top) and not na(htf_si_bot) and not na(htf_si_t)))
+        bool  ok_ifvg = use_legacy_irl and show_irl_tf_ok and show_htf_ifvg and (is_b ? (not na(htf_bi_top) and not na(htf_bi_bot) and not na(htf_bi_t)) : (not na(htf_si_top) and not na(htf_si_bot) and not na(htf_si_t)))
         [b_tag, ic]   = f_ifvg_bias_info(is_b)
         [nb2, nl2]    = f_render_htf_zone(ok_ifvg, is_b ? bx_ifvg_b : bx_ifvg_s, is_b ? lb_ifvg_b : lb_ifvg_s, is_b ? htf_bi_top : htf_si_top, is_b ? htf_bi_bot : htf_si_bot, is_b ? htf_bi_t : htf_si_t, ic, compact_lbl ? ("iFVG " + irl_tf_in + (is_b ? "+" : "-") + b_tag) : ("iFVG " + irl_tf_in + (is_b ? " (+)" : " (-)") + b_tag), line.style_dashed, 90, 45)
         if is_b
