@@ -22,10 +22,10 @@ en_sb            = input.bool(true,  "Aktifkan Silver Bullet (03-04, 10-11, 14-1
 sb_scope         = input.string("Ikuti KZ Aktif", "Cakupan Silver Bullet", options=["Ikuti KZ Aktif", "Semua 3 SB (03, 10, 14 NY)"], group=grp_sess)
 en_macros        = input.bool(false, "Aktifkan ICT Macros (09:50, 10:50, 13:50, 15:15 NY)", group=grp_sess)
 use_prev_rth_erl = input.bool(false, "Lacak Prev RTH H/L (09:30-16:00 NY) sebagai ERL", group=grp_sess)
-show_kz_bg       = input.bool(true,  "Tampilkan Shading Background Kill Zone & Macros", group=grp_sess)
-show_sess_erl    = input.bool(true,  "Tampilkan Garis Session ERL (PDH/L, PWH/L, Asia/LDN/NY)", group=grp_sess)
-show_open_0930   = input.bool(true,  "Tampilkan Garis 09:30 NY Open", group=grp_sess)
-show_nwog_ndog   = input.bool(true,  "Tampilkan Garis NWOG & NDOG", group=grp_sess)
+show_kz_bg       = input.bool(false, "Tampilkan Shading Background Kill Zone & Macros (Off agar tidak dobel Compass)", group=grp_sess)
+show_sess_erl    = input.bool(false, "Tampilkan Garis Session ERL PDH/L, PWH/L, Asia/LDN/NY (Off agar tidak dobel Compass)", group=grp_sess)
+show_open_0930   = input.bool(false, "Tampilkan Garis 09:30 NY Open (Off agar tidak dobel Compass)", group=grp_sess)
+show_nwog_ndog   = input.bool(false, "Tampilkan Garis NWOG & NDOG (Off agar tidak dobel Compass)", group=grp_sess)
 
 grp_rule = "1. Filter Arah Anotasi & HTF Bias Alignment"
 dir_mode         = input.string("Auto (Ikuti HTF Bias)", "Filter Arah Anotasi", options=["Auto (Ikuti HTF Bias)", "Both (Semua Arah)", "Manual: BUY Only", "Manual: SELL Only"], group=grp_rule)
@@ -198,6 +198,7 @@ cur_tf_sec = timeframe.in_seconds()
 valid_tf = cur_tf_sec >= 60 and cur_tf_sec <= 900
 irl_tf_sec = irl_tf_in == "Daily" ? 86400 : irl_tf_in == "4H" ? 14400 : irl_tf_in == "H1" ? 3600 : 900
 show_irl_tf_ok = cur_tf_sec <= irl_tf_sec
+h4_tf_ok = (cur_tf_sec > 3600 and cur_tf_sec <= 14400) or (irl_tf_in == "4H" and cur_tf_sec <= 14400)
 q_hl_sec = q_hl_cycle == "Daily (6H)" ? 21600 : q_hl_cycle == "4H" ? 14400 : q_hl_cycle == "90m" ? 5400 : q_hl_cycle == "15m" ? 900 : 3600
 bar_ms = math.max(cur_tf_sec * 1000, 60000)
 chart_tc = na(time_close) ? time + cur_tf_sec * 1000 : time_close
@@ -1295,7 +1296,7 @@ f_update_htf_gaps(array<HtfGapVis> gaps, HtfGapTracker tr, bool new_h1, bool new
             if not na(h1_stm) and (na(tr.last_h1_sf_t) or h1_stm != tr.last_h1_sf_t)
                 tr.last_h1_sf_t := h1_stm
                 f_spawn_htf_gap(gaps, "H1", 3600, false, h1_st, h1_sb, h1_stm)
-        if show_h4_fvg and cur_tf_sec <= 14400
+        if show_h4_fvg and h4_tf_ok
             if not na(h4_btm) and (na(tr.last_h4_bf_t) or h4_btm != tr.last_h4_bf_t)
                 tr.last_h4_bf_t := h4_btm
                 f_spawn_htf_gap(gaps, "H4", 14400, true, h4_bt, h4_bb, h4_btm)
@@ -1309,7 +1310,7 @@ f_render_htf_gaps(array<HtfGapVis> gaps, float min_v_gap) =>
     if sz > 0
         for i = sz - 1 to 0
             HtfGapVis g = gaps.get(i)
-            tf_vis = (g.tf_sec == 3600 and show_h1_fvg and cur_tf_sec <= 3600) or (g.tf_sec == 14400 and show_h4_fvg and cur_tf_sec <= 14400)
+            tf_vis = (g.tf_sec == 3600 and show_h1_fvg and cur_tf_sec <= 3600) or (g.tf_sec == 14400 and show_h4_fvg and h4_tf_ok)
             if not tf_vis or (last_bar_index - g.end_bar) > min_annot_bars
                 f_del_htf_gap(g)
                 gaps.remove(i)
@@ -1393,7 +1394,7 @@ var CrtState crt_h1 = CrtState.new("H1", 3600,  lns = array.new<line>(), lbs = a
 var CrtState crt_h4 = CrtState.new("H4", 14400, lns = array.new<line>(), lbs = array.new<label>())
 
 f_update_crt(CrtState st, bool en, int c_dir, float c_rh, float c_rl, int c_t2, int c_t1, float c_ext, float htf_c1) =>
-    if en and cur_tf_sec <= st.tf_sec and st.last_upd_bar != bar_index
+    if en and (st.tf_sec == 14400 ? h4_tf_ok : cur_tf_sec <= st.tf_sec) and st.last_upd_bar != bar_index
         st.last_upd_bar := bar_index
         is_b = st.dir == 1
         if st.active and not st.done
@@ -1414,7 +1415,7 @@ f_render_crt(CrtState st, bool en) =>
         line.delete(st.lns.pop())
     while st.lbs.size() > 0
         label.delete(st.lbs.pop())
-    if en and cur_tf_sec <= st.tf_sec and st.active and (last_bar_index - st.end_bar) <= min_annot_bars
+    if en and (st.tf_sec == 14400 ? h4_tf_ok : cur_tf_sec <= st.tf_sec) and st.active and (last_bar_index - st.end_bar) <= min_annot_bars
         is_h4 = st.tf_sec == 14400
         is_b = st.dir == 1
         c_col = is_b ? col_bull : col_bear
