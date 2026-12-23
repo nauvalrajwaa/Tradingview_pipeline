@@ -228,6 +228,7 @@ f_bx_upd(box bx, int x1, float t, int x2, float b, color bg, color br, int bw, s
 f_lb_upd(label lb, int x, float y, string t, string st, color c, string tt = "") =>
     label.set_xy(lb, x, y), label.set_text(lb, t), label.set_style(lb, st), label.set_textcolor(lb, c), label.set_tooltip(lb, tt)
 
+var int first_bar_t = time
 f_ct(int t_v) =>
     math.max(t_v, first_bar_t)
 
@@ -284,7 +285,6 @@ show_irl_tf_ok = cur_tf_sec <= irl_tf_sec
 q_hl_sec = q_hl_cycle == "Daily (6H)" ? 21600 : q_hl_cycle == "4H" ? 14400 : q_hl_cycle == "90m" ? 5400 : q_hl_cycle == "15m" ? 900 : 3600
 bar_ms = math.max(cur_tf_sec * 1000, 60000)
 chart_tc = na(time_close) ? time + cur_tf_sec * 1000 : time_close
-var int first_bar_t = time
 
 dist_end = last_bar_index - bar_index
 eff_hist = max_bars_hist == 0 ? 0 : math.max(max_bars_hist, min_annot_bars)

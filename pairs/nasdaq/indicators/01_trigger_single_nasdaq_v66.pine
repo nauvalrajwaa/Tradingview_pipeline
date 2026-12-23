@@ -229,6 +229,7 @@ f_ln_upd(line ln, int x1, float y1, int x2, float y2, color c, int w, string st)
 f_lb_upd(label lb, int x, float y, string t, string st, color c, string tt = "") =>
     label.set_xy(lb, x, y), label.set_text(lb, t), label.set_style(lb, st), label.set_textcolor(lb, c), label.set_tooltip(lb, tt)
 
+var int first_bar_t = time
 f_ct(int t_v) =>
     math.max(t_v, first_bar_t)
 
@@ -326,7 +327,6 @@ float  atr_eff      = use_smooth_atr ? math.max(atr_14, atr_50 * 0.8) : atr_14
 float  min_fvg_gap  = atr_eff * min_fvg_atr
 float  sl_buf       = sl_buf_mode == "ATR Fraction" ? atr_eff * sl_buf_val : (sl_buf_mode == "Points" ? sl_buf_val : sl_buf_val * syminfo.mintick)
 float  eff_sd2      = math.max(sd_tp2, sd_tp1 + 0.25)
-var int first_bar_t = time
 
 // Guard request.security timeframes so we never request < chart TF
 string safe_bias_1h  = timeframe.in_seconds("60")  >= cur_tf_sec ? "60"  : timeframe.period

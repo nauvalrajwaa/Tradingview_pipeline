@@ -4,6 +4,9 @@
 Completed **H1 & H4 CRT (`CRH` / `CRL` + optional 50% Midline + `CRT H1/H4 ▲/▼` badge)** and **`AMDX` / `XAMD` (`Q4 → Q1`) on Bottom Horizontal QT Ribbon (`Weekly`, `Daily 6H`, `90-Min`; `Micro` excluded)** plus a zero-behavior-change **Pine v6 compiled-token & call-site expansion diet** across all 3 active versioned cores (`ict_map_mtf_v10`, `mtf_trigger_v11`, `trigger_position_v66`) and all 6 active XAUUSD/NASDAQ bundles (`16` bundles built, `25/25` `lint_pine.py` clean, hostile `analyst` Pro audit `0` CRITICAL / `0` HIGH, `0` changes to frozen scripts/presets).
 
 ## Log (newest first)
+- 2026-12-23 **Pine v6 `CE10272` Forward Global Ref Fix (`core/{mtf_trigger_v11,trigger_position_v66}.pine`, `scripts/lint_pine.py`)**:
+  - Moved `var int first_bar_t = time` above `f_ct()` in both `core/mtf_trigger_v11.pine` and `core/trigger_position_v66.pine` (eliminating `CE10272: Undeclared identifier "first_bar_t"`).
+  - Added permanent `check_forward_global_refs()` static guard (`CE10272`) to `scripts/lint_pine.py`, rebuilt all 16 pair bundles (`25/25` `lint_pine.py` clean), and verified zero forward variable/function/type references across all 25 Pine Script files.
 - 2026-12-23 **Pine v6 `CE10163` Ternary-Tuple Fix (`core/mtf_trigger_v11.pine`, `scripts/lint_pine.py`)**:
   - Replaced the 3 tuple-returning ternaries in `update_triad()` (`[sw_o, sw_c, sw_e]`, `[hl_o, hl_c, hl_e]`, `[sw_c_chk, sw_pq_chk]`, lines `847/848/858`) with Pine v6-compliant `switch` tuple expressions (eliminating `CE10163: Ternary operations cannot return tuples`).
   - Added permanent `TERNARY_TUPLE_RE` static guard (`CE10163`) to `scripts/lint_pine.py`, rebuilt both `02_trigger_mtf_{xauusd,nasdaq}_v11.pine` bundles (`16/16` built, `25/25` `lint_pine.py` clean), and verified calibrated tokens stayed well below TradingView's `100,256` cap.

@@ -740,6 +740,81 @@ def check_indicator_overlay_discipline(lines: list[str], path: Path) -> list[Lin
     return issues
 
 
+def check_forward_global_refs(lines: list[str], path: Path) -> list[LintIssue]:
+    """Flag global variables referenced inside a function before declaration (CE10272)."""
+    issues: list[LintIssue] = []
+    top_decl: dict[str, int] = {}
+    funcs: list[tuple[str, int, set[str], list[tuple[int, str]]]] = []
+    cur_fn: tuple[str, int, set[str], list[tuple[int, str]]] | None = None
+    skip_kw = frozenset({"if", "for", "while", "switch", "type", "indicator", "strategy"})
+
+    for line_no, raw_line in enumerate(lines, start=1):
+        code = strip_comments_and_strings(raw_line, preserve_strings=False)
+        if not code.strip():
+            continue
+        if not raw_line.startswith((" ", "\t")):
+            cur_fn = None
+            fn_m = re.match(r"^(?:export\s+)?(?:method\s+)?([A-Za-z_]\w*)\s*\(([^)]*)\)\s*=>", code)
+            if fn_m is not None:
+                params: set[str] = set()
+                for part in fn_m.group(2).split(","):
+                    lhs = part.strip().split("=")[0].strip()
+                    toks = re.findall(r"[A-Za-z_]\w*", lhs)
+                    if toks:
+                        params.add(toks[-1])
+                cur_fn = (fn_m.group(1), line_no, params, [])
+                funcs.append(cur_fn)
+                continue
+            var_m = re.match(
+                r"^(?:varip\s+|var\s+)?(?:(?:const|simple|series)\s+)?"
+                r"(?:[A-Za-z_]\w*(?:<[^>]+>)?\s+)?([A-Za-z_]\w*)\s*=(?!=)",
+                code,
+            )
+            if var_m is not None and var_m.group(1) not in skip_kw:
+                top_decl.setdefault(var_m.group(1), line_no)
+            tup_m = re.match(r"^\[([^\]]+)\]\s*=", code)
+            if tup_m is not None:
+                for ident in re.findall(r"[A-Za-z_]\w*", tup_m.group(1)):
+                    top_decl.setdefault(ident, line_no)
+        elif cur_fn is not None:
+            cur_fn[3].append((line_no, code))
+
+    for fn_name, start_line, params, body_lines in funcs:
+        local_vars = set(params)
+        for line_no, bcode in body_lines:
+            stripped = bcode.strip()
+            for loc_m in re.finditer(
+                r"(?:^|,\s*)(?:var\s+)?(?:[A-Za-z_]\w*(?:<[^>]+>)?\s+)?([A-Za-z_]\w*)\s*=(?!=)",
+                stripped,
+            ):
+                local_vars.add(loc_m.group(1))
+            for_m = re.match(r"^for\s+(?:\[([^\]]+)\]|([A-Za-z_]\w*))\s+(?:=|in\b)", stripped)
+            if for_m is not None:
+                for ident in re.findall(r"[A-Za-z_]\w*", for_m.group(1) or for_m.group(2)):
+                    local_vars.add(ident)
+            lt_m = re.match(r"^\[([^\]]+)\]\s*=", stripped)
+            if lt_m is not None:
+                for ident in re.findall(r"[A-Za-z_]\w*", lt_m.group(1)):
+                    local_vars.add(ident)
+            for ref_m in re.finditer(r"(?<![.\w])([A-Za-z_]\w*)(?!\s*\()", bcode):
+                ident = ref_m.group(1)
+                if ident in local_vars:
+                    continue
+                after = bcode[ref_m.end() :].lstrip()
+                if after.startswith("=") and not after.startswith("=="):
+                    continue
+                decl_line = top_decl.get(ident)
+                if decl_line is not None and decl_line > start_line:
+                    issues.append(
+                        LintIssue(
+                            path,
+                            line_no,
+                            f"Forward global ref '{ident}' inside {fn_name}() (declared later at L{decl_line}, CE10272)",
+                        )
+                    )
+    return issues
+
+
 def lint_pine_file(path: Path) -> list[LintIssue]:
     """Run all file-level static checks on a single `.pine` file."""
     issues: list[LintIssue] = []
@@ -757,6 +832,7 @@ def lint_pine_file(path: Path) -> list[LintIssue]:
     issues.extend(check_outer_scalar_mutations(lines, path))
     issues.extend(check_udt_equality(lines, path))
     issues.extend(check_chained_assign_and_forward_calls(lines, path))
+    issues.extend(check_forward_global_refs(lines, path))
     issues.extend(check_multiline_indent(lines, path))
     issues.extend(check_tostring_formats(lines, path))
 
