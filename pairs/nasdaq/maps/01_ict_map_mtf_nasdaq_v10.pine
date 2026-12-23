@@ -1403,7 +1403,7 @@ f_update_crt(CrtState st, bool en, int c_dir, float c_rh, float c_rl, int c_t2, 
             else if not na(htf_c1) and (is_b ? htf_c1 < st.manip_ext : htf_c1 > st.manip_ext)
                 st.done := true, st.end_tag := " ✗", st.end_t := time
         if c_dir != 0 and not na(c_t1) and not na(c_rh) and not na(c_rl) and (na(st.last_t1) or c_t1 != st.last_t1)
-            if st.active and in_annot_win and not na(st.t_manip)
+            if st.active and in_annot_win and not na(st.t_manip) and (last_bar_index - nz(st.end_bar, bar_index)) <= min_annot_bars
                 pa = is_b ? "▲" : "▼"
                 f_push_ontrack(na, f_lb(math.max(st.t_manip, first_bar_t), st.manip_ext, "CRT " + st.tf_tag + " " + pa + st.end_tag, is_b ? label.style_label_up : label.style_label_down, color.new(is_b ? col_bull : col_bear, 25), "CRT " + st.tf_tag + " " + pa + "\nCRH: " + f_px(st.crh) + "\nCRL: " + f_px(st.crl)))
             st.last_t1 := c_t1, st.active := true, st.dir := c_dir, st.crh := c_rh, st.crl := c_rl, st.manip_ext := c_ext, st.t_range := c_t2, st.t_manip := c_t1, st.done := false, st.end_tag := "", st.end_t := na, st.end_bar := bar_index
