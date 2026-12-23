@@ -77,6 +77,7 @@ DEPRECATED_V5_RE = re.compile(r"(?<![.\w])(study|security|iff|tostring)\s*\(")
 INVALID_BUILTIN_RE = re.compile(r"(?<![.\w])(dayofyear)\s*\(")
 NZ_BOOL_RE = re.compile(r"\bnz\s*\([^)]*,\s*(?:true|false)\s*\)")
 NZ_STRING_RE = re.compile(r'\bnz\s*\([^)]*,\s*(?:"[^"]*"|\'[^\']*\')\s*\)')
+TERNARY_TUPLE_RE = re.compile(r"(?:\?|:)\s*\[[^\]]*,")
 SHORTTITLE_RE = re.compile(r'\bshorttitle\s*=\s*"([^"]*)"')
 MAX_SHORTTITLE_LEN = 10
 SECURITY_CALL_RE = re.compile(r"\brequest\.security(?:_lower_tf)?\s*\(")
@@ -809,6 +810,14 @@ def lint_pine_file(path: Path) -> list[LintIssue]:
                     path,
                     line_no,
                     "Pine v6 forbids nz() with bool replacement (CE10123); bool cannot be na",
+                )
+            )
+        if TERNARY_TUPLE_RE.search(code_no_str) is not None:
+            issues.append(
+                LintIssue(
+                    path,
+                    line_no,
+                    "Pine v6 forbids ternary returning tuples (CE10163); use `if` or `switch`",
                 )
             )
         code_with_str = strip_comments_and_strings(raw_line, preserve_strings=True)

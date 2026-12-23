@@ -844,8 +844,14 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                                 sd.ss_hit := true
                         sd.psp_armed := false
                         if not sd.ss_hit
-                            [sw_o, sw_c, sw_e] = swp_idx  == 0 ? [o0, c0, e0] : swp_idx  == 1 ? [o1, c1, e1] : [o2, c2, e2]
-                            [hl_o, hl_c, hl_e] = hold_idx == 0 ? [o0, c0, e0] : hold_idx == 1 ? [o1, c1, e1] : [o2, c2, e2]
+                            [sw_o, sw_c, sw_e] = switch swp_idx
+                                0 => [o0, c0, e0]
+                                1 => [o1, c1, e1]
+                                => [o2, c2, e2]
+                            [hl_o, hl_c, hl_e] = switch hold_idx
+                                0 => [o0, c0, e0]
+                                1 => [o1, c1, e1]
+                                => [o2, c2, e2]
                             if is_bull ? sw_c > sw_o and hl_c < hl_o : sw_c < sw_o and hl_c > hl_o
                                 sd.psp_armed := true, sd.psp_bar := smt_is_chart ? bar_index : time_close, sd.psp_lead_idx := swp_idx, sd.psp_lag_idx := hold_idx, sd.psp_lead_ext := sw_e, sd.psp_lag_ext := hl_e
 
@@ -855,7 +861,10 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                         else if not sd.ss_hit
                             do_inval := true
                     else
-                        [sw_c_chk, sw_pq_chk] = swp_idx == 0 ? [close, pq0] : swp_idx == 1 ? [c1, pq1] : [c2, pq2]
+                        [sw_c_chk, sw_pq_chk] = switch swp_idx
+                            0 => [close, pq0]
+                            1 => [c1, pq1]
+                            => [c2, pq2]
                         if n_sw == 1 and (is_bull ? sw_c_chk < sw_pq_chk : sw_c_chk > sw_pq_chk)
                             sd.deep_hit := true
                         is_manip = not sd.deep_hit and (is_bull ? sw_c_chk >= sw_pq_chk : sw_c_chk <= sw_pq_chk)
