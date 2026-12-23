@@ -1220,6 +1220,7 @@ type HtfGapTracker
     int last_h1_sf_t = na
     int last_h4_bf_t = na
     int last_h4_sf_t = na
+    int last_upd_bar = -1
 
 var array<HtfGapVis> htf_gaps = array.new<HtfGapVis>()
 var HtfGapTracker    gap_tr   = HtfGapTracker.new()
@@ -1249,49 +1250,51 @@ f_spawn_htf_gap(array<HtfGapVis> gaps, string tf_tag, int tf_sec, bool is_bull, 
     true
 
 f_update_htf_gaps(array<HtfGapVis> gaps, HtfGapTracker tr, bool new_h1, bool new_h4, float h1_c, float h1_bt, float h1_bb, int h1_btm, float h1_st, float h1_sb, int h1_stm, float h4_c, float h4_bt, float h4_bb, int h4_btm, float h4_st, float h4_sb, int h4_stm) =>
-    int sz = gaps.size()
-    if sz > 0
-        for i = sz - 1 to 0
-            HtfGapVis rec = gaps.get(i)
-            float htf_c1  = rec.tf_sec == 3600 ? h1_c : h4_c
-            if not na(htf_c1)
-                if not rec.mitigated
-                    rec.end_bar := bar_index
-                    if rec.is_bull ? (htf_c1 < rec.bot) : (htf_c1 > rec.top)
-                        rec.mitigated := true, rec.mit_t := time, rec.end_bar := bar_index
-                        if show_htf_ifvg
-                            rec.is_ifvg := true, rec.ifvg_bars := 0, rec.ifvg_fast_fail := false
-                else if show_htf_ifvg and rec.is_ifvg and not rec.ifvg_mit
-                    rec.end_bar := bar_index
-                    bool htf_step = rec.tf_sec == 3600 ? new_h1 : new_h4
-                    if htf_step
-                        rec.ifvg_bars += 1
-                    if rec.is_bull ? (htf_c1 > rec.top) : (htf_c1 < rec.bot)
-                        rec.ifvg_mit := true, rec.ifvg_end_t := time, rec.end_bar := bar_index
-                        rec.ifvg_fast_fail := rec.ifvg_bars <= ifvg_fast_fail_bars
-                        bool do_del_ifvg = ifvg_fail_mode == "Hapus Otomatis (Selalu)" or (ifvg_fail_mode == "Hapus Jika Gagal Cepat" and rec.ifvg_fast_fail)
-                        if do_del_ifvg
-                            f_del_htf_gap(rec)
-                            gaps.remove(i)
-                            continue
-            if rec.mitigated and (not show_htf_ifvg or not rec.is_ifvg or rec.ifvg_mit) and (last_bar_index - rec.end_bar) > min_annot_bars
-                f_del_htf_gap(rec)
-                gaps.remove(i)
+    if tr.last_upd_bar != bar_index
+        tr.last_upd_bar := bar_index
+        int sz = gaps.size()
+        if sz > 0
+            for i = sz - 1 to 0
+                HtfGapVis rec = gaps.get(i)
+                float htf_c1  = rec.tf_sec == 3600 ? h1_c : h4_c
+                if not na(htf_c1)
+                    if not rec.mitigated
+                        rec.end_bar := bar_index
+                        if rec.is_bull ? (htf_c1 < rec.bot) : (htf_c1 > rec.top)
+                            rec.mitigated := true, rec.mit_t := time, rec.end_bar := bar_index
+                            if show_htf_ifvg
+                                rec.is_ifvg := true, rec.ifvg_bars := 0, rec.ifvg_fast_fail := false
+                    else if show_htf_ifvg and rec.is_ifvg and not rec.ifvg_mit
+                        rec.end_bar := bar_index
+                        bool htf_step = rec.tf_sec == 3600 ? new_h1 : new_h4
+                        if htf_step
+                            rec.ifvg_bars += 1
+                        if rec.is_bull ? (htf_c1 > rec.top) : (htf_c1 < rec.bot)
+                            rec.ifvg_mit := true, rec.ifvg_end_t := time, rec.end_bar := bar_index
+                            rec.ifvg_fast_fail := rec.ifvg_bars <= ifvg_fast_fail_bars
+                            bool do_del_ifvg = ifvg_fail_mode == "Hapus Otomatis (Selalu)" or (ifvg_fail_mode == "Hapus Jika Gagal Cepat" and rec.ifvg_fast_fail)
+                            if do_del_ifvg
+                                f_del_htf_gap(rec)
+                                gaps.remove(i)
+                                continue
+                if rec.mitigated and (not show_htf_ifvg or not rec.is_ifvg or rec.ifvg_mit) and (last_bar_index - rec.end_bar) > min_annot_bars
+                    f_del_htf_gap(rec)
+                    gaps.remove(i)
 
-    if show_h1_fvg and cur_tf_sec <= 3600
-        if not na(h1_btm) and (na(tr.last_h1_bf_t) or h1_btm != tr.last_h1_bf_t)
-            tr.last_h1_bf_t := h1_btm
-            f_spawn_htf_gap(gaps, "H1", 3600, true, h1_bt, h1_bb, h1_btm)
-        if not na(h1_stm) and (na(tr.last_h1_sf_t) or h1_stm != tr.last_h1_sf_t)
-            tr.last_h1_sf_t := h1_stm
-            f_spawn_htf_gap(gaps, "H1", 3600, false, h1_st, h1_sb, h1_stm)
-    if show_h4_fvg and cur_tf_sec <= 14400
-        if not na(h4_btm) and (na(tr.last_h4_bf_t) or h4_btm != tr.last_h4_bf_t)
-            tr.last_h4_bf_t := h4_btm
-            f_spawn_htf_gap(gaps, "H4", 14400, true, h4_bt, h4_bb, h4_btm)
-        if not na(h4_stm) and (na(tr.last_h4_sf_t) or h4_stm != tr.last_h4_sf_t)
-            tr.last_h4_sf_t := h4_stm
-            f_spawn_htf_gap(gaps, "H4", 14400, false, h4_st, h4_sb, h4_stm)
+        if show_h1_fvg and cur_tf_sec <= 3600
+            if not na(h1_btm) and (na(tr.last_h1_bf_t) or h1_btm != tr.last_h1_bf_t)
+                tr.last_h1_bf_t := h1_btm
+                f_spawn_htf_gap(gaps, "H1", 3600, true, h1_bt, h1_bb, h1_btm)
+            if not na(h1_stm) and (na(tr.last_h1_sf_t) or h1_stm != tr.last_h1_sf_t)
+                tr.last_h1_sf_t := h1_stm
+                f_spawn_htf_gap(gaps, "H1", 3600, false, h1_st, h1_sb, h1_stm)
+        if show_h4_fvg and cur_tf_sec <= 14400
+            if not na(h4_btm) and (na(tr.last_h4_bf_t) or h4_btm != tr.last_h4_bf_t)
+                tr.last_h4_bf_t := h4_btm
+                f_spawn_htf_gap(gaps, "H4", 14400, true, h4_bt, h4_bb, h4_btm)
+            if not na(h4_stm) and (na(tr.last_h4_sf_t) or h4_stm != tr.last_h4_sf_t)
+                tr.last_h4_sf_t := h4_stm
+                f_spawn_htf_gap(gaps, "H4", 14400, false, h4_st, h4_sb, h4_stm)
     true
 
 f_render_htf_gaps(array<HtfGapVis> gaps, float min_v_gap) =>
@@ -1978,9 +1981,10 @@ if in_warm_win
     bool in_bull_irl_now = not na(htf_bf_top) and not na(htf_bf_bot) and low <= htf_bf_top and high >= htf_bf_bot and close >= htf_bf_bot
     bool in_bear_irl_now = not na(htf_sf_top) and not na(htf_sf_bot) and high >= htf_sf_bot and low <= htf_sf_top and close <= htf_sf_top
 
-    if barstate.isconfirmed
+    if barstate.isconfirmed or barstate.islast
         f_update_htf_gaps(htf_gaps, gap_tr, is_new_h1_bar, is_new_h4_bar, h1_c1, h1_nb_t, h1_nb_b, h1_nb_tm, h1_ns_t, h1_ns_b, h1_ns_tm, h4_c1, h4_nb_t, h4_nb_b, h4_nb_tm, h4_ns_t, h4_ns_b, h4_ns_tm)
 
+    if barstate.isconfirmed
         bool hit_pwl = not pwl_sw and not na(w_pl_sec) and low < w_pl_sec
         bool hit_pwh = not pwh_sw and not na(w_ph_sec) and high > w_ph_sec
         bool hit_pdl = not pdl_sw and not na(act_pdl) and low < act_pdl
