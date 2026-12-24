@@ -156,6 +156,17 @@ show_crt_h4           = input.bool(true, "Tampilkan CRT H4 (CRH / CRL + Tanda)",
 show_crt_mid          = input.bool(true, "Garis Tipis 50% Midline pada CRT H1/H4", group=grp_irl)
 show_qt_amdx          = input.bool(true, "Tampilkan Label AMDX / XAMD di Kotak Quarter (Q4 -> Q1)", group=grp_qbox)
 
+grp_alert = "10. Notifikasi Struktur & Telegram Webhook"
+en_tg_alert      = input.bool(true,  "Aktifkan Alert Struktur (Telegram / Webhook)", group=grp_alert)
+alert_fmt        = input.string("Telegram Direct JSON", "Format Pesan Alert", options=["Telegram Direct JSON", "Teks Rapi (App / Relay)", "Webhook JSON (Bot / WA)"], group=grp_alert)
+tg_chat_id       = input.string("",    "Telegram Chat ID (Direct Webhook)", group=grp_alert)
+al_mss_m5_m15    = input.bool(true,  "Alert MSS (M5 & M15)", group=grp_alert)
+al_tcisd_m5_m15  = input.bool(true,  "Alert tCISD (M5 & M15)", group=grp_alert)
+al_smt_manip_ss  = input.bool(true,  "Alert SMT MANIP & SS ✓ (15m / 90m / 1H / 4H)", group=grp_alert)
+al_ifvg_htf_gap  = input.bool(true,  "Alert iFVG (M5 / M15) Setelah Masuk GAP H1 / H4", group=grp_alert)
+alert_only_kz    = input.bool(false, "Filter Alert: Hanya di Dalam Kill Zone", group=grp_alert)
+alert_follow_dir = input.bool(false, "Filter Alert: Ikuti Filter Arah / Bias HTF", group=grp_alert)
+
 // ============================================================================
 // 2. KONSTANTA, UTILITAS & WINDOW GATING (UNCONDITIONAL SERIES)
 // ============================================================================
@@ -173,6 +184,11 @@ f_px(float p) =>
 
 f_clb(int x, float y, string sh_t, string full_t, string st, color c) =>
     f_lb(x, y, compact_lbl ? sh_t : full_t, st, c, compact_lbl ? full_t : "")
+
+f_push_al(array<string> evs, bool ok, string msg) =>
+    if en_tg_alert and ok and not evs.includes(msg)
+        evs.push(msg)
+    true
 
 f_swp_lbl_txt(string sw_tag, string src, string tf, bool allow_sig) =>
     full_t = src == "IRL" ? "IRL Tap (" + irl_tf_in + ")" : sw_tag + " (" + src + " " + tf + ")" + (allow_sig ? "" : " [CB]")
@@ -419,8 +435,8 @@ f_htf_daily_bundle(bool en_irl) =>
 
 [w_ph_sec, w_pl_sec] = request.security(syminfo.tickerid, "W", [high[1], low[1]], lookahead=barmerge.lookahead_on)
 [d_ph_sec_r, d_pl_sec_r, bias_d, d_bt, d_bb, d_bm, d_st, d_sb, d_sm, d_bit, d_bib, d_bim, d_sit, d_sib, d_sim] = request.security(syminfo.tickerid, safe_bias_d, f_htf_daily_bundle(irl_tf_in == "Daily"), lookahead=barmerge.lookahead_on)
-[bias_4h, h4_bt, h4_bb, h4_bm, h4_st, h4_sb, h4_sm, h4_bit, h4_bib, h4_bim, h4_sit, h4_sib, h4_sim, h4_nb_t, h4_nb_b, h4_nb_tm, h4_ns_t, h4_ns_b, h4_ns_tm, h4_c1, h4_cdir, h4_crh, h4_crl, h4_ct2, h4_ct1, h4_cext] = request.security(syminfo.tickerid, safe_bias_4h, f_htf_bias_irl_gap(irl_tf_in == "4H"), lookahead=barmerge.lookahead_on)
-[bias_1h, h1_bt, h1_bb, h1_bm, h1_st, h1_sb, h1_sm, h1_bit, h1_bib, h1_bim, h1_sit, h1_sib, h1_sim, h1_nb_t, h1_nb_b, h1_nb_tm, h1_ns_t, h1_ns_b, h1_ns_tm, h1_c1, h1_cdir, h1_crh, h1_crl, h1_ct2, h1_ct1, h1_cext] = request.security(syminfo.tickerid, safe_bias_1h, f_htf_bias_irl_gap(irl_tf_in == "H1"), lookahead=barmerge.lookahead_on)
+[bias_4h, h4_bt, h4_bb, h4_bm, h4_st, h4_sb, h4_sm, h4_bit, h4_bib, h4_bim, h4_sit, h4_sib, h4_sim, h4_nb_t, h4_nb_b, h4_nb_tm, h4_ns_t, h4_ns_b, h4_ns_tm, h4_c1, h4_cdir, h4_crh, h4_crl, h4_ct2, h4_ct1, h4_cext] = request.security(syminfo.tickerid, safe_bias_4h, f_htf_bias_irl_gap(irl_tf_in == "4H" or (en_tg_alert and al_ifvg_htf_gap)), lookahead=barmerge.lookahead_on)
+[bias_1h, h1_bt, h1_bb, h1_bm, h1_st, h1_sb, h1_sm, h1_bit, h1_bib, h1_bim, h1_sit, h1_sib, h1_sim, h1_nb_t, h1_nb_b, h1_nb_tm, h1_ns_t, h1_ns_b, h1_ns_tm, h1_c1, h1_cdir, h1_crh, h1_crl, h1_ct2, h1_ct1, h1_cext] = request.security(syminfo.tickerid, safe_bias_1h, f_htf_bias_irl_gap(irl_tf_in == "H1" or (en_tg_alert and al_ifvg_htf_gap)), lookahead=barmerge.lookahead_on)
 
 [htf_bf_top, htf_bf_bot, htf_bf_t, htf_sf_top, htf_sf_bot, htf_sf_t, htf_bi_top, htf_bi_bot, htf_bi_t, htf_si_top, htf_si_bot, htf_si_t] = switch irl_tf_in
     "Daily" => [d_bt, d_bb, d_bm, d_st, d_sb, d_sm, d_bit, d_bib, d_bim, d_sit, d_sib, d_sim]
@@ -502,6 +518,10 @@ allow_bear = switch dir_mode
     "Manual: SELL Only" => true
     "Both (Semua Arah)" => true
     => htf_bias == -1
+
+need_2way_al = en_tg_alert and not alert_follow_dir and (al_mss_m5_m15 or al_tcisd_m5_m15)
+al_dir_b     = not alert_follow_dir or allow_bull
+al_dir_s     = not alert_follow_dir or allow_bear
 
 f_get_session_tags(int ny_min_day, bool in_asia_kz, bool in_ldn_kz, bool in_ny_kz, bool in_ldnc_kz, bool in_nypm_kz, bool in_sb, bool in_macros) =>
     sess_major = ny_min_day >= 1080 or ny_min_day < 120 ? "ASIA" : ny_min_day < 420 ? "LDN" : "NY"
@@ -694,9 +714,12 @@ type SmtSide
     float  psp_lag_ext       = na
     line   ln                = na
     label  lb                = na
+    bool   al_manip_sent     = false
+    bool   al_ss_sent        = false
 
 method reset_cyc(SmtSide this, bool clear_hist, bool clear_draw) =>
     this.active := false, this.confirmed := false, this.status := "", this.deep_hit := false, this.psp_armed := false
+    this.al_manip_sent := false, this.al_ss_sent := false
     if clear_hist
         this.invalid := true, this.last_valid_bar := na, this.last_valid_status := ""
     else
@@ -741,7 +764,7 @@ f_smt_rank_prio(string st) =>
 f_pick3(int idx, float v0, float v1, float v2) =>
     idx == 0 ? v0 : idx == 1 ? v1 : v2
 
-method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, string tag, bool is_triad, bool sync1, bool sync2, int t1, int t2, float h0, float l0, float h1, float l1, float h2, float l2, float o0, float c0, float rh0, float rl0, float o1, float c1, float rh1, float rl1, float o2, float c2, float rh2, float rl2, bool allow_vis, bool draw_bull, bool draw_bear, array<line> hist_lns, array<label> hist_lbs) =>
+method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, string tag, bool is_triad, bool sync1, bool sync2, int t1, int t2, float h0, float l0, float h1, float l1, float h2, float l2, float o0, float c0, float rh0, float rl0, float o1, float c1, float rh1, float rl1, float o2, float c2, float rh2, float rl2, bool allow_vis, bool draw_bull, bool draw_bear, array<line> hist_lns, array<label> hist_lbs, array<string> al_evs, bool al_kz_ok) =>
     upd_bull = false
     upd_bear = false
     is_enabled = enabled and smt_mode != "Off" and cur_tf_sec <= cycle_sec
@@ -879,6 +902,13 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                     sd.active := true, sd.confirmed := sd.status != "CLOSE PROX" and sd.status != ""
                     if sd.confirmed
                         sd.last_valid_bar := bar_index, sd.last_valid_status := sd.status
+                    if en_tg_alert and al_smt_manip_ss and al_kz_ok and (is_bull ? al_dir_b : al_dir_s)
+                        if sd.status == "MANIP" and not sd.al_manip_sent
+                            sd.al_manip_sent := true
+                            f_push_al(al_evs, true, "MANIP " + tag + " " + (is_bull ? "BULL ▲" : "BEAR ▼") + " @ " + f_px(cq0))
+                        if sd.status == "SS ✓" and not sd.al_ss_sent
+                            sd.al_ss_sent := true
+                            f_push_al(al_evs, true, "SS ✓ " + tag + " " + (is_bull ? "BULL ▲" : "BEAR ▼") + " @ " + f_px(cq0))
 
                     if allow_vis
                         status_changed = sd.status != prev_st or sd.confirmed != prev_conf
@@ -1274,8 +1304,19 @@ type HtfGapTracker
     int last_h4_sf_t = na
     int last_upd_bar = -1
 
+type HtfGapTap
+    int   t_h1b   = na
+    float inv_h1b = na
+    int   t_h1s   = na
+    float inv_h1s = na
+    int   t_h4b   = na
+    float inv_h4b = na
+    int   t_h4s   = na
+    float inv_h4s = na
+
 var array<HtfGapVis> htf_gaps = array.new<HtfGapVis>()
 var HtfGapTracker    gap_tr   = HtfGapTracker.new()
+var HtfGapTap        htf_tap  = HtfGapTap.new()
 
 f_del_htf_gap(HtfGapVis g) =>
     if not na(g)
@@ -1613,7 +1654,7 @@ f_attach_sweep_to_pend(TfEngine eng, PendingSetup pend, SweepEvent ev, bool is_b
     pend.cisd_drawn := false, pend.ifvg_drawn := false, pend.mss_drawn := false
     true
 
-f_process_pending_map(TfEngine eng, PendingSetup pend, MapState s, bool is_bull, float bh, float bl, float bc, int bt_open, float piv_mss, int piv_mss_t, bool disp_c, bool fvg_now, array<LtfIfvgTrack> ifvg_tr) =>
+f_process_pending_map(TfEngine eng, PendingSetup pend, MapState s, bool is_bull, float bh, float bl, float bc, int bt_open, float piv_mss, int piv_mss_t, bool disp_c, bool fvg_now, array<LtfIfvgTrack> ifvg_tr, bool allow_draw, array<string> al_evs, bool al_kz_ok) =>
     if pend.active
         eng_atr = eng.atr_eff
         turned_run = is_bull ? bc < pend.sl_raw and (pend.sl_raw - bc) > eng_atr * (run_atr_max * 0.75) : bc > pend.sl_raw and (bc - pend.sl_raw) > eng_atr * (run_atr_max * 0.75)
@@ -1631,14 +1672,16 @@ f_process_pending_map(TfEngine eng, PendingSetup pend, MapState s, bool is_bull,
 
             if not pend.cisd_hit and not na(pend.cisd_open) and eng.idx > pend.cisd_idx and (is_bull ? bc > pend.cisd_open : bc < pend.cisd_open)
                 pend.cisd_hit := true, pend.cisd_hit_t := bt_open
-                if not pend.cisd_drawn and show_conf_lbl and in_annot_win and not na(pend.cisd_t)
+                if allow_draw and not pend.cisd_drawn and show_conf_lbl and in_annot_win and not na(pend.cisd_t)
                     pend.cisd_drawn := true
                     x1_c = math.max(pend.cisd_t, first_bar_t)
                     f_push_ontrack(f_ln(x1_c, pend.cisd_open, math.max(bt_open, x1_c), col_tcisd, line.style_dashed, core_ln_w), f_clb(x1_c, pend.cisd_open, "CISD " + eng.tf_lbl, "tCISD (" + eng.tf_lbl + ")", label.style_label_right, col_tcisd))
                     s.last_struct_txt := "tCISD (" + eng.tf_lbl + ") " + (is_bull ? "▲" : "▼"), s.last_struct_c := col_tcisd
+                if al_tcisd_m5_m15 and (eng.tf_sec == 300 or eng.tf_sec == 900)
+                    f_push_al(al_evs, al_kz_ok and (not alert_follow_dir or allow_draw), "tCISD " + eng.tf_lbl + " " + (is_bull ? "BULL ▲" : "BEAR ▼") + " @ " + f_px(pend.cisd_open) + " (Close " + f_px(bc) + ")")
             if not pend.ifvg_hit and not na(pend.ifvg_lvl) and eng.idx > pend.ifvg_idx and (is_bull ? bc > pend.ifvg_lvl : bc < pend.ifvg_lvl)
                 pend.ifvg_hit := true, pend.ifvg_hit_t := bt_open
-                if not pend.ifvg_drawn and show_conf_lbl and in_annot_win and not na(pend.ifvg_t)
+                if allow_draw and not pend.ifvg_drawn and show_conf_lbl and in_annot_win and not na(pend.ifvg_t)
                     pend.ifvg_drawn := true
                     [i_bt, i_bc] = f_ifvg_bias_info(is_bull)
                     x1_i = math.max(pend.ifvg_t, first_bar_t)
@@ -1654,16 +1697,18 @@ f_process_pending_map(TfEngine eng, PendingSetup pend, MapState s, bool is_bull,
             mss_broke = not na(pend.mss_lvl) and eng.idx > pend.mss_idx and (is_bull ? bc > pend.mss_lvl : bc < pend.mss_lvl)
             mss_disp_ok = not req_mss_disp or disp_c or fvg_now
             if mss_broke and mss_disp_ok
-                if not pend.mss_drawn and show_mss_lbl and in_annot_win and not na(pend.mss_t) and not na(pend.mss_lvl)
+                if allow_draw and not pend.mss_drawn and show_mss_lbl and in_annot_win and not na(pend.mss_t) and not na(pend.mss_lvl)
                     pend.mss_drawn := true
                     m_col = is_bull ? col_mss_b : col_mss_s
                     x1_m = math.max(pend.mss_t, first_bar_t)
                     f_push_ontrack(f_ln(x1_m, pend.mss_lvl, math.max(bt_open, x1_m), m_col, line.style_dashed, core_ln_w), f_clb(x1_m, pend.mss_lvl, "MSS " + eng.tf_lbl, "MSS (" + eng.tf_lbl + ")", label.style_label_right, m_col))
                     s.last_struct_txt := "MSS (" + eng.tf_lbl + ") " + (is_bull ? "▲" : "▼"), s.last_struct_c := m_col
+                if al_mss_m5_m15 and (eng.tf_sec == 300 or eng.tf_sec == 900)
+                    f_push_al(al_evs, al_kz_ok and (not alert_follow_dir or allow_draw), "MSS " + eng.tf_lbl + " " + (is_bull ? "BULL ▲" : "BEAR ▼") + " @ " + f_px(pend.mss_lvl) + " (Close " + f_px(bc) + ")")
                 pend.cancel()
     true
 
-f_validate_cand_uni(CandidateState cand, SweepEvent dst_ev, MapState s, bool is_bull, float bh, float bl, float bc, int cur_idx, int bt_open, int b_end, bool disp_c, bool fvg_now, float cand_atr, int src_tf_sec_v, string src_tf_lbl, bool allow_ot_draw, bool allow_sig, array<LtfIfvgTrack> ifvg_tr) =>
+f_validate_cand_uni(CandidateState cand, SweepEvent dst_ev, MapState s, bool is_bull, float bh, float bl, float bc, int cur_idx, int bt_open, int b_end, bool disp_c, bool fvg_now, float cand_atr, int src_tf_sec_v, string src_tf_lbl, bool allow_ot_draw, bool allow_vis_sig, bool allow_pub_sig, array<LtfIfvgTrack> ifvg_tr) =>
     if cand.act
         cand.ext := is_bull ? math.min(cand.ext, bl) : math.max(cand.ext, bh)
         is_irl_c = cand.src == "IRL"
@@ -1680,7 +1725,7 @@ f_validate_cand_uni(CandidateState cand, SweepEvent dst_ev, MapState s, bool is_
         if valid_trig
             is_ts_any = is_ts_bar or is_ts_2b
             sw_tag = is_irl_c ? "IRL+Disp" : is_ts_bar ? (disp_ok ? "TS+Disp" : "TS") : is_ts_2b ? (disp_ok ? "TS-2B+Disp" : "TS-2B") : "Swp+Disp"
-            sw_c = not allow_sig ? col_warn : is_irl_c ? col_entry : is_ts_any ? col_ts : col_trig
+            sw_c = not allow_vis_sig ? col_warn : is_irl_c ? col_entry : is_ts_any ? col_ts : col_trig
             line   sw_ln       = na
             label  sw_lb       = na
             string sw_disp_txt = ""
@@ -1689,20 +1734,20 @@ f_validate_cand_uni(CandidateState cand, SweepEvent dst_ev, MapState s, bool is_
                 x2_sw = math.max(bt_open, x1_sw)
                 is_sub_ot = cand.src != "ERL" and not is_irl_c and src_tf_sec_v < cur_tf_sec
                 sw_w = is_sub_ot ? 1 : core_ln_w
-                [lb_t, lb_tt]    = f_swp_lbl_txt(sw_tag, cand.src, src_tf_lbl, allow_sig)
+                [lb_t, lb_tt]    = f_swp_lbl_txt(sw_tag, cand.src, src_tf_lbl, allow_vis_sig)
                 sw_disp_txt := lb_t
                 sw_ln := f_ln(x1_sw, cand.lvl, x2_sw, sw_c, line.style_dashed, sw_w)
                 sw_lb := f_lb(x2_sw, cand.lvl, lb_t, is_bull ? label.style_label_down : label.style_label_up, sw_c, compact_lbl ? lb_tt : "")
                 f_push_ontrack(sw_ln, sw_lb, is_sub_ot)
-            if allow_sig or allow_ot_draw
-                s.last_sweep_txt := is_irl_c ? "IRL Tap (" + irl_tf_in + ")" : sw_tag + " (" + cand.src + " " + src_tf_lbl + ")" + (allow_sig ? "" : " [CB]")
+            if allow_vis_sig or allow_ot_draw
+                s.last_sweep_txt := is_irl_c ? "IRL Tap (" + irl_tf_in + ")" : sw_tag + " (" + cand.src + " " + src_tf_lbl + ")" + (allow_vis_sig ? "" : " [CB]")
                 s.last_sweep_c   := sw_c
-            if allow_sig
+            if allow_pub_sig
                 if is_irl_c
                     cand.last_irl_trig := cur_idx
                 f_publish_sweep(dst_ev, s, is_bull, src_tf_sec_v, src_tf_lbl, cand.src, sw_tag, is_ts_any, is_irl_c, disp_ok, cand.lvl, cand.lvl_t, b_end, cand.ext, cand.inv_e)
             if not is_irl_c
-                ev_gid = allow_sig ? dst_ev.gen_id : 0
+                ev_gid = allow_pub_sig ? dst_ev.gen_id : 0
                 f_track_ltf_ifvg(ifvg_tr, cand.src == "ERL" ? -cur_tf_sec : src_tf_sec_v, src_tf_lbl, is_bull, cand.ext, cur_idx, sw_ln, sw_lb, 1, sw_disp_txt, ev_gid)
             cand.reset()
         else if is_run_bad or is_time_x
@@ -1719,7 +1764,7 @@ f_is_strict_pivot(array<float> buf, int c_idx, int left_n, int right_n, bool is_
                 break
     ok
 
-f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, int b_end, bool is_mss_tf, array<SweepEvent> ev_pool, MapState s, array<LtfIfvgTrack> ifvg_tr, array<TfEngine> engs) =>
+f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, int b_end, bool is_mss_tf, array<SweepEvent> ev_pool, MapState s, array<LtfIfvgTrack> ifvg_tr, array<TfEngine> engs, HtfGapTap tap, array<string> al_evs, bool al_kz_ok) =>
     if na(eng.last_bar_t) or bt > eng.last_bar_t
         eng.last_bar_t := bt, eng.idx += 1
 
@@ -1808,9 +1853,10 @@ f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, 
         for di = 0 to 1
             is_b = di == 0
             allow_d = is_b ? allow_bull : allow_bear
+            allow_sig_eff = allow_d or need_2way_al
             CandidateState cand    = is_b ? eng.bc_cand : eng.sc_cand
             SweepEvent     ev_slot = ev_pool.get((is_b ? 0 : 6) + ev_slot_off)
-            if not allow_d and not track_cb_int
+            if not allow_sig_eff and not track_cb_int
                 cand.reset()
             else
                 int_swp = is_b ? int_swp_l  : int_swp_h
@@ -1829,25 +1875,39 @@ f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, 
                             cand.arm(swp_p, swp_t, na, "Int", eng.idx, ext_v, r_open, r_idx)
                         run_v := not did_vi or do_arm
                     if run_v
-                        f_validate_cand_uni(cand, ev_slot, s, is_b, bh, bl, bc, eng.idx, bt, b_end, is_b ? bull_disp_c : bear_disp_c, is_b ? bull_fvg_now : bear_fvg_now, eng.atr_eff, eng.tf_sec, eng.tf_lbl, allow_ot_draw, allow_d, ifvg_tr)
+                        f_validate_cand_uni(cand, ev_slot, s, is_b, bh, bl, bc, eng.idx, bt, b_end, is_b ? bull_disp_c : bear_disp_c, is_b ? bull_fvg_now : bear_fvg_now, eng.atr_eff, eng.tf_sec, eng.tf_lbl, allow_ot_draw and (allow_d or track_cb_int), allow_d, allow_sig_eff, ifvg_tr)
 
         if is_mss_tf
             for di = 0 to 1
                 is_b = di == 0
                 allow_d = is_b ? allow_bull : allow_bear
+                allow_sig_eff = allow_d or need_2way_al
                 PendingSetup pend    = is_b ? eng.b_pend : eng.s_pend
-                if not allow_d
+                if not allow_sig_eff
                     pend.cancel()
                 else
                     SweepEvent best_sw = f_pick_best_sweep_for_tf(ev_pool, is_b, eng.tf_sec, b_end, eng.tf_ms)
                     if not na(best_sw) and (not pend.active or f_sweep_prio(best_sw) > pend.sw_prio)
                         f_attach_sweep_to_pend(eng, pend, best_sw, is_b)
-                f_process_pending_map(eng, pend, s, is_b, bh, bl, bc, bt, is_b ? piv_mss_h : piv_mss_l, piv_mss_t, is_b ? bull_disp_c : bear_disp_c, is_b ? bull_fvg_now : bear_fvg_now, ifvg_tr)
+                f_process_pending_map(eng, pend, s, is_b, bh, bl, bc, bt, is_b ? piv_mss_h : piv_mss_l, piv_mss_t, is_b ? bull_disp_c : bear_disp_c, is_b ? bull_fvg_now : bear_fvg_now, ifvg_tr, allow_d, al_evs, al_kz_ok)
 
         if not na(eng.down_run_open) and not eng.down_run_broken and eng.idx > eng.down_run_idx and bc > eng.down_run_open
             eng.down_run_broken := true
         if not na(eng.up_run_open) and not eng.up_run_broken and eng.idx > eng.up_run_idx and bc < eng.up_run_open
             eng.up_run_broken := true
+        if en_tg_alert and al_ifvg_htf_gap and (eng.tf_sec == 300 or eng.tf_sec == 900) and al_kz_ok
+            if not na(eng.act_bear_fvg_top) and eng.idx > eng.act_bear_fvg_idx and (eng.idx - eng.act_bear_fvg_idx) <= fvg_lookback and bc > eng.act_bear_fvg_top
+                in_h1 = not na(tap.t_h1b)
+                in_h4 = not na(tap.t_h4b)
+                if (in_h1 or in_h4) and al_dir_b
+                    gap_src = in_h1 and in_h4 ? "GAP H1+H4" : in_h4 ? "GAP H4" : "GAP H1"
+                    f_push_al(al_evs, true, "iFVG " + eng.tf_lbl + " BULL ▲ (via " + gap_src + ") @ " + f_px(eng.act_bear_fvg_top) + " (Close " + f_px(bc) + ")")
+            if not na(eng.act_bull_fvg_bot) and eng.idx > eng.act_bull_fvg_idx and (eng.idx - eng.act_bull_fvg_idx) <= fvg_lookback and bc < eng.act_bull_fvg_bot
+                in_h1 = not na(tap.t_h1s)
+                in_h4 = not na(tap.t_h4s)
+                if (in_h1 or in_h4) and al_dir_s
+                    gap_src = in_h1 and in_h4 ? "GAP H1+H4" : in_h4 ? "GAP H4" : "GAP H1"
+                    f_push_al(al_evs, true, "iFVG " + eng.tf_lbl + " BEAR ▼ (via " + gap_src + ") @ " + f_px(eng.act_bull_fvg_bot) + " (Close " + f_px(bc) + ")")
         if not na(eng.act_bear_fvg_top) and bc > eng.act_bear_fvg_top
             eng.act_bear_fvg_top := na
         if not na(eng.act_bull_fvg_bot) and bc < eng.act_bull_fvg_bot
@@ -1857,14 +1917,14 @@ f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, 
         eng.prev1_o := bo, eng.prev1_c := bc, eng.prev1_h := bh, eng.prev1_l := bl, eng.prev1_t := bt, eng.prev_c := bc
     true
 
-f_exec_tf_bucket(TfEngine eng, bool do_feed, bool flush_imm, float bo, float bh, float bl, float bc, int bt, int flush_upto_t, bool is_mss_tf, array<SweepEvent> ev_pool, MapState s, array<LtfIfvgTrack> ifvg_tr, array<TfEngine> engs) =>
+f_exec_tf_bucket(TfEngine eng, bool do_feed, bool flush_imm, float bo, float bh, float bl, float bc, int bt, int flush_upto_t, bool is_mss_tf, array<SweepEvent> ev_pool, MapState s, array<LtfIfvgTrack> ifvg_tr, array<TfEngine> engs, HtfGapTap tap, array<string> al_evs, bool al_kz_ok) =>
     k = do_feed ? int(math.floor(bt / eng.tf_ms)) : 0
     n_pass = do_feed and flush_imm ? 2 : 1
     for pass = 0 to n_pass - 1
         is_pre = do_feed and pass == 0
         do_step = eng.has_open and (is_pre ? k != eng.cur_key : eng.cur_end <= flush_upto_t)
         if do_step
-            f_step_engine_bar(eng, eng.cur_o, eng.cur_h, eng.cur_l, eng.cur_c, eng.cur_open_t, eng.cur_end, is_mss_tf, ev_pool, s, ifvg_tr, engs)
+            f_step_engine_bar(eng, eng.cur_o, eng.cur_h, eng.cur_l, eng.cur_c, eng.cur_open_t, eng.cur_end, is_mss_tf, ev_pool, s, ifvg_tr, engs, tap, al_evs, al_kz_ok)
             eng.has_open := false
         if is_pre
             if not eng.has_open
@@ -1987,6 +2047,8 @@ int    sess_ht         = na
 var ErlSnap erl_snap   = f_new_erl_snap()
 cur_q_num = 1
 color  kz_bg_col       = na
+array<string> al_evs   = array.new<string>()
+al_kz_ok = not alert_only_kz
 
 if in_warm_win
     ny_hr = hour(time, "America/New_York")
@@ -2054,6 +2116,7 @@ if in_warm_win
     in_sb = in_sb_ldn or in_sb_nyam or in_sb_nypm
     in_macros = en_macros and ((ny_min_day >= 590 and ny_min_day < 610) or (ny_min_day >= 650 and ny_min_day < 670) or (ny_min_day >= 830 and ny_min_day < 850) or (ny_min_day >= 915 and ny_min_day < 945))
     in_kz_now      := in_asia_kz or in_ldn_kz or in_ny_kz or in_ldnc_kz or in_nypm_kz or in_sb or in_macros
+    al_kz_ok       := not alert_only_kz or in_kz_now
 
     if show_kz_bg and cur_tf_sec <= 1800
         kz_bg_col := in_macros ? color.new(col_q2, 92) : in_ny_kz ? color.new(col_bull, 94) : in_nypm_kz ? color.new(col_erl, 94) : in_ldn_kz ? color.new(col_q1, 94) : in_asia_kz ? color.new(col_ts, 94) : in_ldnc_kz ? color.new(col_warn, 95) : in_sb ? color.new(col_warn, 95) : na
@@ -2116,7 +2179,7 @@ if in_warm_win
         cyc_sec = smt_i == 0 ? 14400 : smt_i == 1 ? 3600 : smt_i == 2 ? 5400 : 900
         is_nw = smt_i == 0 ? is_new_4h : smt_i == 1 ? is_new_1h : smt_i == 2 ? is_new_90m : is_new_15m
         smt_tag = smt_i == 0 ? "4H" : smt_i == 1 ? "1H" : smt_i == 2 ? "90m" : "15m"
-        [ub_i, us_i] = cur_st.update_triad(smt_en, cyc_sec, is_nw, smt_tag, is_triad_mode, c1_sync, c2_sync, c1_t, c2_t, src0_h, src0_l, src1_h, src1_l, src2_h, src2_l, s0_o, close, s0_h, s0_l, c1_o, c1_c, c1_h, c1_l, c2_o, c2_c, c2_h, c2_l, smt_vis_ok, draw_b_smt, draw_s_smt, smt_hist_lns, smt_hist_lbs)
+        [ub_i, us_i] = cur_st.update_triad(smt_en, cyc_sec, is_nw, smt_tag, is_triad_mode, c1_sync, c2_sync, c1_t, c2_t, src0_h, src0_l, src1_h, src1_l, src2_h, src2_l, s0_o, close, s0_h, s0_l, c1_o, c1_c, c1_h, c1_l, c2_o, c2_c, c2_h, c2_l, smt_vis_ok, draw_b_smt, draw_s_smt, smt_hist_lns, smt_hist_lbs, al_evs, al_kz_ok)
         ub_any := ub_any or ub_i, us_any := us_any or us_i
 
     if smt_vis_ok and (ub_any or us_any)
@@ -2173,6 +2236,24 @@ if in_warm_win
             else
                 erl_hit_h_now := e_hit, erl_h_price := e_p, erl_h_time := e_t
 
+        if en_tg_alert and al_ifvg_htf_gap
+            if not na(h1_bt) and not na(h1_bb) and low <= h1_bt and high >= h1_bb and close >= h1_bb
+                htf_tap.t_h1b := time, htf_tap.inv_h1b := h1_bb
+            else if not na(htf_tap.t_h1b) and (close < htf_tap.inv_h1b or (time - htf_tap.t_h1b) > 3600000)
+                htf_tap.t_h1b := na, htf_tap.inv_h1b := na
+            if not na(h1_st) and not na(h1_sb) and high >= h1_sb and low <= h1_st and close <= h1_st
+                htf_tap.t_h1s := time, htf_tap.inv_h1s := h1_st
+            else if not na(htf_tap.t_h1s) and (close > htf_tap.inv_h1s or (time - htf_tap.t_h1s) > 3600000)
+                htf_tap.t_h1s := na, htf_tap.inv_h1s := na
+            if not na(h4_bt) and not na(h4_bb) and low <= h4_bt and high >= h4_bb and close >= h4_bb
+                htf_tap.t_h4b := time, htf_tap.inv_h4b := h4_bb
+            else if not na(htf_tap.t_h4b) and (close < htf_tap.inv_h4b or (time - htf_tap.t_h4b) > 7200000)
+                htf_tap.t_h4b := na, htf_tap.inv_h4b := na
+            if not na(h4_st) and not na(h4_sb) and high >= h4_sb and low <= h4_st and close <= h4_st
+                htf_tap.t_h4s := time, htf_tap.inv_h4s := h4_st
+            else if not na(htf_tap.t_h4s) and (close > htf_tap.inv_h4s or (time - htf_tap.t_h4s) > 7200000)
+                htf_tap.t_h4s := na, htf_tap.inv_h4s := na
+
     use_mss_15 = en_mss_m15 and cur_tf_sec <= 900
     use_mss_5 = en_mss_m5  and cur_tf_sec <= 300
     use_mss_3 = en_mss_m3  and cur_tf_sec <= 180
@@ -2180,7 +2261,8 @@ if in_warm_win
     for di = 0 to 1
         is_b = di == 0
         allow_d = is_b ? allow_bull : allow_bear
-        if not valid_tf or not allow_d
+        allow_sig_eff = allow_d or need_2way_al
+        if not valid_tf or not allow_sig_eff
             CandidateState c_erl = is_b ? bc_erl_cand : sc_erl_cand
             CandidateState c_irl = is_b ? bc_irl_cand : sc_irl_cand
             if not valid_tf or not track_cb_erl
@@ -2208,7 +2290,8 @@ if in_warm_win
                 for di = 0 to 1
                     is_b = di == 0
                     allow_d = is_b ? allow_bull : allow_bear
-                    if allow_d or track_cb_erl
+                    allow_sig_eff = allow_d or need_2way_al
+                    if allow_sig_eff or track_cb_erl
                         [ext_v, cisd_o, cisd_idx, _rt_c] = f_run_ext(ch_eng, is_b, high, low, close, open)
                         int   cisd_b  = not na(cisd_idx) ? (bar_index - 1) - math.max(ch_eng.idx - cisd_idx, 0) : na
                         erl_hit = is_b ? erl_hit_l_now : erl_hit_h_now
@@ -2231,7 +2314,7 @@ if in_warm_win
                                 if do_arm_e
                                     c_erl.arm(erl_p, erl_t, na, "ERL", bar_index, ext_v, cisd_o, cisd_b)
                                 run_v := not did_val_erl or do_arm_e
-                            else if allow_d
+                            else if allow_sig_eff
                                 in_irl = is_b ? in_bull_irl_now : in_bear_irl_now
                                 float irl_p1  = is_b ? htf_bf_top : htf_sf_bot
                                 float irl_p2  = is_b ? htf_bf_bot : htf_sf_top
@@ -2242,7 +2325,8 @@ if in_warm_win
                             if run_v
                                 CandidateState cand_v = vi == 2 ? c_irl : c_erl
                                 SweepEvent     ev_v   = vi == 2 ? e_irl : e_erl
-                                f_validate_cand_uni(cand_v, ev_v, ms, is_b, high, low, close, bar_index, time, chart_tc, disp_c, fvg_now, atr_eff, cur_tf_sec, tf_lbl, in_annot_win and show_swp_lbl, vi == 2 ? true : allow_d, ltf_ifvg_tr)
+                                ot_ok = in_annot_win and show_swp_lbl and (vi == 2 ? allow_d : (allow_d or track_cb_erl))
+                                f_validate_cand_uni(cand_v, ev_v, ms, is_b, high, low, close, bar_index, time, chart_tc, disp_c, fvg_now, atr_eff, cur_tf_sec, tf_lbl, ot_ok, allow_d, allow_sig_eff, ltf_ifvg_tr)
 
                 if need_ltf and not has_ltf
                     if cur_tf_sec > 60
@@ -2278,7 +2362,7 @@ if in_warm_win
                         if run_tf
                             TfEngine t_eng = tf_i == 0 ? eng_m1  : tf_i == 1 ? eng_m3  : tf_i == 2 ? eng_m5  : eng_m15
                             t_mss = tf_i == 0 ? false   : tf_i == 1 ? use_mss_3 : tf_i == 2 ? use_mss_5 : use_mss_15
-                            f_exec_tf_bucket(t_eng, p_feed, phase == 0 and tf_i == 0, b_o, b_h, b_l, b_c, b_t, b_u, t_mss, ev_pool, ms, ltf_ifvg_tr, mss_engs)
+                            f_exec_tf_bucket(t_eng, p_feed, phase == 0 and tf_i == 0, b_o, b_h, b_l, b_c, b_t, b_u, t_mss, ev_pool, ms, ltf_ifvg_tr, mss_engs, htf_tap, al_evs, al_kz_ok)
 
 // ============================================================================
 // 9. LIVE MAP VISUALS (H1/H4 GAPS, ERL / SESSION LEVELS, QBOX) & 10-ROW PANEL
@@ -2486,3 +2570,32 @@ if barstate.islast or barstate.islastconfirmedhistory
         f_prow(7, "Last Struct",    ms.last_struct_txt, ms.last_struct_c)
         f_prow(8, "SMT Sync",       smt_s,              smt_c)
         f_prow(9, "Quarter (SSMT)", q_stat,             col_entry)
+
+// ============================================================================
+// 10. STRUCTURAL ALERT DISPATCH (TELEGRAM DIRECT / PLAIN TEXT / WEBHOOK JSON)
+// ============================================================================
+f_json_esc(string s) =>
+    str.replace_all(str.replace_all(str.replace_all(na(s) ? "" : s, "\\", "\\\\"), "\"", "\\\""), "\n", "\\n")
+
+if en_tg_alert and barstate.isconfirmed and al_evs.size() > 0
+    bias_s = "4H:" + f_bias_sym(raw_b_4h) + " 1H:" + f_bias_sym(raw_b_1h)
+    sess_al_s = sess_detail_now + (in_kz_now ? " (KZ)" : "")
+    hdr_l = "[" + syminfo.ticker + " " + tf_lbl + "] ICT MAP ALERT"
+    ftr_l = "Bias: " + bias_s + " | Sess: " + sess_al_s + " | Px: " + f_px(close)
+    plain_txt = hdr_l
+    json_txt  = f_json_esc(hdr_l)
+    for i = 0 to al_evs.size() - 1
+        ev_l = "• " + al_evs.get(i)
+        plain_txt += "\n" + ev_l
+        json_txt  += "\\n" + f_json_esc(ev_l)
+    plain_txt += "\n" + ftr_l
+    json_txt  += "\\n" + f_json_esc(ftr_l)
+
+    chat_clean = str.trim(tg_chat_id)
+    payload = if alert_fmt == "Telegram Direct JSON" and str.length(chat_clean) > 0
+        "{\"chat_id\":\"" + f_json_esc(chat_clean) + "\",\"text\":\"" + json_txt + "\"}"
+    else if alert_fmt == "Webhook JSON (Bot / WA)"
+        "{\"ticker\":\"" + f_json_esc(syminfo.ticker) + "\",\"tf\":\"" + f_json_esc(tf_lbl) + "\",\"price\":" + (na(close) ? "null" : f_px(close)) + ",\"bias_4h\":" + str.tostring(raw_b_4h) + ",\"bias_1h\":" + str.tostring(raw_b_1h) + ",\"session\":\"" + f_json_esc(sess_al_s) + "\",\"kz\":" + (in_kz_now ? "true" : "false") + ",\"text\":\"" + json_txt + "\"}"
+    else
+        plain_txt
+    alert(payload, alert.freq_once_per_bar_close)
