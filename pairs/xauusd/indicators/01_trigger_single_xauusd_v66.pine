@@ -45,8 +45,8 @@ cap_irl_tap_a    = input.bool(true, "IRL Tap (Tanpa Sweep) Maksimal Rank A (Rank
 ext_irl          = input.int(16, "Jarak Label HTF IRL ke Kanan (Bar)", minval=2, maxval=40, group=grp_irl)
 
 grp_liq   = "3. Garis Likuiditas Aktif, Turtle Soup & Anti-Run"
-sw_len           = input.int(5,    "Panjang Pivot Internal Liquidity (Bar)", minval=2, maxval=20, group=grp_liq)
-max_int_liq      = input.int(2,    "Jumlah Garis Internal Liquidity Aktif per Sisi", minval=1, maxval=4, group=grp_liq)
+sw_len           = input.int(3,    "Panjang Pivot Internal Liquidity (Bar)", minval=2, maxval=20, group=grp_liq)
+max_int_liq      = input.int(4,    "Jumlah Garis Internal Liquidity Aktif per Sisi", minval=1, maxval=4, group=grp_liq)
 show_int_liq     = input.bool(true, "Tandai Garis Internal Liquidity (Int SSL / Int BSL)", group=grp_liq)
 sty_int_liq      = input.string("Dotted", "Gaya Garis Internal Liquidity", options=["Solid", "Dashed", "Dotted"], group=grp_liq)
 ext_int_liq      = input.int(6,    "Jarak Label Internal Liquidity (Bar)", minval=2, maxval=40, group=grp_liq)
@@ -246,13 +246,13 @@ f_ent_src_tag(string src, float bd) =>
     else
         src
 
-f_ent_live_txt(int pid, bool is_bull, bool is_early, string tf, string src, float buf_d, float px_v, bool wait_fill) =>
+f_ent_live_txt(int pid, bool is_bull, string rank, bool is_early, string tf, string src, float buf_d, float px_v, bool wait_fill) =>
     string id_s  = "#" + str.tostring(pid)
     string dir_s = is_bull ? "▲BUY" : "▼SELL"
     string e_pre = is_early ? "⚡EARLY " : ""
     string tf_s  = compact_lbl ? tf : ("[" + tf + "]")
     string src_t = f_ent_src_tag(src, buf_d)
-    "◄ " + id_s + " " + dir_s + " " + e_pre + tf_s + " (" + src_t + ") " + f_px(px_v) + (wait_fill ? " • WAIT" : " • IN ✓")
+    "◄ " + id_s + " " + dir_s + " [" + rank + "] " + e_pre + tf_s + " (" + src_t + ") " + f_px(px_v) + (wait_fill ? " • WAIT" : " • IN ✓")
 
 f_swp_lbl_txt(string sw_tag, string src, string tf, bool allow_sig) =>
     string full_t = src == "IRL" ? ("IRL Tap (" + irl_tf_in + ")") : (sw_tag + " (" + src + " " + tf + ")" + (allow_sig ? "" : " [CB]"))
@@ -946,6 +946,45 @@ var float act_bull_fvg_bot = na
 var int   act_bull_fvg_t   = na
 var int   act_bull_fvg_bar = na
 
+type QtHlState
+    int   prev_k  = -1
+    int   cur_t0  = na
+    float cur_h   = na
+    float cur_l   = na
+    int   pq_t0   = na
+    float pq_h    = na
+    float pq_l    = na
+    bool  pq_h_sw = false
+    bool  pq_l_sw = false
+    line  hl_h    = na
+    line  hl_l    = na
+    label lb_h    = na
+    label lb_l    = na
+
+var QtHlState qhl = QtHlState.new()
+
+f_qt_hl_step(QtHlState qs, int td_k, int td_m) =>
+    int q_step = q_hl_cycle == "Daily (6H)" ? 360 : (q_hl_cycle == "1H" ? 60 : (q_hl_cycle == "4H" ? 240 : (q_hl_cycle == "15m" ? 15 : 90)))
+    int q_key  = td_k * 100 + int(math.floor(td_m / q_step))
+    if q_key != qs.prev_k
+        if not na(qs.cur_h)
+            qs.pq_h  := qs.cur_h
+            qs.pq_l  := qs.cur_l
+            qs.pq_t0 := qs.cur_t0
+        qs.pq_h_sw := false
+        qs.pq_l_sw := false
+        qs.cur_h  := high
+        qs.cur_l  := low
+        qs.cur_t0 := time
+        qs.prev_k := q_key
+    else
+        qs.cur_h := math.max(qs.cur_h, high)
+        qs.cur_l := math.min(qs.cur_l, low)
+    true
+
+if in_calc_win and cur_tf_sec <= q_hl_sec and barstate.isconfirmed and show_q_hl
+    f_qt_hl_step(qhl, td_key, td_min)
+
 if in_warm_win and barstate.isconfirmed
     bool hit_pwl = not pwl_sw and not na(w_pl_sec) and low < w_pl_sec
     bool hit_pwh = not pwh_sw and not na(w_ph_sec) and high > w_ph_sec
@@ -953,6 +992,8 @@ if in_warm_win and barstate.isconfirmed
     bool hit_pdh = not pdh_sw and not na(act_pdh) and high > act_pdh
     bool hit_mjl = not maj_l_s and not na(maj_l) and low < maj_l
     bool hit_mjh = not maj_h_s and not na(maj_h) and high > maj_h
+    bool hit_pql = show_q_hl and cur_tf_sec <= q_hl_sec and not qhl.pq_l_sw and not na(qhl.pq_l) and low < qhl.pq_l
+    bool hit_pqh = show_q_hl and cur_tf_sec <= q_hl_sec and not qhl.pq_h_sw and not na(qhl.pq_h) and high > qhl.pq_h
 
     if hit_pwl
         pwl_sw := true
@@ -966,6 +1007,8 @@ if in_warm_win and barstate.isconfirmed
         maj_l_s := true
     if hit_mjh
         maj_h_s := true
+    qhl.pq_l_sw := qhl.pq_l_sw or hit_pql
+    qhl.pq_h_sw := qhl.pq_h_sw or hit_pqh
 
     for di = 0 to 1
         bool  is_lo  = di == 0
@@ -977,9 +1020,10 @@ if in_warm_win and barstate.isconfirmed
         bool  hit_ld = is_lo ? ldn_el : ldn_eh
         bool  hit_as = is_lo ? asia_el : asia_eh
         bool  hit_mj = is_lo ? hit_mjl : hit_mjh
-        bool  e_hit  = hit_pw or hit_pd or hit_rt or hit_np or hit_ny or hit_ld or hit_as or hit_mj
-        float e_p    = hit_pw ? (is_lo ? w_pl_sec : w_ph_sec) : hit_pd ? (is_lo ? act_pdl : act_pdh) : hit_rt ? (is_lo ? rth_lp : rth_hp) : hit_np ? (is_lo ? nypm_lp : nypm_hp) : hit_ny ? (is_lo ? ny_lp : ny_hp) : hit_ld ? (is_lo ? ldn_lp : ldn_hp) : hit_as ? (is_lo ? asia_lp : asia_hp) : (is_lo ? maj_l : maj_h)
-        int   e_t    = hit_pw ? w_fb_t : hit_pd ? (is_lo ? act_pdl_t : act_pdh_t) : hit_rt ? (is_lo ? rth_lt : rth_ht) : hit_np ? (is_lo ? nypm_lt : nypm_ht) : hit_ny ? (is_lo ? ny_lt : ny_ht) : hit_ld ? (is_lo ? ldn_lt : ldn_ht) : hit_as ? (is_lo ? asia_lt : asia_ht) : (is_lo ? maj_lt : maj_ht)
+        bool  hit_pq = is_lo ? hit_pql : hit_pqh
+        bool  e_hit  = hit_pw or hit_pd or hit_rt or hit_np or hit_ny or hit_ld or hit_as or hit_mj or hit_pq
+        float e_p    = hit_pw ? (is_lo ? w_pl_sec : w_ph_sec) : hit_pd ? (is_lo ? act_pdl : act_pdh) : hit_rt ? (is_lo ? rth_lp : rth_hp) : hit_np ? (is_lo ? nypm_lp : nypm_hp) : hit_ny ? (is_lo ? ny_lp : ny_hp) : hit_ld ? (is_lo ? ldn_lp : ldn_hp) : hit_as ? (is_lo ? asia_lp : asia_hp) : hit_mj ? (is_lo ? maj_l : maj_h) : (is_lo ? qhl.pq_l : qhl.pq_h)
+        int   e_t    = hit_pw ? w_fb_t : hit_pd ? (is_lo ? act_pdl_t : act_pdh_t) : hit_rt ? (is_lo ? rth_lt : rth_ht) : hit_np ? (is_lo ? nypm_lt : nypm_ht) : hit_ny ? (is_lo ? ny_lt : ny_ht) : hit_ld ? (is_lo ? ldn_lt : ldn_ht) : hit_as ? (is_lo ? asia_lt : asia_ht) : hit_mj ? (is_lo ? maj_lt : maj_ht) : qhl.pq_t0
         if is_lo
             erl_hit_l_now := e_hit, erl_l_price := e_p, erl_l_time := e_t
         else
@@ -1852,37 +1896,27 @@ type LtfIfvgTrack
     int    start_idx
     line   ln
     label  lb
+    int    kind   = 0
+    string tag    = ""
+    int    gen_id = 0
 
 var array<LtfIfvgTrack> ltf_ifvg_tr = array.new<LtfIfvgTrack>()
 
-f_track_ltf_ifvg(array<LtfIfvgTrack> tr, int tf_sec, string tf_l, bool is_bull, float lvl, int st_idx, line ln, label lb) =>
-    tr.push(LtfIfvgTrack.new(tf_sec, tf_l, is_bull, lvl, st_idx, ln, lb))
-    while tr.size() > 20
-        tr.shift()
-    true
-
-f_check_ltf_ifvg_fail(array<LtfIfvgTrack> tr, int tf_sec, float bc, int cur_idx) =>
-    int sz = tr.size()
-    if sz > 0
-        for i = sz - 1 to 0
-            LtfIfvgTrack it = tr.get(i)
-            if it.tf_sec == tf_sec
-                int age = cur_idx - it.start_idx
-                if age > 40
-                    tr.remove(i)
-                else if age >= 1 and (it.is_bull ? (bc < it.lvl) : (bc > it.lvl))
-                    bool do_del = ifvg_fail_mode == "Hapus Otomatis (Selalu)" or (ifvg_fail_mode == "Hapus Jika Gagal Cepat" and age <= ifvg_fast_fail_bars)
-                    if do_del
-                        if not na(it.ln)
-                            line.delete(it.ln)
-                        if not na(it.lb)
-                            label.delete(it.lb)
-                    else
-                        if not na(it.ln)
-                            line.set_color(it.ln, color.new(col_neut, 55))
-                        if not na(it.lb)
-                            label.set_textcolor(it.lb, color.new(col_neut, 45)), label.set_text(it.lb, compact_lbl ? ("x iFVG " + it.tf_lbl) : ("x iFVG (" + it.tf_lbl + ")"))
-                    tr.remove(i)
+f_track_ltf_ifvg(array<LtfIfvgTrack> tr, int tf_sec, string tf_l, bool is_bull, float lvl, int st_idx, line ln, label lb, int kind = 0, string tag = "", int gen_id = 0) =>
+    if not na(ln) or not na(lb) or (kind == 1 and gen_id > 0)
+        int cap = kind == 0 ? 20 : 24
+        int cnt = 0
+        int first_i = -1
+        int sz = tr.size()
+        if sz > 0
+            for i = 0 to sz - 1
+                if tr.get(i).kind == kind
+                    cnt += 1
+                    if first_i == -1
+                        first_i := i
+        if cnt >= cap and first_i >= 0
+            tr.remove(first_i)
+        tr.push(LtfIfvgTrack.new(tf_sec, tf_l, is_bull, lvl, st_idx, ln, lb, kind, tag, gen_id))
     true
 
 type HtfGapVis
@@ -2160,6 +2194,52 @@ method cancel(PendingSetup this) =>
     this.early_fired := false
     true
 
+f_check_ltf_ifvg_fail(array<LtfIfvgTrack> tr, int tf_sec_v, float bc, int cur_idx, bool bear_disp, bool bull_disp, PendingSetup b_p, PendingSetup s_p) =>
+    int sz = tr.size()
+    if sz > 0
+        for i = sz - 1 to 0
+            LtfIfvgTrack it = tr.get(i)
+            if it.tf_sec == tf_sec_v and cur_idx > it.start_idx
+                int age = cur_idx - it.start_idx
+                if it.kind == 0
+                    if age > 40
+                        tr.remove(i)
+                    else if it.is_bull ? (bc < it.lvl) : (bc > it.lvl)
+                        bool do_del = ifvg_fail_mode == "Hapus Otomatis (Selalu)" or (ifvg_fail_mode == "Hapus Jika Gagal Cepat" and age <= ifvg_fast_fail_bars)
+                        if do_del
+                            if not na(it.ln)
+                                line.delete(it.ln)
+                            if not na(it.lb)
+                                label.delete(it.lb)
+                        else
+                            if not na(it.ln)
+                                line.set_color(it.ln, color.new(col_neut, 55))
+                            if not na(it.lb)
+                                label.set_textcolor(it.lb, color.new(col_neut, 45)), label.set_text(it.lb, compact_lbl ? ("x iFVG " + it.tf_lbl) : ("x iFVG (" + it.tf_lbl + ")"))
+                        tr.remove(i)
+                else
+                    bool opp_brk = it.is_bull ? (bc < it.lvl) : (bc > it.lvl)
+                    if opp_brk
+                        bool opp_disp = it.is_bull ? bear_disp : bull_disp
+                        bool do_del = ifvg_fail_mode == "Hapus Otomatis (Selalu)" or (ifvg_fail_mode == "Hapus Jika Gagal Cepat" and (age <= ifvg_fast_fail_bars or opp_disp))
+                        if do_del
+                            if not na(it.ln)
+                                line.delete(it.ln)
+                            if not na(it.lb)
+                                label.delete(it.lb)
+                        else
+                            if not na(it.ln)
+                                line.set_color(it.ln, color.new(col_neut, 55)), line.set_style(it.ln, line.style_dotted)
+                            if not na(it.lb)
+                                label.set_textcolor(it.lb, color.new(col_neut, 45)), label.set_text(it.lb, "x " + it.tag), label.set_tooltip(it.lb, "x " + it.tag + " [INVALID TS]")
+                        PendingSetup pp = it.is_bull ? b_p : s_p
+                        if pp.active and not pp.early_fired and pp.start_bar == it.start_idx
+                            pp.cancel()
+                        tr.remove(i)
+                    else if age > math.max(ifvg_fast_fail_bars * 3, 20)
+                        tr.remove(i)
+    true
+
 type ActivePlan
     bool   exists       = false
     int    plan_id      = 0
@@ -2236,7 +2316,7 @@ method cleanup(ActivePlan this, bool freeze_it, string end_tag, color end_col) =
             for li = 0 to 3
                 label lb = li == 0 ? this.lb_ent : (li == 1 ? this.lb_sl : (li == 2 ? this.lb_tp1 : this.lb_tp2))
                 if not na(lb)
-                    string txt = li == 0 ? (id_s + " " + dir_s + " " + (this.is_early ? "⚡EARLY " : "") + "[" + tf_lbl + "] (" + src_t + ") • " + ent_st) : (li == 1 ? (id_s + " " + ((this.be_moved or str.contains(end_tag, "BE")) ? "BE" : "SL")) : (li == 2 ? (id_s + " " + this.t1_tag) : (id_s + " " + this.t2_tag)))
+                    string txt = li == 0 ? (id_s + " " + dir_s + " [" + this.rank + "] " + (this.is_early ? "⚡EARLY " : "") + "[" + tf_lbl + "] (" + src_t + ") • " + ent_st) : (li == 1 ? (id_s + " " + ((this.be_moved or str.contains(end_tag, "BE")) ? "BE" : "SL")) : (li == 2 ? (id_s + " " + this.t1_tag) : (id_s + " " + this.t2_tag)))
                     label.set_x(lb, time), label.set_style(lb, label.style_label_right), label.set_text(lb, txt)
         bool is_lvl_end = end_tag == "HIT TP2 ✓" or str.contains(end_tag, "SL") or str.contains(end_tag, "BE")
         if in_vis_win and end_tag != "" and not na(this.ln_ent) and (is_lvl_end or na(this.lb_ent))
@@ -2331,9 +2411,9 @@ if in_calc_win and plan.exists and bar_index > plan.bar
             if not na(plan.lb_sig)
                 label.set_text(plan.lb_sig, plan.sig_base_txt + " | IN ✓")
             if not na(plan.lb_ent)
-                label.set_text(plan.lb_ent, f_ent_live_txt(plan.plan_id, plan.is_bull, plan.is_early, tf_lbl, plan.ent_src, plan.ent_buf_d, plan.entry, false))
+                label.set_text(plan.lb_ent, f_ent_live_txt(plan.plan_id, plan.is_bull, plan.rank, plan.is_early, tf_lbl, plan.ent_src, plan.ent_buf_d, plan.entry, false))
             if in_vis_win and not (keep_hist and bt_compact_hist and not barstate.islast) and na(plan.lb_in) and not na(plan.ln_ent)
-                plan.lb_in := f_lb(time, plan.entry, "#" + str.tostring(plan.plan_id) + " " + (plan.is_bull ? "▲" : "▼") + " IN ✓ " + (plan.is_early ? "⚡EARLY " : "") + "[" + tf_lbl + "]", plan.is_bull ? label.style_label_up : label.style_label_down, col_entry)
+                plan.lb_in := f_lb(time, plan.entry, "#" + str.tostring(plan.plan_id) + " " + (plan.is_bull ? "▲" : "▼") + " [" + plan.rank + "] IN ✓ " + (plan.is_early ? "⚡EARLY " : "") + "[" + tf_lbl + "]", plan.is_bull ? label.style_label_up : label.style_label_down, col_entry)
             bool close_past_tp2 = plan.is_bull ? (close >= plan.tp2) : (close <= plan.tp2)
             bool close_past_tp1 = plan.is_bull ? (close >= plan.tp1) : (close <= plan.tp1)
             bool close_past_1r  = sl_dist_init > 0 and (plan.is_bull ? (close >= plan.entry + sl_dist_init) : (close <= plan.entry - sl_dist_init))
@@ -2466,10 +2546,18 @@ f_validate_candidate(CandidateState cand, PendingSetup pend, bool is_bull, bool 
                 pend.ifvg_lvl := cand.ifvg_p, pend.ifvg_t := cand.ifvg_t, pend.ifvg_bar := cand.ifvg_b, pend.ifvg_hit := ifvg_now, pend.ifvg_drawn := false
                 pend.early_fired := false, pend.disp_fvg_top := fvg_now ? fvg_top_now : na, pend.disp_fvg_bot := fvg_now ? fvg_bot_now : na
 
+            line   sw_ln       = na
+            label  sw_lb       = na
+            string sw_disp_txt = ""
             if show_swp_line and in_annot_win and not na(cand.lvl_t)
                 color  sw_c   = not allow_sig ? col_warn : (is_irl_c ? col_entry : (is_ts_any ? col_ts : col_trig))
                 [lb_t, lb_tt] = f_swp_lbl_txt(sw_tag, cand.src, tf_lbl, allow_sig)
-                f_push_ontrack(f_ln(f_ct(cand.lvl_t), cand.lvl, time, sw_c, ls_swp, core_ln_w), f_lb(time, cand.lvl, lb_t, is_bull ? label.style_label_down : label.style_label_up, sw_c, compact_lbl ? lb_tt : ""))
+                sw_disp_txt := lb_t
+                sw_ln       := f_ln(f_ct(cand.lvl_t), cand.lvl, time, sw_c, ls_swp, core_ln_w)
+                sw_lb       := f_lb(time, cand.lvl, lb_t, is_bull ? label.style_label_down : label.style_label_up, sw_c, compact_lbl ? lb_tt : "")
+                f_push_ontrack(sw_ln, sw_lb)
+            if not is_irl_c
+                f_track_ltf_ifvg(ifvg_tr, cur_tf_sec, tf_lbl, is_bull, cand.ext, bar_index, sw_ln, sw_lb, 1, sw_disp_txt, allow_sig ? 1 : 0)
 
             if allow_sig and show_conf_vis and in_annot_win
                 if cisd_now and not na(cand.cisd_t) and not na(cand.cisd_o)
@@ -2694,7 +2782,7 @@ f_process_pending(PendingSetup pend, ActivePlan p, bool is_bull, float piv_mss, 
                                         color  lc = li == 0 ? col_entry : (li == 1 ? col_bear : col_bull)
                                         string ls = li == 0 ? ls_entry : (li == 3 ? line.style_dashed : ls_tp_sl)
                                         line   lo = f_ln(time, yp, end_t, lc, ls, plan_ln_w)
-                                        label  bo = full_vis ? f_lb(end_t, yp, li == 0 ? f_ent_live_txt(next_pid, is_bull, early_ok, tf_lbl, e_src, ent_buf_d, ent_p, is_lim) : (li == 1 ? (id_s + " SL " + f_px(sl_p)) : (li == 2 ? (id_s + " " + t1_lbl + " (1:" + str.tostring(rr1, "0.0") + ")") : (id_s + " " + t2_lbl + " (1:" + str.tostring(rr2, "0.0") + ")"))), label.style_label_left, lc) : na
+                                        label  bo = full_vis ? f_lb(end_t, yp, li == 0 ? f_ent_live_txt(next_pid, is_bull, r_str, early_ok, tf_lbl, e_src, ent_buf_d, ent_p, is_lim) : (li == 1 ? (id_s + " SL " + f_px(sl_p)) : (li == 2 ? (id_s + " " + t1_lbl + " (1:" + str.tostring(rr1, "0.0") + ")") : (id_s + " " + t2_lbl + " (1:" + str.tostring(rr2, "0.0") + ")"))), label.style_label_left, lc) : na
                                         if li == 0
                                             p.ln_ent := lo, p.lb_ent := bo
                                         else if li == 1
@@ -2720,24 +2808,10 @@ type QtRow
     int        amdx_st  = 0
     array<box> bxs      = na
 
-type QtHlState
-    int   prev_k = -1
-    int   cur_t0 = na
-    float cur_h  = na
-    float cur_l  = na
-    int   pq_t0  = na
-    float pq_h   = na
-    float pq_l   = na
-    line  hl_h   = na
-    line  hl_l   = na
-    label lb_h   = na
-    label lb_l   = na
-
 var QtRow     qt_w   = QtRow.new(bxs = array.new<box>())
 var QtRow     qt_d   = QtRow.new(bxs = array.new<box>())
 var QtRow     qt_90  = QtRow.new(bxs = array.new<box>())
 var QtRow     qt_mic = QtRow.new(bxs = array.new<box>())
-var QtHlState qhl    = QtHlState.new()
 
 f_qt_color(int q_n) =>
     q_n == 1 ? col_q1 : (q_n == 2 ? col_q2 : (q_n == 3 ? col_q3 : (q_n == 4 ? col_q4 : col_neut)))
@@ -2774,23 +2848,6 @@ f_qt_row_step(QtRow r, bool en, bool draw_bx, int key, int q_num, bool use_amdx,
                 box.set_right(cur_b, time + bar_ms)
                 if use_amdx and q_num == 1 and show_qt_lbl and not na(r.q4_h)
                     box.set_text(cur_b, ft)
-    true
-
-f_qt_hl_step(QtHlState qs, int td_k, int td_m) =>
-    int q_step = q_hl_cycle == "Daily (6H)" ? 360 : (q_hl_cycle == "1H" ? 60 : (q_hl_cycle == "4H" ? 240 : (q_hl_cycle == "15m" ? 15 : 90)))
-    int q_key  = td_k * 100 + int(math.floor(td_m / q_step))
-    if q_key != qs.prev_k
-        if not na(qs.cur_h)
-            qs.pq_h  := qs.cur_h
-            qs.pq_l  := qs.cur_l
-            qs.pq_t0 := qs.cur_t0
-        qs.cur_h  := high
-        qs.cur_l  := low
-        qs.cur_t0 := time
-        qs.prev_k := q_key
-    else
-        qs.cur_h := math.max(qs.cur_h, high)
-        qs.cur_l := math.min(qs.cur_l, low)
     true
 
 f_qt_hl_render(QtHlState qs) =>
@@ -2835,9 +2892,6 @@ if in_warm_win
             => [en_m, td_key * 1000 + q90_idx * 10 + sub_q, sub_q, "Q" + str.tostring(sub_q) + "/" + str.tostring(q90_num), r_m, 80]
         f_qt_row_step(qr, q_en, in_annot_win, q_k, q_n, qi < 3, q_t, f_qt_color(q_n), q_top, q_mb)
 
-if in_calc_win and cur_tf_sec <= q_hl_sec and barstate.isconfirmed and show_q_hl
-    f_qt_hl_step(qhl, td_key, td_min)
-
 if in_warm_win and (barstate.isconfirmed or barstate.islast)
     f_update_htf_gaps(htf_gaps, gap_tr, is_new_h1_bar, is_new_h4_bar, h1_c1, h1_nb_t, h1_nb_b, h1_nb_tm, h1_ns_t, h1_ns_b, h1_ns_tm, h4_c1, h4_nb_t, h4_nb_b, h4_nb_tm, h4_ns_t, h4_ns_b, h4_ns_tm)
     for ci = 0 to 1
@@ -2847,11 +2901,11 @@ if in_warm_win and (barstate.isconfirmed or barstate.islast)
 
 if valid_tf and barstate.isconfirmed
     if in_calc_win
-        f_check_ltf_ifvg_fail(ltf_ifvg_tr, cur_tf_sec, close, bar_index)
         bool bull_fvg_now = bar_index >= 2 and low > high[2] and close[1] > open[1] and (low - high[2]) >= min_fvg_gap
         bool bear_fvg_now = bar_index >= 2 and high < low[2] and close[1] < open[1] and (low[2] - high) >= min_fvg_gap
         bool bull_disp_c  = close > open and (close - open) >= atr_eff * disp_atr_mult
         bool bear_disp_c  = close < open and (open - close) >= atr_eff * disp_atr_mult
+        f_check_ltf_ifvg_fail(ltf_ifvg_tr, cur_tf_sec, close, bar_index, bear_disp_c, bull_disp_c, b_pend, s_pend)
 
         float l2 = low[2]
         float h2 = high[2]

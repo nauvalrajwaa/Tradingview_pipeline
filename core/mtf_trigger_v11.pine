@@ -41,8 +41,8 @@ cap_irl_tap_a  = input.bool(true, "IRL Tap (Tanpa Sweep) Maksimal Rank A (Rank S
 ext_irl        = input.int(16,   "Jarak Label HTF IRL ke Kanan (Bar)", minval=2, maxval=40, group=grp_irl)
 
 grp_liq = "3. Likuiditas, Turtle Soup & Anti-Run"
-sw_len           = input.int(5,    "Panjang Pivot Internal Liquidity (Bar)", minval=2, maxval=20, group=grp_liq)
-max_int_liq      = input.int(2,    "Jumlah Garis Internal Liquidity Aktif per Sisi", minval=1, maxval=4, group=grp_liq)
+sw_len           = input.int(3,    "Panjang Pivot Internal Liquidity (Bar)", minval=2, maxval=20, group=grp_liq)
+max_int_liq      = input.int(4,    "Jumlah Garis Internal Liquidity Aktif per Sisi", minval=1, maxval=4, group=grp_liq)
 show_int_liq     = input.bool(true, "Tandai Garis Internal Liquidity (Int SSL / Int BSL)", group=grp_liq)
 show_erl_sw      = input.bool(true, "Tandai Garis Major Swing ERL (ERL Sw H / L)", group=grp_liq)
 show_swp_lbl     = input.bool(true, "Tandai Garis & Label Sweep Valid / IRL Tap", group=grp_liq)
@@ -250,8 +250,8 @@ f_clb(int x, float y, string sh_t, string full_t, string st, color c) =>
 f_ent_src_tag(string src, float bd) =>
     (src == "tCISD" or src == "iFVG") and math.abs(bd) >= mtk * 0.5 ? src + (bd > 0 ? " +" : " ") + (math.abs(bd) >= 0.01 ? str.tostring(bd, "0.0#") : str.tostring(bd, format.mintick)) : src
 
-f_ent_live_txt(int pid, bool is_bull, bool is_early, string tf, string src, float buf_d, float px_v, bool wait_fill) =>
-    "◄ " + f_id(pid) + " " + (is_bull ? "▲BUY" : "▼SELL") + " " + (is_early ? "⚡EARLY " : "") + (compact_lbl ? tf : "[" + tf + "]") + " (" + f_ent_src_tag(src, buf_d) + ") " + f_px(px_v) + (wait_fill ? " • WAIT" : " • IN ✓")
+f_ent_live_txt(int pid, bool is_bull, string rank, bool is_early, string tf, string src, float buf_d, float px_v, bool wait_fill) =>
+    "◄ " + f_id(pid) + " " + (is_bull ? "▲BUY" : "▼SELL") + " [" + rank + "] " + (is_early ? "⚡EARLY " : "") + (compact_lbl ? tf : "[" + tf + "]") + " (" + f_ent_src_tag(src, buf_d) + ") " + f_px(px_v) + (wait_fill ? " • WAIT" : " • IN ✓")
 
 f_swp_lbl_txt(string sw_tag, string src, string tf, bool allow_sig) =>
     full_t = src == "IRL" ? "IRL Tap (" + irl_tf_in + ")" : sw_tag + " (" + src + " " + tf + ")" + (allow_sig ? "" : " [CB]")
@@ -1382,6 +1382,7 @@ var TfEngine eng_m1  = f_new_tf_engine(60,  "M1")
 var TfEngine eng_m3  = f_new_tf_engine(180, "M3")
 var TfEngine eng_m5  = f_new_tf_engine(300, "M5")
 var TfEngine eng_m15 = f_new_tf_engine(900, "M15")
+var array<TfEngine> mss_engs = array.from(eng_m15, eng_m5, eng_m3)
 
 var CandidateState bc_erl_cand = CandidateState.new()
 var CandidateState sc_erl_cand = CandidateState.new()
@@ -1420,37 +1421,80 @@ type LtfIfvgTrack
     int    start_idx
     line   ln
     label  lb
+    int    kind   = 0
+    string tag    = ""
+    int    gen_id = 0
 
 var array<LtfIfvgTrack> ltf_ifvg_tr = array.new<LtfIfvgTrack>()
 
-f_track_ltf_ifvg(array<LtfIfvgTrack> tr, int tf_sec, string tf_l, bool is_bull, float lvl, int st_idx, line ln, label lb) =>
-    tr.push(LtfIfvgTrack.new(tf_sec, tf_l, is_bull, lvl, st_idx, ln, lb))
-    while tr.size() > 20
-        tr.shift()
+f_track_ltf_ifvg(array<LtfIfvgTrack> tr, int tf_sec, string tf_l, bool is_bull, float lvl, int st_idx, line ln, label lb, int kind = 0, string tag = "", int gen_id = 0) =>
+    if not na(ln) or not na(lb) or (kind == 1 and gen_id > 0)
+        cap = kind == 0 ? 20 : 24
+        cnt = 0
+        first_i = -1
+        sz = tr.size()
+        if sz > 0
+            for i = 0 to sz - 1
+                if tr.get(i).kind == kind
+                    cnt += 1
+                    if first_i == -1
+                        first_i := i
+        if cnt >= cap and first_i >= 0
+            tr.remove(first_i)
+        tr.push(LtfIfvgTrack.new(tf_sec, tf_l, is_bull, lvl, st_idx, ln, lb, kind, tag, gen_id))
     true
 
-f_check_ltf_ifvg_fail(array<LtfIfvgTrack> tr, int tf_sec, float bc, int cur_idx) =>
+f_check_ltf_ifvg_fail(array<LtfIfvgTrack> tr, int tf_sec_v, float bc, int cur_idx, bool bear_disp, bool bull_disp, array<SweepEvent> ev_pool, array<TfEngine> engs) =>
     sz = tr.size()
     if sz > 0
         for i = sz - 1 to 0
             LtfIfvgTrack it = tr.get(i)
-            if it.tf_sec == tf_sec
+            if it.tf_sec == tf_sec_v and cur_idx > it.start_idx
                 age = cur_idx - it.start_idx
-                if age > 40
-                    tr.remove(i)
-                else if age >= 1 and (it.is_bull ? bc < it.lvl : bc > it.lvl)
-                    do_del = ifvg_fail_mode == "Hapus Otomatis (Selalu)" or (ifvg_fail_mode == "Hapus Jika Gagal Cepat" and age <= ifvg_fast_fail_bars)
-                    if do_del
-                        if not na(it.ln)
-                            line.delete(it.ln)
-                        if not na(it.lb)
-                            label.delete(it.lb)
-                    else
-                        if not na(it.ln)
-                            line.set_color(it.ln, color.new(col_neut, 55))
-                        if not na(it.lb)
-                            label.set_textcolor(it.lb, color.new(col_neut, 45)), label.set_text(it.lb, compact_lbl ? "x iFVG " + it.tf_lbl : "x iFVG (" + it.tf_lbl + ")")
-                    tr.remove(i)
+                if it.kind == 0
+                    if age > 40
+                        tr.remove(i)
+                    else if it.is_bull ? bc < it.lvl : bc > it.lvl
+                        do_del = ifvg_fail_mode == "Hapus Otomatis (Selalu)" or (ifvg_fail_mode == "Hapus Jika Gagal Cepat" and age <= ifvg_fast_fail_bars)
+                        if do_del
+                            if not na(it.ln)
+                                line.delete(it.ln)
+                            if not na(it.lb)
+                                label.delete(it.lb)
+                        else
+                            if not na(it.ln)
+                                line.set_color(it.ln, color.new(col_neut, 55))
+                            if not na(it.lb)
+                                label.set_textcolor(it.lb, color.new(col_neut, 45)), label.set_text(it.lb, compact_lbl ? "x iFVG " + it.tf_lbl : "x iFVG (" + it.tf_lbl + ")")
+                        tr.remove(i)
+                else
+                    opp_brk = it.is_bull ? bc < it.lvl : bc > it.lvl
+                    if opp_brk
+                        opp_disp = it.is_bull ? bear_disp : bull_disp
+                        do_del = ifvg_fail_mode == "Hapus Otomatis (Selalu)" or (ifvg_fail_mode == "Hapus Jika Gagal Cepat" and (age <= ifvg_fast_fail_bars or opp_disp))
+                        if do_del
+                            if not na(it.ln)
+                                line.delete(it.ln)
+                            if not na(it.lb)
+                                label.delete(it.lb)
+                        else
+                            if not na(it.ln)
+                                line.set_color(it.ln, color.new(col_neut, 55)), line.set_style(it.ln, ln_dt)
+                            if not na(it.lb)
+                                label.set_textcolor(it.lb, color.new(col_neut, 45)), label.set_text(it.lb, "x " + it.tag), label.set_tooltip(it.lb, "x " + it.tag + " [INVALID TS]")
+                        if it.gen_id > 0
+                            for ei = 0 to 11
+                                SweepEvent ev = ev_pool.get(ei)
+                                if ev.active and ev.gen_id == it.gen_id
+                                    ev.active := false
+                            for pi = 0 to 2
+                                TfEngine     pe = engs.get(pi)
+                                PendingSetup pp = it.is_bull ? pe.b_pend : pe.s_pend
+                                if pp.active and pp.sw_gen_id == it.gen_id and not pp.early_fired
+                                    pp.cancel()
+                        tr.remove(i)
+                    else if age > math.max(ifvg_fast_fail_bars * 3, 20)
+                        tr.remove(i)
     true
 
 type HtfGapVis
@@ -1690,17 +1734,19 @@ type QtRow
     array<box> bxs      = na
 
 type QtHlState
-    int   prev_k = -1
-    int   cur_t0 = na
-    float cur_h  = na
-    float cur_l  = na
-    int   pq_t0  = na
-    float pq_h   = na
-    float pq_l   = na
-    line  hl_h   = na
-    line  hl_l   = na
-    label lb_h   = na
-    label lb_l   = na
+    int   prev_k  = -1
+    int   cur_t0  = na
+    float cur_h   = na
+    float cur_l   = na
+    int   pq_t0   = na
+    float pq_h    = na
+    float pq_l    = na
+    bool  pq_h_sw = false
+    bool  pq_l_sw = false
+    line  hl_h    = na
+    line  hl_l    = na
+    label lb_h    = na
+    label lb_l    = na
 
 var QtRow     qt_w   = QtRow.new(bxs = array.new<box>())
 var QtRow     qt_d   = QtRow.new(bxs = array.new<box>())
@@ -1750,7 +1796,7 @@ f_freeze_plan_drawings(ActivePlan p, int end_t, string end_tag, color end_col) =
         for li = 0 to 3
             label lb = li == 0 ? v.lb_ent : li == 1 ? v.lb_sl : li == 2 ? v.lb_tp1 : v.lb_tp2
             if not na(lb)
-                label.set_x(lb, end_t), label.set_style(lb, ls_r), label.set_text(lb, li == 0 ? id_s + " " + (p.is_bull ? "▲BUY" : "▼SELL") + " " + (p.is_early ? "⚡EARLY " : "") + "[" + p.mss_tf + "] (" + f_ent_src_tag(p.ent_src, p.ent_buf_d) + ") • " + (p.was_filled ? (end_tag != "" ? "IN ✓ → " + end_tag : "IN ✓") : end_tag != "" ? end_tag : "NO FILL") : li == 1 ? id_s + " " + (p.be_moved or str.contains(end_tag, "BE") ? "BE" : "SL") : id_s + " " + (li == 2 ? p.t1_tag : p.t2_tag))
+                label.set_x(lb, end_t), label.set_style(lb, ls_r), label.set_text(lb, li == 0 ? id_s + " " + (p.is_bull ? "▲BUY" : "▼SELL") + " [" + p.rank + "] " + (p.is_early ? "⚡EARLY " : "") + "[" + p.mss_tf + "] (" + f_ent_src_tag(p.ent_src, p.ent_buf_d) + ") • " + (p.was_filled ? (end_tag != "" ? "IN ✓ → " + end_tag : "IN ✓") : end_tag != "" ? end_tag : "NO FILL") : li == 1 ? id_s + " " + (p.be_moved or str.contains(end_tag, "BE") ? "BE" : "SL") : id_s + " " + (li == 2 ? p.t1_tag : p.t2_tag))
         if end_tag != "" and in_vis_win and (end_tag == "HIT TP2 ✓" or str.contains(end_tag, "SL") or str.contains(end_tag, "BE") or na(v.lb_ent))
             end_y = p.is_bull ? high + atr_eff * 0.25 : low - atr_eff * 0.25
             end_sty = p.is_bull ? ls_d : ls_u
@@ -1820,7 +1866,7 @@ f_open_new_plan(ActivePlan p, TrigState s, TradeProposal prop, bool was_upg) =>
         for li = 0 to 3
             yp = li == 0 ? prop.entry : li == 1 ? prop.sl : li == 2 ? prop.tp1 : prop.tp2
             lc = li == 0 ? col_entry  : li == 1 ? col_bear : col_bull
-            lt = li == 0 ? f_ent_live_txt(pid, bull, prop.is_early, prop.mss_tf, prop.ent_src, prop.ent_buf_d, prop.entry, is_lim) : li == 1 ? id_s + " SL " + f_px(prop.sl) : id_s + " " + (li == 2 ? prop.t1_lbl : prop.t2_lbl) + " (1:" + f_rr(li == 2 ? prop.rr1 : prop.rr2) + ")"
+            lt = li == 0 ? f_ent_live_txt(pid, bull, prop.rank, prop.is_early, prop.mss_tf, prop.ent_src, prop.ent_buf_d, prop.entry, is_lim) : li == 1 ? id_s + " SL " + f_px(prop.sl) : id_s + " " + (li == 2 ? prop.t1_lbl : prop.t2_lbl) + " (1:" + f_rr(li == 2 ? prop.rr1 : prop.rr2) + ")"
             line   lo = f_ln(time, yp, end_t, lc, li == 0 ? ln_so : li == 3 ? ln_da : ln_dt, plan_ln_w)
             label  bo = f_lb(end_t, yp, lt, ls_l, lc)
             if li == 0
@@ -2070,7 +2116,7 @@ f_process_pending_mtf(TfEngine eng, PendingSetup pend, TrigState s, bool is_bull
                             prop := TradeProposal.new(true, is_bull, eng.tf_sec, eng.tf_lbl, eng.cur_end, na, na, ent_p, sl_p, tp1_p, tp2_p, rr1, rr2, r_val == 4 ? "S" : r_val == 3 ? "A" : r_val == 2 ? "B" : "C", tot_score, pend.is_irl_tr ? "IRL+Disp (" + irl_tf_in + ")" : pend.sw_tag + " (" + pend.sw_src + " " + pend.sw_tf + ")", c_narr ? narr_s : "", conf_s, smt_s, c_smt, e_src, ent_buf_d, dol_p, dol_tag != "" ? dol_tag : "-", t1_lbl, t2_lbl, has_dol_obs and dol_obs_mode == "Warn Only" ? "⚠ DOL Obs" : "", pend.copy(), ctx.sess_major, ctx.sess_detail, ctx.in_kz, early_ok)
     prop
 
-f_validate_cand_uni(CandidateState cand, SweepEvent dst_ev, TrigState s, bool is_bull, float bh, float bl, float bc, int cur_idx, int bt_open, int b_end, bool disp_c, bool fvg_now, float cand_atr, int src_tf_sec_v, string src_tf_lbl, bool allow_ot_draw, bool allow_sig) =>
+f_validate_cand_uni(CandidateState cand, SweepEvent dst_ev, TrigState s, bool is_bull, float bh, float bl, float bc, int cur_idx, int bt_open, int b_end, bool disp_c, bool fvg_now, float cand_atr, int src_tf_sec_v, string src_tf_lbl, bool allow_ot_draw, bool allow_sig, array<LtfIfvgTrack> ifvg_tr) =>
     if cand.act
         cand.ext := is_bull ? math.min(cand.ext, bl) : math.max(cand.ext, bh)
         is_irl_c = cand.src == "IRL"
@@ -2083,17 +2129,26 @@ f_validate_cand_uni(CandidateState cand, SweepEvent dst_ev, TrigState s, bool is
         if is_irl_c ? not is_run_bad and disp_ok : (is_ts_bar and (not req_disp_on_ts or disp_ok)) or is_ts_2b or (reclaim_ok and disp_ok)
             is_ts_any = is_ts_bar or is_ts_2b
             sw_tag = is_irl_c ? "IRL+Disp" : is_ts_bar ? (disp_ok ? "TS+Disp" : "TS") : is_ts_2b ? (disp_ok ? "TS-2B+Disp" : "TS-2B") : "Swp+Disp"
+            line   sw_ln       = na
+            label  sw_lb       = na
+            string sw_disp_txt = ""
             if allow_ot_draw and not na(cand.lvl_t)
                 x1_sw = f_ct(cand.lvl_t)
                 x2_sw = math.max(bt_open, x1_sw)
                 sw_c = not allow_sig ? col_warn : is_irl_c ? col_entry : is_ts_any ? col_ts : col_trig
                 is_sub_ot = cand.src != "ERL" and not is_irl_c and src_tf_sec_v < cur_tf_sec
                 [lb_t, lb_tt] = f_swp_lbl_txt(sw_tag, cand.src, src_tf_lbl, allow_sig)
-                f_push_ontrack(f_ln(x1_sw, cand.lvl, x2_sw, sw_c, ln_da, is_sub_ot ? 1 : core_ln_w), f_lb(x2_sw, cand.lvl, lb_t, is_bull ? ls_d : ls_u, sw_c, compact_lbl ? lb_tt : ""), is_sub_ot)
+                sw_disp_txt := lb_t
+                sw_ln := f_ln(x1_sw, cand.lvl, x2_sw, sw_c, ln_da, is_sub_ot ? 1 : core_ln_w)
+                sw_lb := f_lb(x2_sw, cand.lvl, lb_t, is_bull ? ls_d : ls_u, sw_c, compact_lbl ? lb_tt : "")
+                f_push_ontrack(sw_ln, sw_lb, is_sub_ot)
             if allow_sig
                 if is_irl_c
                     cand.last_irl_trig := cur_idx
                 f_publish_sweep(dst_ev, s, is_bull, src_tf_sec_v, src_tf_lbl, cand.src, sw_tag, is_ts_any, is_irl_c, disp_ok, cand.lvl_t, b_end, cand.ext, cand.inv_e)
+            if not is_irl_c
+                ev_gid = allow_sig ? dst_ev.gen_id : 0
+                f_track_ltf_ifvg(ifvg_tr, cand.src == "ERL" ? -cur_tf_sec : src_tf_sec_v, src_tf_lbl, is_bull, cand.ext, cur_idx, sw_ln, sw_lb, 1, sw_disp_txt, ev_gid)
             cand.reset()
         else if is_run_bad or cur_idx - cand.bar > max_reclaim_bars
             cand.reset()
@@ -2109,7 +2164,7 @@ f_is_strict_pivot(array<float> buf, int c_idx, int left_n, int right_n, bool is_
                 break
     ok
 
-f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, int b_end, bool is_mss_tf, array<SweepEvent> ev_pool, TrigState s, BarCtx ctx, array<LtfIfvgTrack> ifvg_tr) =>
+f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, int b_end, bool is_mss_tf, array<SweepEvent> ev_pool, TrigState s, BarCtx ctx, array<LtfIfvgTrack> ifvg_tr, array<TfEngine> engs) =>
     TradeProposal out_prop = na
     if na(eng.last_bar_t) or bt > eng.last_bar_t
         eng.last_bar_t := bt, eng.idx += 1
@@ -2185,10 +2240,9 @@ f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, 
 
         bull_disp_c = bc > bo and (bc - bo) >= eng.atr_eff * disp_atr_mult
         bear_disp_c = bc < bo and (bo - bc) >= eng.atr_eff * disp_atr_mult
+        f_check_ltf_ifvg_fail(ifvg_tr, eng.tf_sec, bc, eng.idx, bear_disp_c, bull_disp_c, ev_pool, engs)
 
         allow_ot_draw = in_annot_win and show_swp_lbl and (sub_tf_vis_mode == "Tampilkan Semua (Termasuk M1)" ? true : (eng.tf_sec > 60 or cur_tf_sec < 300) and (sub_tf_vis_mode != "Sembunyikan M1 & M3 di >= M15" or eng.tf_sec > 180 or cur_tf_sec < 900))
-        if is_mss_tf
-            f_check_ltf_ifvg_fail(ifvg_tr, eng.tf_sec, bc, eng.idx)
         ok_cnt = 0
         for di = 0 to 1
             is_b = di == 0
@@ -2214,7 +2268,7 @@ f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, 
                             cand.arm(swp_p, swp_t, na, "Int", eng.idx, ext_v, r_open, r_idx)
                         run_v := not did_pre or do_arm
                     if run_v
-                        f_validate_cand_uni(cand, ev_slot, s, is_b, bh, bl, bc, eng.idx, bt, b_end, is_b ? bull_disp_c : bear_disp_c, is_b ? bull_fvg_now : bear_fvg_now, eng.atr_eff, eng.tf_sec, eng.tf_lbl, allow_ot_draw, allow_d)
+                        f_validate_cand_uni(cand, ev_slot, s, is_b, bh, bl, bc, eng.idx, bt, b_end, is_b ? bull_disp_c : bear_disp_c, is_b ? bull_fvg_now : bear_fvg_now, eng.atr_eff, eng.tf_sec, eng.tf_lbl, allow_ot_draw, allow_d, ifvg_tr)
             if is_mss_tf
                 PendingSetup pend = is_b ? eng.b_pend : eng.s_pend
                 if not allow_d
@@ -2240,13 +2294,13 @@ f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, 
         eng.prev1_o := bo, eng.prev1_c := bc, eng.prev1_h := bh, eng.prev1_l := bl, eng.prev1_t := bt, eng.prev_c := bc
     out_prop
 
-f_exec_tf_bucket(TfEngine eng, bool do_feed, bool flush_imm, float bo, float bh, float bl, float bc, int bt, int flush_upto_t, bool is_mss_tf, array<SweepEvent> ev_pool, TradeProposal prev_prop, TrigState s, BarCtx ctx, array<LtfIfvgTrack> ifvg_tr) =>
+f_exec_tf_bucket(TfEngine eng, bool do_feed, bool flush_imm, float bo, float bh, float bl, float bc, int bt, int flush_upto_t, bool is_mss_tf, array<SweepEvent> ev_pool, TradeProposal prev_prop, TrigState s, BarCtx ctx, array<LtfIfvgTrack> ifvg_tr, array<TfEngine> engs) =>
     TradeProposal res_prop = prev_prop
     k = do_feed ? int(math.floor(bt / eng.tf_ms)) : 0
     for pass = 0 to (do_feed and flush_imm ? 1 : 0)
         is_pre = do_feed and pass == 0
         if eng.has_open and (is_pre ? k != eng.cur_key : eng.cur_end <= flush_upto_t)
-            TradeProposal st_p = f_step_engine_bar(eng, eng.cur_o, eng.cur_h, eng.cur_l, eng.cur_c, eng.cur_open_t, eng.cur_end, is_mss_tf, ev_pool, s, ctx, ifvg_tr)
+            TradeProposal st_p = f_step_engine_bar(eng, eng.cur_o, eng.cur_h, eng.cur_l, eng.cur_c, eng.cur_open_t, eng.cur_end, is_mss_tf, ev_pool, s, ctx, ifvg_tr, engs)
             if not na(st_p)
                 res_prop := st_p.ok ? st_p : na
             eng.has_open := false
@@ -2303,6 +2357,7 @@ f_qt_hl_step(QtHlState qs, int td_k, int td_m) =>
     if q_key != qs.prev_k
         if not na(qs.cur_h)
             qs.pq_h := qs.cur_h, qs.pq_l := qs.cur_l, qs.pq_t0 := qs.cur_t0
+        qs.pq_h_sw := false, qs.pq_l_sw := false
         qs.cur_h := high, qs.cur_l := low, qs.cur_t0 := time, qs.prev_k := q_key
     else
         qs.cur_h := math.max(qs.cur_h, high), qs.cur_l := math.min(qs.cur_l, low)
@@ -2506,9 +2561,9 @@ if in_calc_win and plan.exists and bar_index > plan.bar and b_ok
                 if not na(plan.vis.lb_sig)
                     label.set_text(plan.vis.lb_sig, plan.sig_base_txt + " | IN ✓")
                 if not na(plan.vis.lb_ent)
-                    label.set_text(plan.vis.lb_ent, f_ent_live_txt(plan.plan_id, b, plan.is_early, plan.mss_tf, plan.ent_src, plan.ent_buf_d, plan.entry, false))
+                    label.set_text(plan.vis.lb_ent, f_ent_live_txt(plan.plan_id, b, plan.rank, plan.is_early, plan.mss_tf, plan.ent_src, plan.ent_buf_d, plan.entry, false))
                 if in_vis_win and na(plan.vis.lb_in)
-                    plan.vis.lb_in := f_lb(time, plan.entry, f_id(plan.plan_id) + " " + (b ? "▲" : "▼") + " IN ✓ " + (plan.is_early ? "⚡EARLY " : "") + "[" + plan.mss_tf + "]", b ? ls_u : ls_d, col_entry)
+                    plan.vis.lb_in := f_lb(time, plan.entry, f_id(plan.plan_id) + " " + (b ? "▲" : "▼") + " [" + plan.rank + "] IN ✓ " + (plan.is_early ? "⚡EARLY " : "") + "[" + plan.mss_tf + "]", b ? ls_u : ls_d, col_entry)
             if b ? close >= plan.tp2 : close <= plan.tp2
                 plan.tp1_hit := true, ev_tp1 := true
                 if auto_rm_tp2 or keep_hist
@@ -2602,9 +2657,12 @@ if in_warm_win
         hit_pdh = not pdh_sw and not na(act_pdh) and high > act_pdh
         hit_mjl = not maj_l_s and not na(maj_l) and low < maj_l
         hit_mjh = not maj_h_s and not na(maj_h) and high > maj_h
+        hit_pql = show_q_hl and cur_tf_sec <= q_hl_sec and not qhl.pq_l_sw and not na(qhl.pq_l) and low < qhl.pq_l
+        hit_pqh = show_q_hl and cur_tf_sec <= q_hl_sec and not qhl.pq_h_sw and not na(qhl.pq_h) and high > qhl.pq_h
 
         pwl_sw := pwl_sw or hit_pwl, pwh_sw := pwh_sw or hit_pwh, pdl_sw := pdl_sw or hit_pdl, pdh_sw := pdh_sw or hit_pdh
         maj_l_s := maj_l_s or hit_mjl, maj_h_s := maj_h_s or hit_mjh
+        qhl.pq_l_sw := qhl.pq_l_sw or hit_pql, qhl.pq_h_sw := qhl.pq_h_sw or hit_pqh
 
         for di = 0 to 1
             is_lo = di == 0
@@ -2612,9 +2670,10 @@ if in_warm_win
             hit_pd = is_lo ? hit_pdl : hit_pdh
             hit_ss = is_lo ? sess_el : sess_eh
             hit_mj = is_lo ? hit_mjl : hit_mjh
-            e_hit = hit_pw or hit_pd or hit_ss or hit_mj
-            float e_p    = hit_pw ? (is_lo ? w_pl_sec : w_ph_sec) : hit_pd ? (is_lo ? act_pdl : act_pdh) : hit_ss ? (is_lo ? sess_lp : sess_hp) : is_lo ? maj_l : maj_h
-            e_t = hit_pw ? t_60 : hit_pd ? (is_lo ? act_pdl_t : act_pdh_t) : hit_ss ? (is_lo ? sess_lt : sess_ht) : is_lo ? maj_lt : maj_ht
+            hit_pq = is_lo ? hit_pql : hit_pqh
+            e_hit = hit_pw or hit_pd or hit_ss or hit_mj or hit_pq
+            float e_p    = hit_pw ? (is_lo ? w_pl_sec : w_ph_sec) : hit_pd ? (is_lo ? act_pdl : act_pdh) : hit_ss ? (is_lo ? sess_lp : sess_hp) : hit_mj ? (is_lo ? maj_l : maj_h) : (is_lo ? qhl.pq_l : qhl.pq_h)
+            e_t = hit_pw ? t_60 : hit_pd ? (is_lo ? act_pdl_t : act_pdh_t) : hit_ss ? (is_lo ? sess_lt : sess_ht) : hit_mj ? (is_lo ? maj_lt : maj_ht) : qhl.pq_t0
             if is_lo
                 erl_hit_l_now := e_hit, erl_l_price := e_p, erl_l_time := e_t
             else
@@ -2662,6 +2721,7 @@ if in_warm_win
                 ch_bear_fvg_now = bar_index >= 2 and high < l_2 and c_1 < o_1 and (l_2 - high) >= atr_eff * min_fvg_atr
                 ch_bull_disp_c = close > open and (close - open) >= atr_eff * disp_atr_mult
                 ch_bear_disp_c = close < open and (open - close) >= atr_eff * disp_atr_mult
+                f_check_ltf_ifvg_fail(ltf_ifvg_tr, -cur_tf_sec, close, bar_index, ch_bear_disp_c, ch_bull_disp_c, ev_pool, mss_engs)
 
                 for di = 0 to 1
                     is_b = di == 0
@@ -2693,7 +2753,7 @@ if in_warm_win
                             if run_v
                                 CandidateState cand_v = vi == 2 ? c_irl : c_erl
                                 SweepEvent     ev_v   = vi == 2 ? e_irl : e_erl
-                                f_validate_cand_uni(cand_v, ev_v, ts, is_b, high, low, close, bar_index, time, chart_tc, is_b ? ch_bull_disp_c : ch_bear_disp_c, is_b ? ch_bull_fvg_now : ch_bear_fvg_now, atr_eff, cur_tf_sec, tf_lbl, in_annot_win and show_swp_lbl, vi == 2 ? true : allow_d)
+                                f_validate_cand_uni(cand_v, ev_v, ts, is_b, high, low, close, bar_index, time, chart_tc, is_b ? ch_bull_disp_c : ch_bear_disp_c, is_b ? ch_bull_fvg_now : ch_bear_fvg_now, atr_eff, cur_tf_sec, tf_lbl, in_annot_win and show_swp_lbl, vi == 2 ? true : allow_d, ltf_ifvg_tr)
 
                 if need_ltf and not has_ltf
                     if cur_tf_sec > 60
@@ -2724,7 +2784,7 @@ if in_warm_win
                         if run_tf
                             TfEngine      t_eng  = tf_i == 0 ? eng_m1  : tf_i == 1 ? eng_m3  : tf_i == 2 ? eng_m5  : eng_m15
                             TradeProposal prev_p = tf_i == 0 ? na      : bar_props.get(tf_i - 1)
-                            TradeProposal new_p  = f_exec_tf_bucket(t_eng, phase < 2, phase == 0 and tf_i == 0, b_o, b_h, b_l, b_c, b_t, b_u, tf_i == 0 ? false : tf_i == 1 ? use_mss_3 : tf_i == 2 ? use_mss_5 : use_mss_15, ev_pool, prev_p, ts, bar_ctx, ltf_ifvg_tr)
+                            TradeProposal new_p  = f_exec_tf_bucket(t_eng, phase < 2, phase == 0 and tf_i == 0, b_o, b_h, b_l, b_c, b_t, b_u, tf_i == 0 ? false : tf_i == 1 ? use_mss_3 : tf_i == 2 ? use_mss_5 : use_mss_15, ev_pool, prev_p, ts, bar_ctx, ltf_ifvg_tr, mss_engs)
                             if tf_i > 0
                                 bar_props.set(tf_i - 1, new_p)
 
