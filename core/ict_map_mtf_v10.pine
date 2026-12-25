@@ -163,6 +163,8 @@ al_smt_manip_ss  = input.bool(true,  "Alert SMT MANIP & SS ✓ (15m / 90m / 1H /
 al_ifvg_htf_gap  = input.bool(true,  "Alert iFVG (M5 / M15) Setelah Masuk GAP H1 / H4", group=grp_alert)
 alert_only_kz    = input.bool(false, "Filter Alert: Hanya di Dalam Kill Zone", group=grp_alert)
 alert_follow_dir = input.bool(false, "Filter Alert: Ikuti Filter Arah / Bias HTF", group=grp_alert)
+smt_dir_mode     = input.string("Ikuti HTF Bias", "Filter Arah Anotasi SMT (Terpisah)", options=["Ikuti HTF Bias", "Dua Arah (Semua)", "Ikuti Filter Arah Utama", "Manual: BUY Only", "Manual: SELL Only"], group=grp_smt)
+show_smt_lbl     = input.bool(true, "Tampilkan Label Teks pada Garis SMT", group=grp_smt)
 
 // ============================================================================
 // 2. KONSTANTA, UTILITAS & WINDOW GATING (UNCONDITIONAL SERIES)
@@ -515,6 +517,9 @@ allow_bear = switch dir_mode
     "Manual: SELL Only" => true
     "Both (Semua Arah)" => true
     => htf_bias == -1
+
+smt_allow_b = smt_dir_mode == "Dua Arah (Semua)" or smt_dir_mode == "Manual: BUY Only" ? true : smt_dir_mode == "Manual: SELL Only" ? false : smt_dir_mode == "Ikuti HTF Bias" ? htf_bias == 1 : (not hide_counter_smt or allow_bull)
+smt_allow_s = smt_dir_mode == "Dua Arah (Semua)" or smt_dir_mode == "Manual: SELL Only" ? true : smt_dir_mode == "Manual: BUY Only" ? false : smt_dir_mode == "Ikuti HTF Bias" ? htf_bias == -1 : (not hide_counter_smt or allow_bear)
 
 need_2way_al = en_tg_alert and not alert_follow_dir and (al_mss_m5_m15 or al_tcisd_m5_m15)
 al_dir_b     = not alert_follow_dir or allow_bull
@@ -887,7 +892,8 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                             sd.ln := na, sd.lb := na
                         else
                             line.set_style(sd.ln, line.style_dotted), line.set_color(sd.ln, color.new(s_col, 65))
-                            label.set_textcolor(sd.lb, color.new(s_col, 65)), label.set_text(sd.lb, "x SMT " + tag)
+                            if not na(sd.lb)
+                                label.set_textcolor(sd.lb, color.new(s_col, 65)), label.set_text(sd.lb, "x SMT " + tag)
                 else if ranges_ok and n_sw >= 1 and not sd.invalid
                     prev_st = sd.status
                     prev_conf = sd.confirmed
@@ -916,14 +922,20 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                         if na(sd.ln)
                             if draw_s and not na(pq0_t) and not na(cq0_t)
                                 sd.ln := line.new(pq0_t, pq0, cq0_t, cq0, xloc=xloc.bar_time, color=st_col, width=core_ln_w, style=line.style_solid, force_overlay=true)
-                                sd.lb := f_lb(cq0_t, cq0, st_txt, is_bull ? label.style_label_up : label.style_label_down, st_col)
+                                sd.lb := na
+                                if show_smt_lbl
+                                    sd.lb := f_lb(cq0_t, cq0, st_txt, is_bull ? label.style_label_up : label.style_label_down, st_col)
                                 f_smt_push_draw(hist_lns, hist_lbs, sd.ln, sd.lb)
                                 did_upd := true
                         else if ext_changed or status_changed
                             if ext_changed
-                                line.set_xy2(sd.ln, cq0_t, cq0), label.set_xy(sd.lb, cq0_t, cq0)
+                                line.set_xy2(sd.ln, cq0_t, cq0)
+                                if not na(sd.lb)
+                                    label.set_xy(sd.lb, cq0_t, cq0)
                             if status_changed
-                                line.set_color(sd.ln, st_col), label.set_textcolor(sd.lb, st_col), label.set_text(sd.lb, st_txt)
+                                line.set_color(sd.ln, st_col)
+                                if not na(sd.lb)
+                                    label.set_textcolor(sd.lb, st_col), label.set_text(sd.lb, st_txt)
                             did_upd := true
                         if did_upd
                             upd_bull := upd_bull or is_bull, upd_bear := upd_bear or not is_bull
@@ -2165,8 +2177,8 @@ if in_warm_win
             smt_bars += 1
 
     smt_vis_ok = valid_tf and in_vis_win and show_smt_ln and max_smt_vis > 0
-    draw_b_smt = smt_vis_ok and (not hide_counter_smt or allow_bull)
-    draw_s_smt = smt_vis_ok and (not hide_counter_smt or allow_bear)
+    draw_b_smt = smt_vis_ok and smt_allow_b
+    draw_s_smt = smt_vis_ok and smt_allow_s
 
     ub_any = false
     us_any = false
