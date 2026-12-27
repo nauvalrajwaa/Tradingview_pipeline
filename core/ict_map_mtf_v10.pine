@@ -347,11 +347,13 @@ f_htf_bias() =>
             bias := b_c2 ? 1 : s_c2 ? -1 : bias
     bias
 
-f_htf_irl_of_step(bool en_irl, bool en_of) =>
-    atr1  = nz(ta.atr(14)[1], syminfo.mintick * 10)
-    dr_hi = ta.highest(high, dr_len)[1]
-    dr_lo = ta.lowest(low, dr_len)[1]
-    dr_eq = (dr_hi + dr_lo) * 0.5
+f_htf_irl_of_step(bool en_irl, bool en_of, int sw_max_ms) =>
+    atr1    = nz(ta.atr(14)[1], syminfo.mintick * 10)
+    dr_hi   = ta.highest(high, dr_len)[1]
+    dr_lo   = ta.lowest(low, dr_len)[1]
+    dr_rng  = dr_hi - dr_lo
+    eqh_min = dr_lo + dr_rng * 0.45
+    eql_max = dr_lo + dr_rng * 0.55
     int p_off = eq_pv_len + 1
     float phv = na
     float plv = na
@@ -404,15 +406,18 @@ f_htf_irl_of_step(bool en_irl, bool en_of) =>
     var int   p_eq_age = 0
     var float last_eqh_p = na
     var int   last_eqh_t = na
+    var int   last_eqh_swt = na
     var float last_eql_p = na
     var int   last_eql_t = na
+    var int   last_eql_swt = na
     var int   of_bias  = 0
     var int   b_tag    = 0
 
     float out_bt = na, float out_bb = na, int out_bm = na
     float out_st = na, float out_sb = na, int out_sm = na
 
-    use_of = en_of and htf_bias_mode == "Orderflow (C2 + EQH/L + FVG Lock)"
+    use_of   = en_of and htf_bias_mode == "Orderflow (C2 + EQH/L + FVG Lock)"
+    track_eq = en_of and (use_of or show_htf_eq)
     inv_b = false, inv_s = false, has_b_lock = false, has_s_lock = false
     sw_eqh = false, sw_eql = false, brk_eqh = false, brk_eql = false
 
@@ -467,24 +472,28 @@ f_htf_irl_of_step(bool en_irl, bool en_of) =>
                             else
                                 out_st := tv, out_sb := bv, out_sm := tm_a.get(i)
 
-    if use_of and bar_index >= 2
+    if track_eq and bar_index >= 2
         tol = atr1 * eq_tol_atr
         if p_eq_dir != 0
             p_eq_age += 1
             is_s = p_eq_dir == -1
             if is_s ? (c1 < p_eq_lvl and c1 < o1) : (c1 > p_eq_lvl and c1 > o1)
                 if is_s
-                    sw_eqh := true, last_eqh_p := p_eq_lvl, last_eqh_t := p_eq_t
+                    sw_eqh := true, last_eqh_p := p_eq_lvl, last_eqh_t := p_eq_t, last_eqh_swt := time[1]
                 else
-                    sw_eql := true, last_eql_p := p_eq_lvl, last_eql_t := p_eq_t
+                    sw_eql := true, last_eql_p := p_eq_lvl, last_eql_t := p_eq_t, last_eql_swt := time[1]
                 p_eq_dir := 0
             else if is_s ? (c1 > p_eq_lvl + tol and c1 > o1) : (c1 < p_eq_lvl - tol and c1 < o1)
                 if is_s
-                    brk_eqh := true
+                    brk_eqh := true, last_eqh_p := p_eq_lvl, last_eqh_t := p_eq_t, last_eqh_swt := time[1]
                 else
-                    brk_eql := true
+                    brk_eql := true, last_eql_p := p_eq_lvl, last_eql_t := p_eq_t, last_eql_swt := time[1]
                 p_eq_dir := 0
             else if p_eq_age >= 2
+                if is_s
+                    last_eqh_p := p_eq_lvl, last_eqh_t := p_eq_t, last_eqh_swt := time[1]
+                else
+                    last_eql_p := p_eq_lvl, last_eql_t := p_eq_t, last_eql_swt := time[1]
                 p_eq_dir := 0
 
         for side = 0 to 1
@@ -509,7 +518,7 @@ f_htf_irl_of_step(bool en_irl, bool en_of) =>
                         ceq_cand := is_hi ? math.max(pv_v, adj_l) : math.min(pv_v, adj_l), ct_cand := pv_lt
                     else if f_ab(adj_r - pv_v) <= tol * 0.5
                         ceq_cand := is_hi ? math.max(pv_v, adj_r) : math.min(pv_v, adj_r), ct_cand := pv_t
-                if not na(ceq_cand) and not na(dr_eq) and (is_hi ? ceq_cand >= dr_eq : ceq_cand <= dr_eq)
+                if not na(ceq_cand) and not na(dr_rng) and (is_hi ? ceq_cand >= eqh_min : ceq_cand <= eql_max)
                     dup = false
                     if eq_p.size() > 0
                         for k = 0 to eq_p.size() - 1
@@ -534,14 +543,14 @@ f_htf_irl_of_step(bool en_irl, bool en_of) =>
                     if is_hi ? h1 > ep : l1 < ep
                         if is_hi ? (c1 < ep and c1 < o1) : (c1 > ep and c1 > o1)
                             if is_hi
-                                sw_eqh := true, last_eqh_p := ep, last_eqh_t := et
+                                sw_eqh := true, last_eqh_p := ep, last_eqh_t := et, last_eqh_swt := time[1]
                             else
-                                sw_eql := true, last_eql_p := ep, last_eql_t := et
+                                sw_eql := true, last_eql_p := ep, last_eql_t := et, last_eql_swt := time[1]
                         else if is_hi ? (c1 > ep + tol and c1 > o1) : (c1 < ep - tol and c1 < o1)
                             if is_hi
-                                brk_eqh := true
+                                brk_eqh := true, last_eqh_p := ep, last_eqh_t := et, last_eqh_swt := time[1]
                             else
-                                brk_eql := true
+                                brk_eql := true, last_eql_p := ep, last_eql_t := et, last_eql_swt := time[1]
                         else
                             p_eq_lvl := ep, p_eq_t := et, p_eq_dir := is_hi ? -1 : 1, p_eq_age := 0
                         eq_p.remove(j), eq_t.remove(j)
@@ -581,31 +590,31 @@ f_htf_irl_of_step(bool en_irl, bool en_of) =>
     float out_eqh_p  = na
     int   out_eqh_t  = na
     bool  out_eqh_sw = false
-    if use_of and not na(dr_eq) and eqh_p.size() > 0
+    if track_eq and not na(dr_rng) and eqh_p.size() > 0
         for i = eqh_p.size() - 1 to 0
             ep = eqh_p.get(i)
-            if ep >= dr_eq
+            if ep >= eqh_min
                 out_eqh_p := ep, out_eqh_t := eqh_t.get(i), out_eqh_sw := false
                 break
-    if use_of and na(out_eqh_p) and not na(last_eqh_p)
+    if track_eq and na(out_eqh_p) and not na(last_eqh_p) and (sw_max_ms <= 0 or (not na(last_eqh_swt) and (time[1] - last_eqh_swt) <= sw_max_ms))
         out_eqh_p := last_eqh_p, out_eqh_t := last_eqh_t, out_eqh_sw := true
 
     float out_eql_p  = na
     int   out_eql_t  = na
     bool  out_eql_sw = false
-    if use_of and not na(dr_eq) and eql_p.size() > 0
+    if track_eq and not na(dr_rng) and eql_p.size() > 0
         for i = eql_p.size() - 1 to 0
             ep = eql_p.get(i)
-            if ep <= dr_eq
+            if ep <= eql_max
                 out_eql_p := ep, out_eql_t := eql_t.get(i), out_eql_sw := false
                 break
-    if use_of and na(out_eql_p) and not na(last_eql_p)
+    if track_eq and na(out_eql_p) and not na(last_eql_p) and (sw_max_ms <= 0 or (not na(last_eql_swt) and (time[1] - last_eql_swt) <= sw_max_ms))
         out_eql_p := last_eql_p, out_eql_t := last_eql_t, out_eql_sw := true
 
     [of_bias, b_tag, out_bt, out_bb, out_bm, out_st, out_sb, out_sm, bi_t, bi_b, bi_m, si_t, si_b, si_m, out_eqh_p, out_eqh_t, out_eqh_sw, out_eql_p, out_eql_t, out_eql_sw, dr_hi, dr_lo]
 
-f_htf_bias_irl_gap(bool en_irl) =>
-    [b, btg, bt, bb, bm, st, sb, sm, bit, bib, bim, sit, sib, sim, eqhp, eqht, eqhsw, eqlp, eqlt, eqlsw, drh, drl] = f_htf_irl_of_step(en_irl, true)
+f_htf_bias_irl_gap(bool en_irl, int sw_max_ms) =>
+    [b, btg, bt, bb, bm, st, sb, sm, bit, bib, bim, sit, sib, sim, eqhp, eqht, eqhsw, eqlp, eqlt, eqlsw, drh, drl] = f_htf_irl_of_step(en_irl, true, sw_max_ms)
     b_new = bar_index >= 3 and low[1] > high[3] and close[2] > open[2]
     s_new = bar_index >= 3 and high[1] < low[3] and close[2] < open[2]
     b_crt = bar_index >= 2 and low[1] < low[2] and close[1] > low[2] and close[1] <= high[2]
@@ -614,13 +623,13 @@ f_htf_bias_irl_gap(bool en_irl) =>
     [b, btg, bt, bb, bm, st, sb, sm, bit, bib, bim, sit, sib, sim, b_new ? low[1] : na, b_new ? high[3] : na, b_new ? time[3] : na, s_new ? low[3] : na, s_new ? high[1] : na, s_new ? time[3] : na, close[1], c_dir, c_dir != 0 ? high[2] : na, c_dir != 0 ? low[2] : na, c_dir != 0 ? time[2] : na, c_dir != 0 ? time[1] : na, c_dir == 1 ? low[1] : c_dir == -1 ? high[1] : na, eqhp, eqht, eqhsw, eqlp, eqlt, eqlsw, drh, drl]
 
 f_htf_daily_bundle(bool en_irl) =>
-    [b, _btg, bt, bb, bm, st, sb, sm, bit, bib, bim, sit, sib, sim, _eqhp, _eqht, _eqhsw, _eqlp, _eqlt, _eqlsw, _drh, _drl] = f_htf_irl_of_step(en_irl, false)
+    [b, _btg, bt, bb, bm, st, sb, sm, bit, bib, bim, sit, sib, sim, _eqhp, _eqht, _eqhsw, _eqlp, _eqlt, _eqlsw, _drh, _drl] = f_htf_irl_of_step(en_irl, false, 0)
     [high[1], low[1], b, bt, bb, bm, st, sb, sm, bit, bib, bim, sit, sib, sim]
 
 [w_ph_sec, w_pl_sec] = request.security(syminfo.tickerid, "W", [high[1], low[1]], lookahead=barmerge.lookahead_on)
 [d_ph_sec_r, d_pl_sec_r, bias_d, d_bt, d_bb, d_bm, d_st, d_sb, d_sm, d_bit, d_bib, d_bim, d_sit, d_sib, d_sim] = request.security(syminfo.tickerid, safe_bias_d, f_htf_daily_bundle(irl_tf_in == "Daily"), lookahead=barmerge.lookahead_on)
-[bias_4h, h4_btg_r, h4_bt, h4_bb, h4_bm, h4_st, h4_sb, h4_sm, h4_bit, h4_bib, h4_bim, h4_sit, h4_sib, h4_sim, h4_nb_t, h4_nb_b, h4_nb_tm, h4_ns_t, h4_ns_b, h4_ns_tm, h4_c1, h4_cdir, h4_crh, h4_crl, h4_ct2, h4_ct1, h4_cext, h4_eqh_p, h4_eqh_t, h4_eqh_sw, h4_eql_p, h4_eql_t, h4_eql_sw, h4_dr_hi, h4_dr_lo] = request.security(syminfo.tickerid, safe_bias_4h, f_htf_bias_irl_gap(irl_tf_in == "4H" or (en_tg_alert and al_ifvg_htf_gap)), lookahead=barmerge.lookahead_on)
-[bias_1h, h1_btg_r, h1_bt, h1_bb, h1_bm, h1_st, h1_sb, h1_sm, h1_bit, h1_bib, h1_bim, h1_sit, h1_sib, h1_sim, h1_nb_t, h1_nb_b, h1_nb_tm, h1_ns_t, h1_ns_b, h1_ns_tm, h1_c1, h1_cdir, h1_crh, h1_crl, h1_ct2, h1_ct1, h1_cext, h1_eqh_p, h1_eqh_t, h1_eqh_sw, h1_eql_p, h1_eql_t, h1_eql_sw, h1_dr_hi, h1_dr_lo] = request.security(syminfo.tickerid, safe_bias_1h, f_htf_bias_irl_gap(irl_tf_in == "H1" or (en_tg_alert and al_ifvg_htf_gap)), lookahead=barmerge.lookahead_on)
+[bias_4h, h4_btg_r, h4_bt, h4_bb, h4_bm, h4_st, h4_sb, h4_sm, h4_bit, h4_bib, h4_bim, h4_sit, h4_sib, h4_sim, h4_nb_t, h4_nb_b, h4_nb_tm, h4_ns_t, h4_ns_b, h4_ns_tm, h4_c1, h4_cdir, h4_crh, h4_crl, h4_ct2, h4_ct1, h4_cext, h4_eqh_p, h4_eqh_t, h4_eqh_sw, h4_eql_p, h4_eql_t, h4_eql_sw, h4_dr_hi, h4_dr_lo] = request.security(syminfo.tickerid, safe_bias_4h, f_htf_bias_irl_gap(irl_tf_in == "4H" or (en_tg_alert and al_ifvg_htf_gap), 1814400000), lookahead=barmerge.lookahead_on)
+[bias_1h, h1_btg_r, h1_bt, h1_bb, h1_bm, h1_st, h1_sb, h1_sm, h1_bit, h1_bib, h1_bim, h1_sit, h1_sib, h1_sim, h1_nb_t, h1_nb_b, h1_nb_tm, h1_ns_t, h1_ns_b, h1_ns_tm, h1_c1, h1_cdir, h1_crh, h1_crl, h1_ct2, h1_ct1, h1_cext, h1_eqh_p, h1_eqh_t, h1_eqh_sw, h1_eql_p, h1_eql_t, h1_eql_sw, h1_dr_hi, h1_dr_lo] = request.security(syminfo.tickerid, safe_bias_1h, f_htf_bias_irl_gap(irl_tf_in == "H1" or (en_tg_alert and al_ifvg_htf_gap), 604800000), lookahead=barmerge.lookahead_on)
 
 [htf_bf_top, htf_bf_bot, htf_bf_t, htf_sf_top, htf_sf_bot, htf_sf_t, htf_bi_top, htf_bi_bot, htf_bi_t, htf_si_top, htf_si_bot, htf_si_t] = switch irl_tf_in
     "Daily" => [d_bt, d_bb, d_bm, d_st, d_sb, d_sm, d_bit, d_bib, d_bim, d_sit, d_sib, d_sim]
@@ -628,7 +637,7 @@ f_htf_daily_bundle(bool en_irl) =>
     => [h1_bt, h1_bb, h1_bm, h1_st, h1_sb, h1_sm, h1_bit, h1_bib, h1_bim, h1_sit, h1_sib, h1_sim]
 
 if irl_tf_in == "M15"
-    [_m15_b, _m15_t, mb_t, mb_b, mb_m, ms_t, ms_b, ms_m, mbi_t, mbi_b, mbi_m, msi_t, msi_b, msi_m, _m_eqhp, _m_eqht, _m_eqhsw, _m_eqlp, _m_eqlt, _m_eqlsw, _m_drh, _m_drl] = request.security(syminfo.tickerid, safe_irl_m15, f_htf_irl_of_step(true, false), lookahead=barmerge.lookahead_on)
+    [_m15_b, _m15_t, mb_t, mb_b, mb_m, ms_t, ms_b, ms_m, mbi_t, mbi_b, mbi_m, msi_t, msi_b, msi_m, _m_eqhp, _m_eqht, _m_eqhsw, _m_eqlp, _m_eqlt, _m_eqlsw, _m_drh, _m_drl] = request.security(syminfo.tickerid, safe_irl_m15, f_htf_irl_of_step(true, false, 0), lookahead=barmerge.lookahead_on)
     htf_bf_top := mb_t, htf_bf_bot := mb_b, htf_bf_t := mb_m, htf_sf_top := ms_t, htf_sf_bot := ms_b, htf_sf_t := ms_m, htf_bi_top := mbi_t, htf_bi_bot := mbi_b, htf_bi_t := mbi_m, htf_si_top := msi_t, htf_si_bot := msi_b, htf_si_t := msi_m
 
 int bias_cu = safe_bias_tf3 == safe_bias_1h ? bias_1h : safe_bias_tf3 == safe_bias_4h ? bias_4h : safe_bias_tf3 == safe_bias_d ? bias_d : na
@@ -2687,10 +2696,10 @@ if barstate.islast or barstate.islastconfirmedhistory
     f_draw_map_erl(show_open_0930 and cur_tf_sec <= 1800, o930_p, o930_t, "09:30 O", col_warn,  ln_da, 1, min_v_gap)
     f_draw_map_erl(show_nwog_ndog and cur_tf_sec <= 86400, w_open, w_start_t, "NWOG", col_entry, ln_dt, 1, min_v_gap)
     f_draw_map_erl(show_nwog_ndog and cur_tf_sec <= 3600,  d_open, d_start_t, "NDOG", col_entry, ln_dt, 1, min_v_gap)
-    f_draw_map_erl(show_htf_eq and cur_tf_sec <= 14400 and not na(h4_eqh_p) and not na(h4_eqh_t) and (not h4_eqh_sw or (time - h4_eqh_t) <= 1814400000), h4_eqh_p, h4_eqh_t, h4_eqh_sw ? "x EQH 4H" : "EQH 4H", h4_eqh_sw ? f_cn(col_neut, 35) : col_bear, h4_eqh_sw ? ln_dt : ln_da, h4_eqh_sw ? 1 : core_ln_w, min_v_gap)
-    f_draw_map_erl(show_htf_eq and cur_tf_sec <= 14400 and not na(h4_eql_p) and not na(h4_eql_t) and (not h4_eql_sw or (time - h4_eql_t) <= 1814400000), h4_eql_p, h4_eql_t, h4_eql_sw ? "x EQL 4H" : "EQL 4H", h4_eql_sw ? f_cn(col_neut, 35) : col_bull, h4_eql_sw ? ln_dt : ln_da, h4_eql_sw ? 1 : core_ln_w, min_v_gap)
-    f_draw_map_erl(show_htf_eq and cur_tf_sec <= 3600  and not na(h1_eqh_p) and not na(h1_eqh_t) and (not h1_eqh_sw or (time - h1_eqh_t) <= 604800000),  h1_eqh_p, h1_eqh_t, h1_eqh_sw ? "x EQH 1H" : "EQH 1H", h1_eqh_sw ? f_cn(col_neut, 35) : col_bear, h1_eqh_sw ? ln_dt : ln_da, 1, min_v_gap)
-    f_draw_map_erl(show_htf_eq and cur_tf_sec <= 3600  and not na(h1_eql_p) and not na(h1_eql_t) and (not h1_eql_sw or (time - h1_eql_t) <= 604800000),  h1_eql_p, h1_eql_t, h1_eql_sw ? "x EQL 1H" : "EQL 1H", h1_eql_sw ? f_cn(col_neut, 35) : col_bull, h1_eql_sw ? ln_dt : ln_da, 1, min_v_gap)
+    f_draw_map_erl(show_htf_eq and cur_tf_sec <= 14400 and not na(h4_eqh_p) and not na(h4_eqh_t), h4_eqh_p, h4_eqh_t, h4_eqh_sw ? "x EQH 4H" : "EQH 4H", h4_eqh_sw ? f_cn(col_neut, 35) : col_bear, h4_eqh_sw ? ln_dt : ln_da, h4_eqh_sw ? 1 : core_ln_w, min_v_gap)
+    f_draw_map_erl(show_htf_eq and cur_tf_sec <= 14400 and not na(h4_eql_p) and not na(h4_eql_t), h4_eql_p, h4_eql_t, h4_eql_sw ? "x EQL 4H" : "EQL 4H", h4_eql_sw ? f_cn(col_neut, 35) : col_bull, h4_eql_sw ? ln_dt : ln_da, h4_eql_sw ? 1 : core_ln_w, min_v_gap)
+    f_draw_map_erl(show_htf_eq and cur_tf_sec <= 3600  and not na(h1_eqh_p) and not na(h1_eqh_t), h1_eqh_p, h1_eqh_t, h1_eqh_sw ? "x EQH 1H" : "EQH 1H", h1_eqh_sw ? f_cn(col_neut, 35) : col_bear, h1_eqh_sw ? ln_dt : ln_da, 1, min_v_gap)
+    f_draw_map_erl(show_htf_eq and cur_tf_sec <= 3600  and not na(h1_eql_p) and not na(h1_eql_t), h1_eql_p, h1_eql_t, h1_eql_sw ? "x EQL 1H" : "EQL 1H", h1_eql_sw ? f_cn(col_neut, 35) : col_bull, h1_eql_sw ? ln_dt : ln_da, 1, min_v_gap)
     f_draw_map_erl(show_dr_eq_ln and cur_tf_sec <= 14400 and not na(h4_dr_hi) and not na(h4_dr_lo), (h4_dr_hi + h4_dr_lo) * 0.5, t_40, "EQ 50% (4H)", f_cn(col_neut, 25), ln_dt, 1, min_v_gap)
     f_draw_map_erl(show_dr_eq_ln and cur_tf_sec <= 3600  and not na(h1_dr_hi) and not na(h1_dr_lo), (h1_dr_hi + h1_dr_lo) * 0.5, t_40, "EQ 50% (1H)", f_cn(col_neut, 35), ln_dt, 1, min_v_gap)
 
@@ -2805,6 +2814,9 @@ if barstate.islast or barstate.islastconfirmedhistory
         f_prow(1, "Filter Arah",    dir_s,              dir_c)
         f_prow(2, "HTF Bias",       htf_row_s,          htf_row_c)
         f_prow(3, "Zone P/D",       pd_s,               pd_c)
+        string pd_tt = (pd_4h_ok ? "4H Range: " + f_px(h4_dr_lo) + " - " + f_px(h4_dr_hi) + " (50%: " + f_px((h4_dr_hi + h4_dr_lo) * 0.5) + ")\n" : "") + (not na(h4_eqh_p) ? (h4_eqh_sw ? "x EQH 4H: " : "EQH 4H: ") + f_px(h4_eqh_p) + "\n" : "") + (not na(h4_eql_p) ? (h4_eql_sw ? "x EQL 4H: " : "EQL 4H: ") + f_px(h4_eql_p) + "\n" : "") + (pd_1h_ok ? "1H Range: " + f_px(h1_dr_lo) + " - " + f_px(h1_dr_hi) + " (50%: " + f_px((h1_dr_hi + h1_dr_lo) * 0.5) + ")\n" : "") + (not na(h1_eqh_p) ? (h1_eqh_sw ? "x EQH 1H: " : "EQH 1H: ") + f_px(h1_eqh_p) + "\n" : "") + (not na(h1_eql_p) ? (h1_eql_sw ? "x EQL 1H: " : "EQL 1H: ") + f_px(h1_eql_p) : "")
+        if pd_tt != ""
+            table.cell_set_tooltip(map_tbl, 1, 3, pd_tt)
         f_prow(4, "MTF Engine",     mtf_s,              mtf_c)
         f_prow(5, "Sesi / KZ",      sess_s,             sess_c)
         f_prow(6, "Gap H1 / H4",    gap_s,              gap_c)

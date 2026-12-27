@@ -411,10 +411,12 @@ f_htf_bias() =>
     bias
 
 f_htf_irl_of_step(bool en_irl, bool en_of) =>
-    atr1  = nz(ta.atr(14)[1], syminfo.mintick * 10)
-    dr_hi = ta.highest(high, dr_len)[1]
-    dr_lo = ta.lowest(low, dr_len)[1]
-    dr_eq = (dr_hi + dr_lo) * 0.5
+    atr1    = nz(ta.atr(14)[1], syminfo.mintick * 10)
+    dr_hi   = ta.highest(high, dr_len)[1]
+    dr_lo   = ta.lowest(low, dr_len)[1]
+    dr_rng  = dr_hi - dr_lo
+    eqh_min = dr_lo + dr_rng * 0.45
+    eql_max = dr_lo + dr_rng * 0.55
     int p_off = eq_pv_len + 1
     float phv = na
     float plv = na
@@ -556,7 +558,7 @@ f_htf_irl_of_step(bool en_irl, bool en_of) =>
                         ceq_cand := is_hi ? f_mxf(pv_v, adj_l) : f_mnf(pv_v, adj_l)
                     else if f_ab(adj_r - pv_v) <= tol * 0.5
                         ceq_cand := is_hi ? f_mxf(pv_v, adj_r) : f_mnf(pv_v, adj_r)
-                if not na(ceq_cand) and not na(dr_eq) and (is_hi ? ceq_cand >= dr_eq : ceq_cand <= dr_eq)
+                if not na(ceq_cand) and not na(dr_rng) and (is_hi ? ceq_cand >= eqh_min : ceq_cand <= eql_max)
                     dup = false
                     if eq_p.size() > 0
                         for k = 0 to eq_p.size() - 1

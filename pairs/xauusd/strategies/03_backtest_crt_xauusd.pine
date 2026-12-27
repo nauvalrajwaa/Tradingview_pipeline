@@ -86,6 +86,7 @@ color col_brd  = color.new(#363a45, 30)
 int    cur_sec     = timeframe.in_seconds()
 int    crt_sec     = timeframe.in_seconds(crt_tf)
 bool   tf_ok       = cur_sec < crt_sec
+bool   vis_tf_ok   = cur_sec <= crt_sec
 string safe_crt_tf = crt_sec >= cur_sec ? crt_tf : timeframe.period
 string safe_d_tf   = timeframe.in_seconds("D") >= cur_sec ? "D" : timeframe.period
 string safe_h4_tf  = timeframe.in_seconds("240") >= cur_sec ? "240" : timeframe.period
@@ -164,7 +165,7 @@ type CrtCtx
     int    last_c1_t     = na
     int    last_c1_dir   = 0
     int    last_c1_tr    = 0
-    int    done_c1_t     = na
+    int    done_c1_t     = -1
 
 type LtfCtx
     float last_sh       = na
@@ -415,7 +416,7 @@ f_del_crt_vis(CrtVisItem cv) =>
     true
 
 f_render_crt_vis(CrtCtx c, array<CrtVisItem> q, bool date_ok) =>
-    if show_crt_vis and date_ok and c.active
+    if show_crt_vis and date_ok and (c.active or (not na(c.t_start) and c.t_start == time and not na(c.t_c1)))
         int   right_t = c.t_start + crt_ms
         int   sz      = array.size(q)
         bool  found   = false
@@ -527,7 +528,7 @@ bgcolor(kz_bg_col, title="Kill Zone Shading")
 // 8. HTF CRT STATE MACHINE (CLASSIC C3 + LIVE C2, NON-REPAINTING)
 // ============================================================================
 f_arm_crt(CrtCtx c, int dir_v, string ph, float crh_v, float crl_v, float man_v, int tc1_v, int tman_v) =>
-    int prev_tr = (c.last_c1_t == tc1_v and c.last_c1_dir == dir_v) ? c.last_c1_tr : 0
+    int prev_tr = (not na(c.last_c1_t) and c.last_c1_t == tc1_v and c.last_c1_dir == dir_v) ? c.last_c1_tr : 0
     if prev_tr < max_tr_per_crt
         c.cycle_id      += 1
         c.active        := true
@@ -564,7 +565,7 @@ f_step_crt(CrtCtx c, bool is_new_htf, bool en_tf) =>
                     if c.htf_bars_elap >= crt_valid_bars
                         c.active := false
 
-            if crt_mode != "Live C2 Sweep (Turtle Soup)" and not na(crt_t2) and crt_h2 > crt_l2 and c.done_c1_t != crt_t2
+            if crt_mode != "Live C2 Sweep (Turtle Soup)" and not na(crt_t2) and crt_h2 > crt_l2 and (na(c.done_c1_t) or c.done_c1_t != crt_t2)
                 float c1_rng = crt_h2 - crt_l2
                 bool  rng_ok = crt_min_atr <= 0 or c1_rng >= nz(crt_atr1, 0.0) * crt_min_atr
                 bool  sw_ok_b = crt_max_swp_pct <= 0 or (crt_l2 - crt_l1) <= c1_rng * crt_max_swp_pct / 100.0
@@ -603,8 +604,8 @@ f_step_crt(CrtCtx c, bool is_new_htf, bool en_tf) =>
                 else if brk_manip
                     c.active := false
 
-            bool can_live_c2 = not hit_opp_now and crt_mode != "Classic C2 Close -> Trade C3" and not (c.active and c.phase == "C3")
-            if can_live_c2 and not na(crt_t1) and crt_h1 > crt_l1 and c.done_c1_t != crt_t1
+            bool can_live_c2 = tf_ok and not hit_opp_now and crt_mode != "Classic C2 Close -> Trade C3" and not (c.active and c.phase == "C3")
+            if can_live_c2 and not na(crt_t1) and crt_h1 > crt_l1 and (na(c.done_c1_t) or c.done_c1_t != crt_t1)
                 float rng1    = crt_h1 - crt_l1
                 bool  rng1_ok = crt_min_atr <= 0 or rng1 >= nz(crt_atr1, 0.0) * crt_min_atr
                 bool  sw1_b   = crt_max_swp_pct <= 0 or (not na(c.c2_min_l) and (crt_l1 - c.c2_min_l) <= rng1 * crt_max_swp_pct / 100.0)
@@ -1163,11 +1164,11 @@ f_place_new_trade(ActiveTrade t, BtStats b, TradeProposal prop, array<TradeVisIt
 // ============================================================================
 // 11. EKSEKUSI PER BAR (URUTAN KETAT NON-REPAINTING)
 // ============================================================================
-f_step_crt(crt, is_new_crt_bar, tf_ok)
+f_step_crt(crt, is_new_crt_bar, vis_tf_ok)
 f_update_ltf_ctx(ltf)
 f_sync_active_trade(tr, bt, day_st, crt, date_ok)
 
-if barstate.isconfirmed and date_ok and tf_ok
+if barstate.isconfirmed and date_ok and vis_tf_ok
     f_render_crt_vis(crt, crt_vis, date_ok)
 
 if barstate.isconfirmed and can_trade_now and not tr.active and strategy.position_size == 0
@@ -1193,8 +1194,8 @@ if barstate.islast or barstate.islastconfirmedhistory
         float  avg_r    = bt.n_tr > 0 ? (bt.sum_r / float(bt.n_tr)) : 0.0
         float  pf_val   = bt.gross_loss_r > 0 ? (bt.gross_win_r / bt.gross_loss_r) : (bt.gross_win_r > 0 ? 99.9 : 0.0)
         color  net_col  = bt.sum_r >= 0 ? col_bull : col_bear
-        string pos_s    = not tf_ok ? "! Chart >= CRT TF" : (tr.active ? tr.status : ("FLAT (" + bt.last_sig + ")"))
-        color  pos_col  = not tf_ok ? col_bear : (tr.active ? col_warn : net_col)
+        string pos_s    = not vis_tf_ok ? "! Chart > CRT TF" : (not tf_ok ? "VIEW ONLY (Turun LTF)" : (tr.active ? tr.status : ("FLAT (" + bt.last_sig + ")")))
+        color  pos_col  = not vis_tf_ok ? col_bear : (not tf_ok ? col_warn : (tr.active ? col_warn : net_col))
         string crt_s    = crt.active ? (crt.phase + " " + (crt.dir == 1 ? "▲ BULL" : "▼ BEAR") + " (" + str.tostring(crt.trades_taken) + "/" + str.tostring(max_tr_per_crt) + ")") : "STANDBY"
         color  crt_c    = crt.active ? (crt.dir == 1 ? col_bull : col_bear) : col_neut
         string rng_s    = crt.active ? (str.tostring(crt.crh, "0.0") + " / " + str.tostring(crt.eq50, "0.0") + " / " + str.tostring(crt.crl, "0.0")) : "-"
