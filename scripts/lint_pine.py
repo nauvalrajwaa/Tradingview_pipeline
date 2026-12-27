@@ -18,7 +18,6 @@ MAX_SECURITY_CALLS = 40
 ALLOWED_TA_FUNCS: frozenset[str] = frozenset(
     {
         "f_htf_bias",
-        "f_htf_bias_of",
         "f_htf_irl_fvg",
         "f_htf_irl_step",
         "f_htf_irl_of_step",
@@ -339,7 +338,6 @@ def check_security_calls(lines: list[str], path: Path) -> list[LintIssue]:
 
         if (
             "f_htf_bias(" in code
-            or "f_htf_bias_of(" in code
             or "f_htf_irl_fvg(" in code
             or "f_htf_irl_of_step(" in code
             or "f_htf_bias_and_irl(" in code

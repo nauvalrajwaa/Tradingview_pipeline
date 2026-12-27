@@ -206,9 +206,10 @@ show_smt_lbl          = input.bool(true, "Tampilkan Label Teks pada Garis SMT", 
 
 grp_bias_of = "11. HTF Orderflow Bias v2 (H4 & H1)"
 htf_bias_mode     = input.string("Orderflow (C2 + EQH/L + FVG Lock)", "Mode Deteksi Bias HTF", options=["Orderflow (C2 + EQH/L + FVG Lock)", "Strict C2 Closure", "Legacy v3 (Candle Only)"], group=grp_bias_of)
-eq_pv_len         = input.int(2,     "Panjang Pivot Swing HTF (EQH / EQL)", minval=1, maxval=5, group=grp_bias_of)
+eq_pv_len         = input.int(1,     "Panjang Pivot Swing HTF (EQH / EQL)", minval=1, maxval=5, group=grp_bias_of)
 eq_tol_atr        = input.float(0.25,"Toleransi EQH / EQL (x ATR HTF)", minval=0.05, maxval=0.80, step=0.05, group=grp_bias_of)
 fvg_lock_max_bars = input.int(20,    "Maks Usia FVG Lock HTF (Bar, 0=Semua)", minval=0, maxval=100, step=5, group=grp_bias_of)
+dr_len            = input.int(24,    "Panjang Dealing Range HTF (Bar, Prem/Disc)", minval=10, maxval=60, step=2, group=grp_bias_of)
 
 // ============================================================================
 // 1B. KONSTANTA, UTILITAS & ANTI-TUMPUK LABEL LANE (6..40 BAR)
@@ -391,9 +392,27 @@ f_htf_bias() =>
     bias
 
 f_htf_irl_of_step(bool en_irl, bool en_of) =>
-    atr1 = nz(ta.atr(14)[1], syminfo.mintick * 10)
-    phv = ta.pivothigh(high, eq_pv_len, eq_pv_len)[1]
-    plv = ta.pivotlow(low, eq_pv_len, eq_pv_len)[1]
+    atr1  = nz(ta.atr(14)[1], syminfo.mintick * 10)
+    dr_hi = ta.highest(high, dr_len)[1]
+    dr_lo = ta.lowest(low, dr_len)[1]
+    dr_eq = (dr_hi + dr_lo) * 0.5
+    int p_off = eq_pv_len + 1
+    float phv = na
+    float plv = na
+    if bar_index >= 2 * eq_pv_len + 1
+        float ch = high[p_off]
+        float cl = low[p_off]
+        bool ok_h = high[1] < ch
+        bool ok_l = low[1] > cl
+        for k = 1 to eq_pv_len
+            if high[k] > ch or high[p_off + k] > ch
+                ok_h := false
+            if low[k] < cl or low[p_off + k] < cl
+                ok_l := false
+        if ok_h
+            phv := ch
+        if ok_l
+            plv := cl
     b_strict = f_htf_bias()
     o1 = open[1], h1 = high[1], l1 = low[1], c1 = close[1], h2 = high[2], l2 = low[2], o2 = open[2], c2 = close[2], h3 = high[3], l3 = low[3], t3 = time[3]
 
@@ -504,22 +523,31 @@ f_htf_irl_of_step(bool en_irl, bool en_of) =>
             sv_p = is_hi ? sh_p : sl_p, eq_p = is_hi ? eqh_p : eql_p
             pv_v = is_hi ? phv : plv
             if bar_index >= 2 * eq_pv_len + 1 and not na(pv_v)
+                float ceq_cand = na
                 if sv_p.size() > 0
                     for j = sv_p.size() - 1 to 0
                         sp = sv_p.get(j)
                         if math.abs(sp - pv_v) <= tol
-                            ceq = is_hi ? math.max(pv_v, sp) : math.min(pv_v, sp)
-                            dup = false
-                            if eq_p.size() > 0
-                                for k = 0 to eq_p.size() - 1
-                                    if math.abs(eq_p.get(k) - ceq) <= tol
-                                        dup := true
-                                        break
-                            if not dup
-                                if eq_p.size() >= 4
-                                    eq_p.shift()
-                                eq_p.push(ceq)
+                            ceq_cand := is_hi ? math.max(pv_v, sp) : math.min(pv_v, sp)
                             break
+                if na(ceq_cand)
+                    adj_l = is_hi ? high[p_off + 1] : low[p_off + 1]
+                    adj_r = is_hi ? high[p_off - 1] : low[p_off - 1]
+                    if math.abs(adj_l - pv_v) <= tol * 0.5
+                        ceq_cand := is_hi ? math.max(pv_v, adj_l) : math.min(pv_v, adj_l)
+                    else if math.abs(adj_r - pv_v) <= tol * 0.5
+                        ceq_cand := is_hi ? math.max(pv_v, adj_r) : math.min(pv_v, adj_r)
+                if not na(ceq_cand) and not na(dr_eq) and (is_hi ? ceq_cand >= dr_eq : ceq_cand <= dr_eq)
+                    dup = false
+                    if eq_p.size() > 0
+                        for k = 0 to eq_p.size() - 1
+                            if math.abs(eq_p.get(k) - ceq_cand) <= tol
+                                dup := true
+                                break
+                    if not dup
+                        if eq_p.size() >= 4
+                            eq_p.shift()
+                        eq_p.push(ceq_cand)
                 if sv_p.size() >= 10
                     sv_p.shift()
                 sv_p.push(pv_v)

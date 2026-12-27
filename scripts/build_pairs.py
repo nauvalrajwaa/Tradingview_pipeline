@@ -33,8 +33,8 @@ COMPONENT_SPECS: tuple[tuple[str, Path, str, str], ...] = (
 )
 
 COMPASS_V4_PAIR_META: dict[str, tuple[str, str]] = {
-    "xauusd": ("XAU.Comp4", "[XAU] Funded Compass v4: Orderflow Bias + Gatekeeper + ERL & PO3"),
-    "nasdaq": ("NQ.Comp4", "[NQ] Funded Compass v4: Orderflow Bias + Macros + RTH & PO3"),
+    "xauusd": ("XAU.Comp4", "[XAU] Funded Compass v4: Daily Filter + KZ + ERL & PO3"),
+    "nasdaq": ("NQ.Comp4", "[NQ] Funded Compass v4: Daily Filter + KZ + ERL & PO3"),
 }
 
 SINGLE_TRIGGER_V66_PAIR_META: dict[str, tuple[str, str]] = {
@@ -107,7 +107,7 @@ def build_compass_v4_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]
     else:
         tag = str(preset.get("pair", pair)).upper()
         short_title = f"{tag[:4]}.Comp4"
-        full_title = f"[{tag}] Funded Compass v4: Orderflow Bias + Gatekeeper + ERL & PO3"
+        full_title = f"[{tag}] Funded Compass v4: Daily Filter + KZ + ERL & PO3"
     comp_preset["indicator_decl"] = (
         f'indicator("{full_title}", shorttitle="{short_title}", overlay=true, '
         "max_lines_count=400, max_labels_count=400)"

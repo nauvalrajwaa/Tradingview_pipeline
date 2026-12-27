@@ -2,7 +2,7 @@
 // AUTO-GENERATED PAIR BUNDLE: XAUUSD (1B.Compass-v4)
 // Source: core/compass_map_v4.pine + pairs/xauusd/preset.yaml — DO NOT EDIT MANUALLY
 // Rebuild: python3 scripts/build_pairs.py --pairs xauusd
-indicator("[XAU] Funded Compass v4: Orderflow Bias + Gatekeeper + ERL & PO3", shorttitle="XAU.Comp4", overlay=true, max_lines_count=400, max_labels_count=400)
+indicator("[XAU] Funded Compass v4: Daily Filter + KZ + ERL & PO3", shorttitle="XAU.Comp4", overlay=true, max_lines_count=400, max_labels_count=400)
 
 // ============================================================================
 // 1. INPUT PENGATURAN
@@ -56,7 +56,7 @@ auto_stagger    = input.bool(true,  "Auto Geser Kanan Anti-Tumpuk Label ERL", gr
 stagger_step    = input.int(7,      "Jarak Geser Anti-Tumpuk (Bar)", minval=3, maxval=25, group=grp_erl)
 
 grp_vis   = "4. Tampilan Visual (Garis 1px & Font 10)"
-show_panel      = input.bool(true,  "Tampilkan Panel Funded Compass", group=grp_vis)
+show_panel      = input.bool(true,  "Tampilkan Panel / Tab Compass (Show / Hide)", group=grp_vis)
 tbl_pos_in      = input.string("Top Right", "Posisi Panel", options=["Top Right", "Top Left", "Bottom Right", "Bottom Left"], group=grp_vis)
 font_sz         = input.int(10,     "Ukuran Font", minval=7, maxval=16, group=grp_vis)
 col_bull        = input.color(#089981, "Warna OK / Bullish", group=grp_vis)
@@ -79,13 +79,6 @@ col_bg          = input.color(color.new(#131722, 12), "Background Panel", group=
 col_hdr         = input.color(color.new(#1e222d, 5),  "Background Header", group=grp_vis)
 col_brd         = input.color(color.new(#363a45, 30), "Warna Border", group=grp_vis)
 
-grp_bias_of = "11. HTF Orderflow Bias v2 (H4 & H1)"
-htf_bias_mode     = input.string("Orderflow (C2 + EQH/L + FVG Lock)", "Mode Deteksi Bias HTF", options=["Orderflow (C2 + EQH/L + FVG Lock)", "Strict C2 Closure", "Legacy v3 (Candle Only)"], group=grp_bias_of)
-eq_pv_len         = input.int(2,     "Panjang Pivot Swing HTF (EQH / EQL)", minval=1, maxval=5, group=grp_bias_of)
-eq_tol_atr        = input.float(0.25,"Toleransi EQH / EQL (x ATR HTF)", minval=0.05, maxval=0.80, step=0.05, group=grp_bias_of)
-fvg_lock_max_bars = input.int(20,    "Maks Usia FVG Lock HTF (Bar, 0=Semua)", minval=0, maxval=100, step=5, group=grp_bias_of)
-show_htf_eq       = input.bool(true, "Tampilkan Garis EQH / EQL H4 & H1 Tersapu", group=grp_bias_of)
-
 int   cur_sec     = timeframe.in_seconds()
 int   bar_ms      = math.max(cur_sec * 1000, 60000)
 float atr_val     = nz(ta.atr(14), syminfo.mintick * 10)
@@ -94,216 +87,22 @@ bool  is_intraday = cur_sec <= 14400
 var int first_bar_t = time
 
 // ============================================================================
-// 2. DATA HTF BIAS v2 (NON-REPAINTING LOOKAHEAD_ON + TF GUARD), ADR & W/D ERL
+// 2. DATA DAILY BIAS (STRICT C2 NON-REPAINTING), ADR & W/D ERL
 // ============================================================================
 f_htf_bias() =>
     var int bias = 0
     if bar_index >= 2
         o1 = open[1], h1 = high[1], l1 = low[1], c1 = close[1], h2 = high[2], l2 = low[2]
-        if htf_bias_mode == "Legacy v3 (Candle Only)"
-            b_sw = l1 < l2 and c1 > l2
-            s_sw = h1 > h2 and c1 < h2
-            bias := b_sw and s_sw ? (c1 >= o1 ? 1 : -1) : b_sw ? 1 : s_sw ? -1 : c1 > h2 ? 1 : c1 < l2 ? -1 : bias
-        else
-            b_c2 = (l1 < l2 and c1 > l2 and c1 > o1) or (c1 > h2 and c1 > o1)
-            s_c2 = (h1 > h2 and c1 < h2 and c1 < o1) or (c1 < l2 and c1 < o1)
-            bias := b_c2 ? 1 : s_c2 ? -1 : bias
+        b_c2 = (l1 < l2 and c1 > l2 and c1 > o1) or (c1 > h2 and c1 > o1)
+        s_c2 = (h1 > h2 and c1 < h2 and c1 < o1) or (c1 < l2 and c1 < o1)
+        bias := b_c2 ? 1 : s_c2 ? -1 : bias
     bias
 
-f_htf_bias_of() =>
-    float atr1     = nz(ta.atr(14)[1], syminfo.mintick * 10)
-    float phv      = ta.pivothigh(high, eq_pv_len, eq_pv_len)[1]
-    float plv      = ta.pivotlow(low, eq_pv_len, eq_pv_len)[1]
-    int   pv_t     = time[eq_pv_len + 1]
-    int   b_strict = f_htf_bias()
-    o1 = open[1], h1 = high[1], l1 = low[1], c1 = close[1]
-    h2 = high[2], l2 = low[2], o2 = open[2], c2 = close[2]
-    h3 = high[3], l3 = low[3], t3 = time[3]
-
-    var array<float> bf_top = array.new<float>()
-    var array<float> bf_bot = array.new<float>()
-    var array<int>   bf_t   = array.new<int>()
-    var array<int>   bf_bi  = array.new<int>()
-    var array<float> sf_top = array.new<float>()
-    var array<float> sf_bot = array.new<float>()
-    var array<int>   sf_t   = array.new<int>()
-    var array<int>   sf_bi  = array.new<int>()
-
-    var array<float> sh_p  = array.new<float>()
-    var array<int>   sh_t  = array.new<int>()
-    var array<float> sl_p  = array.new<float>()
-    var array<int>   sl_t  = array.new<int>()
-    var array<float> eqh_p = array.new<float>()
-    var array<int>   eqh_t = array.new<int>()
-    var array<float> eql_p = array.new<float>()
-    var array<int>   eql_t = array.new<int>()
-    var float p_eq_lvl = na
-    var int   p_eq_t   = na
-    var int   p_eq_dir = 0
-    var int   p_eq_age = 0
-    var float last_eqh_p = na
-    var int   last_eqh_t = na
-    var float last_eql_p = na
-    var int   last_eql_t = na
-    var int   of_bias = 0
-    var int   b_tag   = 0
-
-    bool use_of     = htf_bias_mode == "Orderflow (C2 + EQH/L + FVG Lock)"
-    bool inv_b      = false
-    bool inv_s      = false
-    bool has_b_lock = false
-    bool has_s_lock = false
-    bool sw_eqh     = false
-    bool sw_eql     = false
-    bool brk_eqh    = false
-    bool brk_eql    = false
-
-    if use_of
-        for side = 0 to 1
-            bool is_b = side == 0
-            array<float> top_a = is_b ? bf_top : sf_top
-            array<float> bot_a = is_b ? bf_bot : sf_bot
-            array<int>   tm_a  = is_b ? bf_t   : sf_t
-            array<int>   bi_a  = is_b ? bf_bi  : sf_bi
-            int sz = top_a.size()
-            if sz > 0
-                for i = sz - 1 to 0
-                    if is_b ? c1 < bot_a.get(i) : c1 > top_a.get(i)
-                        if fvg_lock_max_bars == 0 or (bar_index - bi_a.get(i)) <= fvg_lock_max_bars
-                            if is_b
-                                inv_b := true
-                            else
-                                inv_s := true
-                        top_a.remove(i), bot_a.remove(i), tm_a.remove(i), bi_a.remove(i)
-            int rem = top_a.size()
-            if rem > 0
-                for i = 0 to rem - 1
-                    if fvg_lock_max_bars == 0 or (bar_index - bi_a.get(i)) <= fvg_lock_max_bars
-                        if is_b
-                            has_b_lock := true
-                        else
-                            has_s_lock := true
-                        break
-            if bar_index >= 3 and (is_b ? l1 > h3 and c2 > o2 : h1 < l3 and c2 < o2)
-                if top_a.size() >= 8
-                    top_a.shift(), bot_a.shift(), tm_a.shift(), bi_a.shift()
-                top_a.push(is_b ? l1 : l3), bot_a.push(is_b ? h3 : h1), tm_a.push(t3), bi_a.push(bar_index)
-
-        if bar_index >= 2
-            float tol = atr1 * eq_tol_atr
-            if p_eq_dir != 0
-                p_eq_age += 1
-                if p_eq_dir == -1
-                    if c1 < p_eq_lvl and c1 < o1
-                        sw_eqh := true, last_eqh_p := p_eq_lvl, last_eqh_t := p_eq_t, p_eq_dir := 0
-                    else if c1 > p_eq_lvl + tol and c1 > o1
-                        brk_eqh := true, p_eq_dir := 0
-                    else if p_eq_age >= 2
-                        p_eq_dir := 0
-                else
-                    if c1 > p_eq_lvl and c1 > o1
-                        sw_eql := true, last_eql_p := p_eq_lvl, last_eql_t := p_eq_t, p_eq_dir := 0
-                    else if c1 < p_eq_lvl - tol and c1 < o1
-                        brk_eql := true, p_eq_dir := 0
-                    else if p_eq_age >= 2
-                        p_eq_dir := 0
-
-            for side = 0 to 1
-                bool is_hi = side == 0
-                array<float> sv_p = is_hi ? sh_p : sl_p
-                array<int>   sv_t = is_hi ? sh_t : sl_t
-                array<float> eq_p = is_hi ? eqh_p : eql_p
-                array<int>   eq_t = is_hi ? eqh_t : eql_t
-                float pv_v = is_hi ? phv : plv
-                if bar_index >= 2 * eq_pv_len + 1 and not na(pv_v)
-                    if sv_p.size() > 0
-                        for j = sv_p.size() - 1 to 0
-                            if math.abs(sv_p.get(j) - pv_v) <= tol
-                                float cand_eq = is_hi ? math.max(pv_v, sv_p.get(j)) : math.min(pv_v, sv_p.get(j))
-                                int   cand_t  = sv_t.get(j)
-                                bool  dup_eq  = false
-                                if eq_p.size() > 0
-                                    for k = 0 to eq_p.size() - 1
-                                        if math.abs(eq_p.get(k) - cand_eq) <= tol
-                                            dup_eq := true
-                                            break
-                                if not dup_eq
-                                    if eq_p.size() >= 4
-                                        eq_p.shift(), eq_t.shift()
-                                    eq_p.push(cand_eq), eq_t.push(cand_t)
-                                break
-                    if sv_p.size() >= 10
-                        sv_p.shift(), sv_t.shift()
-                    sv_p.push(pv_v), sv_t.push(pv_t)
-                if sv_p.size() > 0
-                    for j = sv_p.size() - 1 to 0
-                        if is_hi ? h1 > sv_p.get(j) + tol : l1 < sv_p.get(j) - tol
-                            sv_p.remove(j), sv_t.remove(j)
-                if eq_p.size() > 0
-                    for j = eq_p.size() - 1 to 0
-                        float ep = eq_p.get(j)
-                        int   et = eq_t.get(j)
-                        if is_hi ? h1 > ep : l1 < ep
-                            bool rej_ok = is_hi ? (c1 < ep and c1 < o1) : (c1 > ep and c1 > o1)
-                            bool brk_ok = is_hi ? (c1 > ep + tol and c1 > o1) : (c1 < ep - tol and c1 < o1)
-                            if rej_ok
-                                if is_hi
-                                    sw_eqh := true, last_eqh_p := ep, last_eqh_t := et
-                                else
-                                    sw_eql := true, last_eql_p := ep, last_eql_t := et
-                            else if brk_ok
-                                if is_hi
-                                    brk_eqh := true
-                                else
-                                    brk_eql := true
-                            else
-                                p_eq_lvl := ep, p_eq_t := et, p_eq_dir := is_hi ? -1 : 1, p_eq_age := 0
-                            eq_p.remove(j), eq_t.remove(j)
-
-    if not use_of
-        of_bias := b_strict
-        b_tag   := b_strict != 0 ? 1 : 0
-    else if bar_index >= 2
-        bool b_c2 = (l1 < l2 and c1 > l2 and c1 > o1) or (c1 > h2 and c1 > o1)
-        bool s_c2 = (h1 > h2 and c1 < h2 and c1 < o1) or (c1 < l2 and c1 < o1)
-        if b_tag < 0 and (of_bias == 1 ? not has_b_lock : of_bias == -1 ? not has_s_lock : true)
-            b_tag := 1
-        if inv_b and sw_eqh
-            of_bias := -1, b_tag := 5
-        else if inv_s and sw_eql
-            of_bias := 1, b_tag := 5
-        else if inv_s and (c1 > o1 or of_bias <= 0)
-            of_bias := 1, b_tag := 3
-        else if inv_b and (c1 < o1 or of_bias >= 0)
-            of_bias := -1, b_tag := 3
-        else if brk_eqh
-            of_bias := 1, b_tag := 4
-        else if brk_eql
-            of_bias := -1, b_tag := 4
-        else if sw_eqh or sw_eql
-            dir_e = sw_eqh ? -1 : 1
-            if of_bias == -dir_e and (sw_eqh ? has_b_lock : has_s_lock)
-                b_tag := -2
-            else
-                of_bias := dir_e, b_tag := 2
-        else if b_c2 or s_c2
-            dir_c = b_c2 ? 1 : -1
-            if of_bias == -dir_c and (b_c2 ? has_s_lock : has_b_lock)
-                b_tag := -1
-            else
-                of_bias := dir_c, b_tag := 1
-
-    [of_bias, b_tag, last_eqh_p, last_eqh_t, last_eql_p, last_eql_t]
-
-string safe_d_tf  = timeframe.in_seconds("D")   >= cur_sec ? "D"   : timeframe.period
-string safe_4h_tf = timeframe.in_seconds("240") >= cur_sec ? "240" : timeframe.period
-string safe_1h_tf = timeframe.in_seconds("60")  >= cur_sec ? "60"  : timeframe.period
+string safe_d_tf = timeframe.in_seconds("D") >= cur_sec ? "D" : timeframe.period
 
 [w_ph, w_pl, w_open] = request.security(syminfo.tickerid, "W", [high[1], low[1], open], lookahead=barmerge.lookahead_on)
 [d_ph_r, d_pl_r, d_adr_r, d_prev_rng_r, d_prev_in_r, d_open_r] = request.security(syminfo.tickerid, safe_d_tf, [high[1], low[1], ta.sma(high - low, adr_len)[1], high[1] - low[1], bar_index >= 2 and high[1] < high[2] and low[1] > low[2], open], lookahead=barmerge.lookahead_on)
-int bias_d_raw  = request.security(syminfo.tickerid, safe_d_tf,  f_htf_bias(), lookahead=barmerge.lookahead_on)
-[bias_4h_raw, btag_4h_raw, h4_eqh_p, h4_eqh_t, h4_eql_p, h4_eql_t] = request.security(syminfo.tickerid, safe_4h_tf, f_htf_bias_of(), lookahead=barmerge.lookahead_on)
-[bias_1h_raw, btag_1h_raw, h1_eqh_p, h1_eqh_t, h1_eql_p, h1_eql_t] = request.security(syminfo.tickerid, safe_1h_tf, f_htf_bias_of(), lookahead=barmerge.lookahead_on)
+int bias_d_raw = request.security(syminfo.tickerid, safe_d_tf, f_htf_bias(), lookahead=barmerge.lookahead_on)
 
 float d_ph       = cur_sec > 86400 ? na : d_ph_r
 float d_pl       = cur_sec > 86400 ? na : d_pl_r
@@ -312,10 +111,6 @@ float d_prev_rng = cur_sec > 86400 ? na : d_prev_rng_r
 bool  d_prev_in  = cur_sec > 86400 ? false : d_prev_in_r
 float d_open     = cur_sec > 86400 ? na : d_open_r
 int   bias_d     = cur_sec > 86400 ? 0 : nz(bias_d_raw, 0)
-int   bias_4h    = cur_sec > 14400 ? 0 : nz(bias_4h_raw, 0)
-int   bias_1h    = cur_sec > 3600  ? 0 : nz(bias_1h_raw, 0)
-int   btag_4h    = cur_sec > 14400 ? 0 : nz(btag_4h_raw, 0)
-int   btag_1h    = cur_sec > 3600  ? 0 : nz(btag_1h_raw, 0)
 
 // ============================================================================
 // 3. WAKTU NEW YORK, KILL ZONES, SILVER BULLET, ICT MACROS & SESSION OPENS
@@ -572,14 +367,6 @@ bool is_sd_asia_caut = sd_asia_mode == "CAUTION" and cond_sd_asia
 bool is_fri_avd    = avoid_fri_pm  and ny_dow == dayofweek.friday and ny_hr >= fri_pm_hour
 bool is_post_exp   = warn_post_exp and prev_exp_val >= post_exp_pct
 
-bool all_htf_bull = bias_d == 1  and bias_4h == 1  and bias_1h == 1
-bool all_htf_bear = bias_d == -1 and bias_4h == -1 and bias_1h == -1
-bool d4_aligned   = bias_d != 0  and bias_4h != 0  and bias_d == bias_4h
-bool d4_conflict  = (bias_d != 0 and bias_4h != 0 and bias_d != bias_4h) or (bias_d == 0 and cur_sec <= 86400)
-bool h1_mismatch  = not d4_conflict and cur_sec <= 3600 and ((bias_4h != 0 and bias_1h != 0 and bias_4h != bias_1h) or (bias_d != 0 and bias_1h != 0 and bias_d != bias_1h))
-bool htf_aligned  = cur_sec <= 3600 ? (all_htf_bull or all_htf_bear) : d4_aligned
-bool htf_conflict = d4_conflict
-
 bool   daily_avoid  = false
 bool   daily_caut   = false
 string daily_reason = "CLEAN"
@@ -614,15 +401,9 @@ else if is_post_exp
 else if d_prev_in
     daily_caut   := true
     daily_reason := "CAUTION: PREV INSIDE DAY"
-else if d4_conflict
-    daily_caut   := true
-    daily_reason := "CAUTION: KONFLIK D/4H"
-else if h1_mismatch
-    daily_caut   := true
-    daily_reason := "CAUTION: 1H BEDA ARAH"
 
 // ============================================================================
-// 6. RENDER GARIS ERL, OPEN ANCHORS, NWOG/NDOG & EQH/EQL HTF (1px, AUTO-STAGGER)
+// 6. RENDER GARIS ERL, OPEN ANCHORS & NWOG/NDOG (1px, AUTO-STAGGER)
 // ============================================================================
 var array<line>  erl_lines = array.new<line>()
 var array<label> erl_lbls  = array.new<label>()
@@ -690,27 +471,12 @@ if barstate.islast
     f_draw_erl(show_nypm_hl and is_intraday and not nypm_live, nypm_l, nypm_lt, "NY PM L", nypm_l_sw, col_nypm, line.style_dashed, min_v_gap)
     f_draw_erl(show_prev_rth and is_intraday and not rth_live, rth_h,  rth_ht,  "RTH H",   rth_h_sw,  col_rth,  line.style_solid,  min_v_gap)
     f_draw_erl(show_prev_rth and is_intraday and not rth_live, rth_l,  rth_lt,  "RTH L",   rth_l_sw,  col_rth,  line.style_solid,  min_v_gap)
-    f_draw_erl(show_htf_eq and cur_sec <= 14400 and not na(h4_eqh_t) and (time - h4_eqh_t) <= 1814400000, h4_eqh_p, h4_eqh_t, "EQH 4H", false, col_bear, line.style_dotted, min_v_gap)
-    f_draw_erl(show_htf_eq and cur_sec <= 14400 and not na(h4_eql_t) and (time - h4_eql_t) <= 1814400000, h4_eql_p, h4_eql_t, "EQL 4H", false, col_bull, line.style_dotted, min_v_gap)
-    f_draw_erl(show_htf_eq and cur_sec <= 3600  and not na(h1_eqh_t) and (time - h1_eqh_t) <= 604800000,  h1_eqh_p, h1_eqh_t, "EQH 1H", false, col_bear, line.style_dotted, min_v_gap)
-    f_draw_erl(show_htf_eq and cur_sec <= 3600  and not na(h1_eql_t) and (time - h1_eql_t) <= 604800000,  h1_eql_p, h1_eql_t, "EQL 1H", false, col_bull, line.style_dotted, min_v_gap)
 
 // ============================================================================
-// 7. PANEL FUNDED COMPASS v4 (TOP RIGHT, 2x10 BARIS)
+// 7. PANEL FUNDED COMPASS v4 (TOP RIGHT, 2x8 BARIS)
 // ============================================================================
 f_bias_arrow(int b) =>
     b == 1 ? "▲" : (b == -1 ? "▼" : "—")
-
-f_btag_s(int t) =>
-    switch t
-        5  => "EQ+i✓"
-        3  => "iFVG✓"
-        4  => "BRK"
-        2  => "EQ"
-        -2 => "EQ![L]"
-        -1 => "[L]"
-        1  => "C2"
-        => "-"
 
 tbl_pos = switch tbl_pos_in
     "Top Left"     => position.top_left
@@ -718,10 +484,13 @@ tbl_pos = switch tbl_pos_in
     "Bottom Left"  => position.bottom_left
     => position.top_right
 
-var table comp_tbl = table.new(tbl_pos, 2, 10, bgcolor=col_bg, border_color=col_brd, border_width=1, frame_color=col_brd, frame_width=1)
+var table comp_tbl = table.new(tbl_pos, 2, 8, bgcolor=col_bg, border_color=col_brd, border_width=1, frame_color=col_brd, frame_width=1)
 
 if barstate.islast
-    table.clear(comp_tbl, 0, 0, 1, 9)
+    table.clear(comp_tbl, 0, 0, 1, 7)
+    table.set_frame_width(comp_tbl, show_panel ? 1 : 0)
+    table.set_border_width(comp_tbl, show_panel ? 1 : 0)
+    table.set_bgcolor(comp_tbl, show_panel ? col_bg : color.new(color.black, 100))
     if show_panel
         // Status Utama Header
         string hdr_st = "WAIT KZ"
@@ -790,31 +559,21 @@ if barstate.islast
         color  adr_c = cond_adr ? (adr_mode == "AVOID" ? col_bear : (adr_mode == "CAUTION" ? col_warn : col_neut)) : (adr_pct >= (adr_avoid_pct - 15.0) ? col_warn : col_bull)
 
         // Status PO3 (TDO) dengan konteks bias Daily
-        string po3_s = "-"
+        string d_b_tag = " [D:" + f_bias_arrow(bias_d) + "]"
+        string po3_s = "-" + d_b_tag
         color  po3_c = col_neut
         if not na(tdo_p) and is_intraday
             if close < tdo_p
                 string sfx = bias_d == 1 ? " ✓" : (bias_d == -1 ? " (vs D)" : "")
-                po3_s := "BELOW TDO (Disc)" + sfx
+                po3_s := "BELOW TDO (Disc)" + sfx + d_b_tag
                 po3_c := bias_d == 1 ? col_bull : (bias_d == -1 ? col_warn : col_neut)
             else if close > tdo_p
                 string sfx = bias_d == -1 ? " ✓" : (bias_d == 1 ? " (vs D)" : "")
-                po3_s := "ABOVE TDO (Prem)" + sfx
+                po3_s := "ABOVE TDO (Prem)" + sfx + d_b_tag
                 po3_c := bias_d == -1 ? col_bear : (bias_d == 1 ? col_warn : col_neut)
             else
-                po3_s := "AT TDO"
+                po3_s := "AT TDO" + d_b_tag
                 po3_c := col_neut
-
-        // HTF Bias Alignment & HTF Flow Orderflow Tag
-        string htf_tag = d4_conflict ? " [D≠4H]" : (h1_mismatch ? " [4H≠1H]" : (htf_aligned ? " ✓" : ""))
-        string htf_s   = "D:" + f_bias_arrow(bias_d) + " 4H:" + f_bias_arrow(bias_4h) + " 1H:" + f_bias_arrow(bias_1h) + htf_tag
-        color  htf_c   = htf_aligned ? (bias_d == 1 ? col_bull : col_bear) : (d4_conflict ? col_bear : col_warn)
-
-        bool   of_warn = btag_4h < 0 or btag_1h < 0
-        bool   of_spec = btag_4h >= 2 or btag_1h >= 2
-        int    spec_b  = btag_4h >= 2 ? bias_4h : bias_1h
-        string flow_s  = "4H:" + f_btag_s(btag_4h) + " | 1H:" + f_btag_s(btag_1h)
-        color  flow_c  = of_warn ? col_warn : (of_spec ? ((btag_4h >= 2 and btag_1h >= 2 and bias_4h != bias_1h) ? col_warn : (spec_b == 1 ? col_bull : (spec_b == -1 ? col_bear : color.silver))) : color.silver)
 
         // Status Daily Filter
         color d_col = daily_avoid ? col_bear : (daily_caut ? col_warn : col_bull)
@@ -891,7 +650,7 @@ if barstate.islast
         string up_s = not na(up_p) ? (up_t + " @ " + str.tostring(up_p, format.mintick)) : up_t
         string dn_s = not na(dn_p) ? (dn_t + " @ " + str.tostring(dn_p, format.mintick)) : dn_t
 
-        // Render Tabel (10 Baris)
+        // Render Tabel (8 Baris)
         table.cell(comp_tbl, 0, 0, "COMPASS v4",   text_color=color.silver, bgcolor=col_hdr,            text_size=font_sz, text_halign=text.align_left)
         table.cell(comp_tbl, 1, 0, hdr_st,         text_color=hdr_c,        bgcolor=color.new(hdr_c,84), text_size=font_sz, text_halign=text.align_center)
 
@@ -907,20 +666,14 @@ if barstate.islast
         table.cell(comp_tbl, 0, 4, "PO3 (TDO)",    text_color=color.silver, bgcolor=col_bg, text_size=font_sz, text_halign=text.align_left)
         table.cell(comp_tbl, 1, 4, po3_s,          text_color=po3_c,        bgcolor=col_bg, text_size=font_sz, text_halign=text.align_right)
 
-        table.cell(comp_tbl, 0, 5, "HTF Bias",     text_color=color.silver, bgcolor=col_bg, text_size=font_sz, text_halign=text.align_left)
-        table.cell(comp_tbl, 1, 5, htf_s,          text_color=htf_c,        bgcolor=col_bg, text_size=font_sz, text_halign=text.align_right)
+        table.cell(comp_tbl, 0, 5, "Seek & Dest",  text_color=color.silver, bgcolor=col_bg, text_size=font_sz, text_halign=text.align_left)
+        table.cell(comp_tbl, 1, 5, sd_s,           text_color=sd_c,         bgcolor=col_bg, text_size=font_sz, text_halign=text.align_right)
 
-        table.cell(comp_tbl, 0, 6, "HTF Flow",     text_color=color.silver, bgcolor=col_bg, text_size=font_sz, text_halign=text.align_left)
-        table.cell(comp_tbl, 1, 6, flow_s,         text_color=flow_c,       bgcolor=col_bg, text_size=font_sz, text_halign=text.align_right)
+        table.cell(comp_tbl, 0, 6, "ERL Atas",     text_color=color.silver, bgcolor=col_bg, text_size=font_sz, text_halign=text.align_left)
+        table.cell(comp_tbl, 1, 6, up_s,           text_color=col_pd,       bgcolor=col_bg, text_size=font_sz, text_halign=text.align_right)
 
-        table.cell(comp_tbl, 0, 7, "Seek & Dest",  text_color=color.silver, bgcolor=col_bg, text_size=font_sz, text_halign=text.align_left)
-        table.cell(comp_tbl, 1, 7, sd_s,           text_color=sd_c,         bgcolor=col_bg, text_size=font_sz, text_halign=text.align_right)
-
-        table.cell(comp_tbl, 0, 8, "ERL Atas",     text_color=color.silver, bgcolor=col_bg, text_size=font_sz, text_halign=text.align_left)
-        table.cell(comp_tbl, 1, 8, up_s,           text_color=col_pd,       bgcolor=col_bg, text_size=font_sz, text_halign=text.align_right)
-
-        table.cell(comp_tbl, 0, 9, "ERL Bawah",    text_color=color.silver, bgcolor=col_bg, text_size=font_sz, text_halign=text.align_left)
-        table.cell(comp_tbl, 1, 9, dn_s,           text_color=col_pd,       bgcolor=col_bg, text_size=font_sz, text_halign=text.align_right)
+        table.cell(comp_tbl, 0, 7, "ERL Bawah",    text_color=color.silver, bgcolor=col_bg, text_size=font_sz, text_halign=text.align_left)
+        table.cell(comp_tbl, 1, 7, dn_s,           text_color=col_pd,       bgcolor=col_bg, text_size=font_sz, text_halign=text.align_right)
 
 // ============================================================================
 // 8. ALERT CONDITIONS
