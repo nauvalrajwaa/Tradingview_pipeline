@@ -22,6 +22,7 @@ DEFAULT_PAIRS: tuple[str, ...] = ("xauusd", "nasdaq")
 
 COMPONENT_SPECS: tuple[tuple[str, Path, str, str], ...] = (
     ("compass", Path("core/compass_map.pine"), "01_compass_{pair}.pine", "1.Compass"),
+    ("compass_v4", Path("core/compass_map_v4.pine"), "01_compass_{pair}_v4.pine", "1B.Compass-v4"),
     ("trigger_single", Path("core/trigger_position.pine"), "indicators/01_trigger_single_{pair}.pine", "2A.Trigger-Single"),
     ("trigger_single_v66", Path("core/trigger_position_v66.pine"), "indicators/01_trigger_single_{pair}_v66.pine", "2A.Trigger-Single-v6.6"),
     ("trigger_mtf", Path("core/mtf_trigger.pine"), "indicators/02_trigger_mtf_{pair}.pine", "2B.Trigger-MTF"),
@@ -30,6 +31,11 @@ COMPONENT_SPECS: tuple[tuple[str, Path, str, str], ...] = (
     ("backtest_single", Path("core/backtest_lite.pine"), "strategies/01_backtest_single_{pair}.pine", "3A.Backtest-Single"),
     ("backtest_mtf", Path("core/mtf_backtest.pine"), "strategies/02_backtest_mtf_{pair}.pine", "3B.Backtest-MTF"),
 )
+
+COMPASS_V4_PAIR_META: dict[str, tuple[str, str]] = {
+    "xauusd": ("XAU.Comp4", "[XAU] Funded Compass v4: Orderflow Bias + Gatekeeper + ERL & PO3"),
+    "nasdaq": ("NQ.Comp4", "[NQ] Funded Compass v4: Orderflow Bias + Macros + RTH & PO3"),
+}
 
 SINGLE_TRIGGER_V66_PAIR_META: dict[str, tuple[str, str]] = {
     "xauusd": ("XAU.Tr66", "[XAU] Funded Trigger v6.6: ICT Gold + Triad/Pair SMT"),
@@ -91,6 +97,22 @@ MTF_BACKTEST_PAIR_META: dict[str, tuple[str, str, float, int]] = {
     "xauusd": ("XAU.MTF", "[XAU] MTF Backtest v1.1: ICT M15>M5>M3 + SMT + QBox", 0.003, 20),
     "nasdaq": ("NQ.MTF", "[NQ] MTF Backtest v1.1: ICT M15>M5>M3 + GxT SMT + QBox", 0.002, 10),
 }
+
+
+def build_compass_v4_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]:
+    """Derive `compass_map_v4` preset values from `preset['compass']` without modifying YAML."""
+    comp_preset = dict(preset["compass"])
+    if pair in COMPASS_V4_PAIR_META:
+        short_title, full_title = COMPASS_V4_PAIR_META[pair]
+    else:
+        tag = str(preset.get("pair", pair)).upper()
+        short_title = f"{tag[:4]}.Comp4"
+        full_title = f"[{tag}] Funded Compass v4: Orderflow Bias + Gatekeeper + ERL & PO3"
+    comp_preset["indicator_decl"] = (
+        f'indicator("{full_title}", shorttitle="{short_title}", overlay=true, '
+        "max_lines_count=400, max_labels_count=400)"
+    )
+    return comp_preset
 
 
 def build_single_trigger_preset(preset: dict[str, Any]) -> dict[str, Any]:
@@ -428,6 +450,8 @@ def build_pair(repo_root: Path, pair: str, components: set[str] | None = None) -
             preset_section = build_mtf_trigger_v11_preset(preset, pair)
         elif section_key == "ict_map_mtf_v10":
             preset_section = build_ict_map_preset(preset, pair)
+        elif section_key == "compass_v4":
+            preset_section = build_compass_v4_preset(preset, pair)
         elif section_key == "trigger_single":
             preset_section = build_single_trigger_preset(preset)
         elif section_key == "trigger_single_v66":

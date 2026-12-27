@@ -18,8 +18,10 @@ MAX_SECURITY_CALLS = 40
 ALLOWED_TA_FUNCS: frozenset[str] = frozenset(
     {
         "f_htf_bias",
+        "f_htf_bias_of",
         "f_htf_irl_fvg",
         "f_htf_irl_step",
+        "f_htf_irl_of_step",
         "f_htf_bias_and_irl",
         "f_htf_bias_irl_gap",
         "f_daily_bundle",
@@ -335,7 +337,9 @@ def check_security_calls(lines: list[str], path: Path) -> list[LintIssue]:
 
         if (
             "f_htf_bias(" in code
+            or "f_htf_bias_of(" in code
             or "f_htf_irl_fvg(" in code
+            or "f_htf_irl_of_step(" in code
             or "f_htf_bias_and_irl(" in code
             or "f_htf_bias_irl_gap(" in code
             or "f_daily_bundle(" in code
@@ -956,6 +960,7 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
     pair = pair_dir.name
     preset_path = pair_dir / "preset.yaml"
     compass_path = pair_dir / f"01_compass_{pair}.pine"
+    compass_v4_path = pair_dir / f"01_compass_{pair}_v4.pine"
     trigger_path = pair_dir / "indicators" / f"01_trigger_single_{pair}.pine"
     trigger_v66_path = pair_dir / "indicators" / f"01_trigger_single_{pair}_v66.pine"
     mtf_trigger_path = pair_dir / "indicators" / f"02_trigger_mtf_{pair}.pine"
@@ -999,6 +1004,7 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
     backtest_path = pair_dir / "strategies" / f"01_backtest_single_{pair}.pine"
     mtf_backtest_path = pair_dir / "strategies" / f"02_backtest_mtf_{pair}.pine"
     expected_compass_st = {"xauusd": "XAU.Comp", "nasdaq": "NQ.Comp"}
+    expected_compass_v4_st = {"xauusd": "XAU.Comp4", "nasdaq": "NQ.Comp4"}
     expected_trig_st = {"xauusd": "XAU.Trig", "nasdaq": "NQ.Trig"}
     expected_trig_v66_st = {"xauusd": "XAU.Tr66", "nasdaq": "NQ.Tr66"}
     expected_mtf_trig_st = {"xauusd": "XAU.MTF.I", "nasdaq": "NQ.MTF.I"}
@@ -1146,6 +1152,45 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
                                 f"{compass_inputs[key]!r} vs {bt_inputs[key]!r}",
                             )
                         )
+
+    if not compass_v4_path.is_file():
+        issues.append(LintIssue(compass_v4_path, None, "Missing generated pair bundle"))
+    elif isinstance(preset.get("compass"), dict):
+        c4_decl, c4_inputs = extract_inputs_and_indicator(compass_v4_path)
+        if "overlay=true" not in (c4_decl or ""):
+            issues.append(LintIssue(compass_v4_path, None, "Expected overlay=true in declaration"))
+        exp_c4_st = expected_compass_v4_st.get(pair)
+        if exp_c4_st is not None:
+            c4_st_m = SHORTTITLE_RE.search(c4_decl or "")
+            if c4_st_m is None or c4_st_m.group(1) != exp_c4_st:
+                issues.append(
+                    LintIssue(compass_v4_path, None, f"Expected shorttitle {exp_c4_st!r} in declaration")
+                )
+        for key, expected_val in preset["compass"].items():
+            if key == "indicator_decl":
+                continue
+            if key not in c4_inputs:
+                issues.append(
+                    LintIssue(compass_v4_path, None, f"Missing input '{key}' required by preset.yaml compass section")
+                )
+            elif not values_equal(c4_inputs[key], expected_val):
+                issues.append(
+                    LintIssue(
+                        compass_v4_path,
+                        None,
+                        f"Input '{key}'={c4_inputs[key]!r} mismatches expected ({expected_val!r})",
+                    )
+                )
+        for key in SHARED_GATE_KEYS + SHARED_SESSION_KEYS:
+            if key in compass_inputs and key in c4_inputs:
+                if not values_equal(compass_inputs[key], c4_inputs[key]):
+                    issues.append(
+                        LintIssue(
+                            compass_v4_path,
+                            None,
+                            f"Compass v3 vs v4 mismatch on '{key}': {compass_inputs[key]!r} vs {c4_inputs[key]!r}",
+                        )
+                    )
 
     for key in SHARED_SESSION_KEYS:
         if key in compass_inputs and key in trigger_inputs:
