@@ -144,7 +144,7 @@ q_hl_cycle     = input.string("90m", "Siklus Garis PQ H / PQ L (Chart Utama)", o
 grp_ontrack = "10. Anotasi On-Track & Anti-Hapus"
 min_annot_bars        = input.int(500, "Minimal Bar ke Belakang (Anotasi On-Track)", minval=50, maxval=3000, step=50, group=grp_ontrack)
 max_ontrack_vis       = input.int(180, "Maks Garis/Label Struktur On-Track (Ring-Buffer)", minval=40, maxval=200, step=20, group=grp_ontrack)
-max_sub_vis           = input.int(80,  "Maks Anotasi Sub-TF Mikro (Buffer Terpisah)", minval=20, maxval=100, step=10, group=grp_ontrack)
+max_sub_vis           = input.int(80,  "Maks Anotasi Sub-TF Mikro (Buffer Terpisah)", minval=20, maxval=80, step=10, group=grp_ontrack)
 sync_vis_to_annot_win = input.bool(true, "Ikutkan SMT ke Batas Bar Anotasi", group=grp_ontrack)
 ifvg_fail_mode        = input.string("Hapus Jika Gagal Cepat", "Aksi saat iFVG Di-Inverse Balik", options=["Hapus Jika Gagal Cepat", "Tandai Gagal (x iFVG)", "Hapus Otomatis (Selalu)"], group=grp_irl)
 ifvg_fast_fail_bars   = input.int(4, "Batas Candle Gagal Cepat iFVG (Bar TF Asalnya)", minval=1, maxval=12, group=grp_irl)
@@ -165,6 +165,7 @@ alert_only_kz    = input.bool(false, "Filter Alert: Hanya di Dalam Kill Zone", g
 alert_follow_dir = input.bool(false, "Filter Alert: Ikuti Filter Arah / Bias HTF", group=grp_alert)
 smt_dir_mode     = input.string("Ikuti HTF Bias", "Filter Arah Anotasi SMT (Terpisah)", options=["Ikuti HTF Bias", "Dua Arah (Semua)", "Ikuti Filter Arah Utama", "Manual: BUY Only", "Manual: SELL Only"], group=grp_smt)
 show_smt_lbl     = input.bool(true, "Tampilkan Label Teks pada Garis SMT", group=grp_smt)
+annot_only_kz    = input.bool(false, "Anotasi Struktur LTF Hanya di Kill Zone (Kecuali SMT)", group=grp_ontrack)
 
 // ============================================================================
 // 2. KONSTANTA, UTILITAS & WINDOW GATING (UNCONDITIONAL SERIES)
@@ -1018,8 +1019,9 @@ type CandidateState
     int    bar           = na
     float  ext           = na
     float  cisd_o        = na
-    int    cisd_b        = na
-    int    last_irl_trig = -100
+    int    cisd_b         = na
+    int    last_irl_trig  = -100
+    int    last_irl_fvg_t = na
 
 method reset(CandidateState this) =>
     this.act := false, this.lvl := na, this.lvl_t := na, this.inv_e := na, this.src := "", this.bar := na, this.ext := na, this.cisd_o := na, this.cisd_b := na
@@ -1184,13 +1186,15 @@ var array<SweepEvent> ev_pool    = f_new_ev_pool()
 var MapState          ms         = MapState.new(last_sweep_c = col_neut, last_struct_c = col_neut)
 var array<line>       ot_lns     = array.new<line>()
 var array<label>      ot_lbs     = array.new<label>()
+var array<line>       ot_swp_lns = array.new<line>()
+var array<label>      ot_swp_lbs = array.new<label>()
 var array<line>       ot_sub_lns = array.new<line>()
 var array<label>      ot_sub_lbs = array.new<label>()
 
-f_push_ontrack(line ln, label lb, bool is_sub = false) =>
-    array<line>  lns = is_sub ? ot_sub_lns : ot_lns
-    array<label> lbs = is_sub ? ot_sub_lbs : ot_lbs
-    cap = is_sub ? max_sub_vis : max_ontrack_vis
+f_push_ontrack(line ln, label lb, int tier = 0) =>
+    array<line>  lns = tier == 2 ? ot_sub_lns : tier == 1 ? ot_swp_lns : ot_lns
+    array<label> lbs = tier == 2 ? ot_sub_lbs : tier == 1 ? ot_swp_lbs : ot_lbs
+    cap = tier == 2 ? max_sub_vis : tier == 1 ? math.min(int(max_ontrack_vis * 0.4), 65) : max_ontrack_vis
     if cap > 0
         while lns.size() >= cap
             line  ol = lns.shift()
@@ -1200,6 +1204,18 @@ f_push_ontrack(line ln, label lb, bool is_sub = false) =>
             if not na(ob)
                 label.delete(ob)
         lns.push(ln), lbs.push(lb)
+    true
+
+f_reclaim_ontrack(line ln, label lb, int tier = 0) =>
+    array<line>  lns = tier == 2 ? ot_sub_lns : tier == 1 ? ot_swp_lns : ot_lns
+    array<label> lbs = tier == 2 ? ot_sub_lbs : tier == 1 ? ot_swp_lbs : ot_lbs
+    idx = not na(ln) ? lns.indexof(ln) : not na(lb) ? lbs.indexof(lb) : -1
+    if idx >= 0
+        lns.remove(idx), lbs.remove(idx)
+    if not na(ln)
+        line.delete(ln)
+    if not na(lb)
+        label.delete(lb)
     true
 
 type LtfIfvgTrack
@@ -1213,10 +1229,11 @@ type LtfIfvgTrack
     int    kind   = 0
     string tag    = ""
     int    gen_id = 0
+    int    tier   = 0
 
 var array<LtfIfvgTrack> ltf_ifvg_tr = array.new<LtfIfvgTrack>()
 
-f_track_ltf_ifvg(array<LtfIfvgTrack> tr, int tf_sec, string tf_l, bool is_bull, float lvl, int st_idx, line ln, label lb, int kind = 0, string tag = "", int gen_id = 0) =>
+f_track_ltf_ifvg(array<LtfIfvgTrack> tr, int tf_sec, string tf_l, bool is_bull, float lvl, int st_idx, line ln, label lb, int kind = 0, string tag = "", int gen_id = 0, int tier = 0) =>
     if not na(ln) or not na(lb) or (kind == 1 and gen_id > 0)
         cap = kind == 0 ? 20 : 24
         cnt = 0
@@ -1230,7 +1247,7 @@ f_track_ltf_ifvg(array<LtfIfvgTrack> tr, int tf_sec, string tf_l, bool is_bull, 
                         first_i := i
         if cnt >= cap and first_i >= 0
             tr.remove(first_i)
-        tr.push(LtfIfvgTrack.new(tf_sec, tf_l, is_bull, lvl, st_idx, ln, lb, kind, tag, gen_id))
+        tr.push(LtfIfvgTrack.new(tf_sec, tf_l, is_bull, lvl, st_idx, ln, lb, kind, tag, gen_id, tier))
     true
 
 f_check_ltf_ifvg_fail(array<LtfIfvgTrack> tr, int tf_sec_v, float bc, int cur_idx, bool bear_disp, bool bull_disp, array<SweepEvent> ev_pool, array<TfEngine> engs) =>
@@ -1246,10 +1263,7 @@ f_check_ltf_ifvg_fail(array<LtfIfvgTrack> tr, int tf_sec_v, float bc, int cur_id
                     else if it.is_bull ? bc < it.lvl : bc > it.lvl
                         do_del = ifvg_fail_mode == "Hapus Otomatis (Selalu)" or (ifvg_fail_mode == "Hapus Jika Gagal Cepat" and age <= ifvg_fast_fail_bars)
                         if do_del
-                            if not na(it.ln)
-                                line.delete(it.ln)
-                            if not na(it.lb)
-                                label.delete(it.lb)
+                            f_reclaim_ontrack(it.ln, it.lb, it.tier)
                         else
                             if not na(it.ln)
                                 line.set_color(it.ln, color.new(col_neut, 55))
@@ -1262,10 +1276,7 @@ f_check_ltf_ifvg_fail(array<LtfIfvgTrack> tr, int tf_sec_v, float bc, int cur_id
                         opp_disp = it.is_bull ? bear_disp : bull_disp
                         do_del = ifvg_fail_mode == "Hapus Otomatis (Selalu)" or (ifvg_fail_mode == "Hapus Jika Gagal Cepat" and (age <= ifvg_fast_fail_bars or opp_disp))
                         if do_del
-                            if not na(it.ln)
-                                line.delete(it.ln)
-                            if not na(it.lb)
-                                label.delete(it.lb)
+                            f_reclaim_ontrack(it.ln, it.lb, it.tier)
                         else
                             if not na(it.ln)
                                 line.set_color(it.ln, color.new(col_neut, 55)), line.set_style(it.ln, line.style_dotted)
@@ -1663,7 +1674,7 @@ f_attach_sweep_to_pend(TfEngine eng, PendingSetup pend, SweepEvent ev, bool is_b
     pend.cisd_drawn := false, pend.ifvg_drawn := false, pend.mss_drawn := false
     true
 
-f_process_pending_map(TfEngine eng, PendingSetup pend, MapState s, bool is_bull, float bh, float bl, float bc, int bt_open, float piv_mss, int piv_mss_t, bool disp_c, bool fvg_now, array<LtfIfvgTrack> ifvg_tr, bool allow_draw, array<string> al_evs, bool al_kz_ok) =>
+f_process_pending_map(TfEngine eng, PendingSetup pend, MapState s, bool is_bull, float bh, float bl, float bc, int bt_open, float piv_mss, int piv_mss_t, bool disp_c, bool fvg_now, array<LtfIfvgTrack> ifvg_tr, bool allow_draw, bool annot_kz_ok, array<string> al_evs, bool al_kz_ok) =>
     if pend.active
         eng_atr = eng.atr_eff
         turned_run = is_bull ? bc < pend.sl_raw and (pend.sl_raw - bc) > eng_atr * (run_atr_max * 0.75) : bc > pend.sl_raw and (bc - pend.sl_raw) > eng_atr * (run_atr_max * 0.75)
@@ -1681,7 +1692,7 @@ f_process_pending_map(TfEngine eng, PendingSetup pend, MapState s, bool is_bull,
 
             if not pend.cisd_hit and not na(pend.cisd_open) and eng.idx > pend.cisd_idx and (is_bull ? bc > pend.cisd_open : bc < pend.cisd_open)
                 pend.cisd_hit := true, pend.cisd_hit_t := bt_open
-                if allow_draw and not pend.cisd_drawn and show_conf_lbl and in_annot_win and not na(pend.cisd_t)
+                if allow_draw and annot_kz_ok and not pend.cisd_drawn and show_conf_lbl and in_annot_win and not na(pend.cisd_t)
                     pend.cisd_drawn := true
                     x1_c = math.max(pend.cisd_t, first_bar_t)
                     f_push_ontrack(f_ln(x1_c, pend.cisd_open, math.max(bt_open, x1_c), col_tcisd, line.style_dashed, core_ln_w), f_clb(x1_c, pend.cisd_open, "CISD " + eng.tf_lbl, "tCISD (" + eng.tf_lbl + ")", label.style_label_right, col_tcisd))
@@ -1690,7 +1701,7 @@ f_process_pending_map(TfEngine eng, PendingSetup pend, MapState s, bool is_bull,
                     f_push_al(al_evs, al_kz_ok and (not alert_follow_dir or allow_draw), "tCISD " + eng.tf_lbl + " " + (is_bull ? "BULL ▲" : "BEAR ▼") + " @ " + f_px(pend.cisd_open) + " (Close " + f_px(bc) + ")")
             if not pend.ifvg_hit and not na(pend.ifvg_lvl) and eng.idx > pend.ifvg_idx and (is_bull ? bc > pend.ifvg_lvl : bc < pend.ifvg_lvl)
                 pend.ifvg_hit := true, pend.ifvg_hit_t := bt_open
-                if allow_draw and not pend.ifvg_drawn and show_conf_lbl and in_annot_win and not na(pend.ifvg_t)
+                if allow_draw and annot_kz_ok and not pend.ifvg_drawn and show_conf_lbl and in_annot_win and not na(pend.ifvg_t)
                     pend.ifvg_drawn := true
                     [i_bt, i_bc] = f_ifvg_bias_info(is_bull)
                     x1_i = math.max(pend.ifvg_t, first_bar_t)
@@ -1706,7 +1717,7 @@ f_process_pending_map(TfEngine eng, PendingSetup pend, MapState s, bool is_bull,
             mss_broke = not na(pend.mss_lvl) and eng.idx > pend.mss_idx and (is_bull ? bc > pend.mss_lvl : bc < pend.mss_lvl)
             mss_disp_ok = not req_mss_disp or disp_c or fvg_now
             if mss_broke and mss_disp_ok
-                if allow_draw and not pend.mss_drawn and show_mss_lbl and in_annot_win and not na(pend.mss_t) and not na(pend.mss_lvl)
+                if allow_draw and annot_kz_ok and not pend.mss_drawn and show_mss_lbl and in_annot_win and not na(pend.mss_t) and not na(pend.mss_lvl)
                     pend.mss_drawn := true
                     m_col = is_bull ? col_mss_b : col_mss_s
                     x1_m = math.max(pend.mss_t, first_bar_t)
@@ -1738,26 +1749,28 @@ f_validate_cand_uni(CandidateState cand, SweepEvent dst_ev, MapState s, bool is_
             line   sw_ln       = na
             label  sw_lb       = na
             string sw_disp_txt = ""
+            is_sub_ot = cand.src != "ERL" and not is_irl_c and src_tf_sec_v < cur_tf_sec
+            sw_tier   = is_sub_ot ? 2 : 1
             if allow_ot_draw and not na(cand.lvl_t)
                 x1_sw = math.max(cand.lvl_t, first_bar_t)
                 x2_sw = math.max(bt_open, x1_sw)
-                is_sub_ot = cand.src != "ERL" and not is_irl_c and src_tf_sec_v < cur_tf_sec
                 sw_w = is_sub_ot ? 1 : core_ln_w
                 [lb_t, lb_tt]    = f_swp_lbl_txt(sw_tag, cand.src, src_tf_lbl, allow_vis_sig)
                 sw_disp_txt := lb_t
                 sw_ln := f_ln(x1_sw, cand.lvl, x2_sw, sw_c, line.style_dashed, sw_w)
                 sw_lb := f_lb(x2_sw, cand.lvl, lb_t, is_bull ? label.style_label_down : label.style_label_up, sw_c, compact_lbl ? lb_tt : "")
-                f_push_ontrack(sw_ln, sw_lb, is_sub_ot)
+                f_push_ontrack(sw_ln, sw_lb, sw_tier)
             if allow_vis_sig or allow_ot_draw
                 s.last_sweep_txt := is_irl_c ? "IRL Tap (" + irl_tf_in + ")" : sw_tag + " (" + cand.src + " " + src_tf_lbl + ")" + (allow_vis_sig ? "" : " [CB]")
                 s.last_sweep_c   := sw_c
             if allow_pub_sig
                 if is_irl_c
                     cand.last_irl_trig := cur_idx
+                    cand.last_irl_fvg_t := cand.lvl_t
                 f_publish_sweep(dst_ev, s, is_bull, src_tf_sec_v, src_tf_lbl, cand.src, sw_tag, is_ts_any, is_irl_c, disp_ok, cand.lvl, cand.lvl_t, b_end, cand.ext, cand.inv_e)
             if not is_irl_c
                 ev_gid = allow_pub_sig ? dst_ev.gen_id : 0
-                f_track_ltf_ifvg(ifvg_tr, cand.src == "ERL" ? -cur_tf_sec : src_tf_sec_v, src_tf_lbl, is_bull, cand.ext, cur_idx, sw_ln, sw_lb, 1, sw_disp_txt, ev_gid)
+                f_track_ltf_ifvg(ifvg_tr, cand.src == "ERL" ? -cur_tf_sec : src_tf_sec_v, src_tf_lbl, is_bull, cand.ext, cur_idx, sw_ln, sw_lb, 1, sw_disp_txt, ev_gid, sw_tier)
             cand.reset()
         else if is_run_bad or is_time_x
             cand.reset()
@@ -1773,7 +1786,7 @@ f_is_strict_pivot(array<float> buf, int c_idx, int left_n, int right_n, bool is_
                 break
     ok
 
-f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, int b_end, bool is_mss_tf, array<SweepEvent> ev_pool, MapState s, array<LtfIfvgTrack> ifvg_tr, array<TfEngine> engs, HtfGapTap tap, array<string> al_evs, bool al_kz_ok) =>
+f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, int b_end, bool is_mss_tf, array<SweepEvent> ev_pool, MapState s, array<LtfIfvgTrack> ifvg_tr, array<TfEngine> engs, HtfGapTap tap, array<string> al_evs, bool al_kz_ok, bool annot_kz_ok) =>
     if na(eng.last_bar_t) or bt > eng.last_bar_t
         eng.last_bar_t := bt, eng.idx += 1
 
@@ -1858,7 +1871,7 @@ f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, 
             "Tampilkan Semua (Termasuk M1)"   => true
             "Sembunyikan M1 & M3 di >= M15" => (eng.tf_sec > 60 or cur_tf_sec < 300) and (eng.tf_sec > 180 or cur_tf_sec < 900)
             => eng.tf_sec > 60 or cur_tf_sec < 300
-        allow_ot_draw = in_annot_win and show_swp_lbl and allow_sub_vis
+        allow_ot_draw = in_annot_win and show_swp_lbl and allow_sub_vis and annot_kz_ok
         for di = 0 to 1
             is_b = di == 0
             allow_d = is_b ? allow_bull : allow_bear
@@ -1898,7 +1911,7 @@ f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, 
                     SweepEvent best_sw = f_pick_best_sweep_for_tf(ev_pool, is_b, eng.tf_sec, b_end, eng.tf_ms)
                     if not na(best_sw) and (not pend.active or f_sweep_prio(best_sw) > pend.sw_prio)
                         f_attach_sweep_to_pend(eng, pend, best_sw, is_b)
-                f_process_pending_map(eng, pend, s, is_b, bh, bl, bc, bt, is_b ? piv_mss_h : piv_mss_l, piv_mss_t, is_b ? bull_disp_c : bear_disp_c, is_b ? bull_fvg_now : bear_fvg_now, ifvg_tr, allow_d, al_evs, al_kz_ok)
+                f_process_pending_map(eng, pend, s, is_b, bh, bl, bc, bt, is_b ? piv_mss_h : piv_mss_l, piv_mss_t, is_b ? bull_disp_c : bear_disp_c, is_b ? bull_fvg_now : bear_fvg_now, ifvg_tr, allow_d, annot_kz_ok, al_evs, al_kz_ok)
 
         if not na(eng.down_run_open) and not eng.down_run_broken and eng.idx > eng.down_run_idx and bc > eng.down_run_open
             eng.down_run_broken := true
@@ -1926,14 +1939,14 @@ f_step_engine_bar(TfEngine eng, float bo, float bh, float bl, float bc, int bt, 
         eng.prev1_o := bo, eng.prev1_c := bc, eng.prev1_h := bh, eng.prev1_l := bl, eng.prev1_t := bt, eng.prev_c := bc
     true
 
-f_exec_tf_bucket(TfEngine eng, bool do_feed, bool flush_imm, float bo, float bh, float bl, float bc, int bt, int flush_upto_t, bool is_mss_tf, array<SweepEvent> ev_pool, MapState s, array<LtfIfvgTrack> ifvg_tr, array<TfEngine> engs, HtfGapTap tap, array<string> al_evs, bool al_kz_ok) =>
+f_exec_tf_bucket(TfEngine eng, bool do_feed, bool flush_imm, float bo, float bh, float bl, float bc, int bt, int flush_upto_t, bool is_mss_tf, array<SweepEvent> ev_pool, MapState s, array<LtfIfvgTrack> ifvg_tr, array<TfEngine> engs, HtfGapTap tap, array<string> al_evs, bool al_kz_ok, bool annot_kz_ok) =>
     k = do_feed ? int(math.floor(bt / eng.tf_ms)) : 0
     n_pass = do_feed and flush_imm ? 2 : 1
     for pass = 0 to n_pass - 1
         is_pre = do_feed and pass == 0
         do_step = eng.has_open and (is_pre ? k != eng.cur_key : eng.cur_end <= flush_upto_t)
         if do_step
-            f_step_engine_bar(eng, eng.cur_o, eng.cur_h, eng.cur_l, eng.cur_c, eng.cur_open_t, eng.cur_end, is_mss_tf, ev_pool, s, ifvg_tr, engs, tap, al_evs, al_kz_ok)
+            f_step_engine_bar(eng, eng.cur_o, eng.cur_h, eng.cur_l, eng.cur_c, eng.cur_open_t, eng.cur_end, is_mss_tf, ev_pool, s, ifvg_tr, engs, tap, al_evs, al_kz_ok, annot_kz_ok)
             eng.has_open := false
         if is_pre
             if not eng.has_open
@@ -2058,6 +2071,7 @@ cur_q_num = 1
 color  kz_bg_col       = na
 array<string> al_evs   = array.new<string>()
 al_kz_ok = not alert_only_kz
+annot_kz_ok = not annot_only_kz
 
 if in_warm_win
     ny_hr = hour(time, "America/New_York")
@@ -2126,6 +2140,7 @@ if in_warm_win
     in_macros = en_macros and ((ny_min_day >= 590 and ny_min_day < 610) or (ny_min_day >= 650 and ny_min_day < 670) or (ny_min_day >= 830 and ny_min_day < 850) or (ny_min_day >= 915 and ny_min_day < 945))
     in_kz_now      := in_asia_kz or in_ldn_kz or in_ny_kz or in_ldnc_kz or in_nypm_kz or in_sb or in_macros
     al_kz_ok       := not alert_only_kz or in_kz_now
+    annot_kz_ok    := not annot_only_kz or in_kz_now
 
     if show_kz_bg and cur_tf_sec <= 1800
         kz_bg_col := in_macros ? color.new(col_q2, 92) : in_ny_kz ? color.new(col_bull, 94) : in_nypm_kz ? color.new(col_erl, 94) : in_ldn_kz ? color.new(col_q1, 94) : in_asia_kz ? color.new(col_ts, 94) : in_ldnc_kz ? color.new(col_warn, 95) : in_sb ? color.new(col_warn, 95) : na
@@ -2328,13 +2343,15 @@ if in_warm_win
                                 float irl_p1  = is_b ? htf_bf_top : htf_sf_bot
                                 float irl_p2  = is_b ? htf_bf_bot : htf_sf_top
                                 irl_t_v = is_b ? htf_bf_t   : htf_sf_t
-                                if enable_irl_tap and in_irl and not c_irl.act and (bar_index - c_irl.last_irl_trig) > (max_reclaim_bars + 2)
-                                    c_irl.arm(irl_p1, math.max(nz(irl_t_v, time), first_bar_t), irl_p2, "IRL", bar_index, ext_v, cisd_o, cisd_b)
+                                irl_t_arm = math.max(nz(irl_t_v, time), first_bar_t)
+                                irl_cool_ok = (bar_index - c_irl.last_irl_trig) > (max_reclaim_bars + 2) and (na(c_irl.last_irl_fvg_t) or irl_t_arm != c_irl.last_irl_fvg_t or (bar_index - c_irl.last_irl_trig) > 15)
+                                if enable_irl_tap and in_irl and not c_irl.act and irl_cool_ok
+                                    c_irl.arm(irl_p1, irl_t_arm, irl_p2, "IRL", bar_index, ext_v, cisd_o, cisd_b)
                                 run_v := true
                             if run_v
                                 CandidateState cand_v = vi == 2 ? c_irl : c_erl
                                 SweepEvent     ev_v   = vi == 2 ? e_irl : e_erl
-                                ot_ok = in_annot_win and show_swp_lbl and (vi == 2 ? allow_d : (allow_d or track_cb_erl))
+                                ot_ok = in_annot_win and show_swp_lbl and annot_kz_ok and (vi == 2 ? allow_d : (allow_d or track_cb_erl))
                                 f_validate_cand_uni(cand_v, ev_v, ms, is_b, high, low, close, bar_index, time, chart_tc, disp_c, fvg_now, atr_eff, cur_tf_sec, tf_lbl, ot_ok, allow_d, allow_sig_eff, ltf_ifvg_tr)
 
                 if need_ltf and not has_ltf
@@ -2371,7 +2388,7 @@ if in_warm_win
                         if run_tf
                             TfEngine t_eng = tf_i == 0 ? eng_m1  : tf_i == 1 ? eng_m3  : tf_i == 2 ? eng_m5  : eng_m15
                             t_mss = tf_i == 0 ? false   : tf_i == 1 ? use_mss_3 : tf_i == 2 ? use_mss_5 : use_mss_15
-                            f_exec_tf_bucket(t_eng, p_feed, phase == 0 and tf_i == 0, b_o, b_h, b_l, b_c, b_t, b_u, t_mss, ev_pool, ms, ltf_ifvg_tr, mss_engs, htf_tap, al_evs, al_kz_ok)
+                            f_exec_tf_bucket(t_eng, p_feed, phase == 0 and tf_i == 0, b_o, b_h, b_l, b_c, b_t, b_u, t_mss, ev_pool, ms, ltf_ifvg_tr, mss_engs, htf_tap, al_evs, al_kz_ok, annot_kz_ok)
 
 // ============================================================================
 // 9. LIVE MAP VISUALS (H1/H4 GAPS, ERL / SESSION LEVELS, QBOX) & 10-ROW PANEL
