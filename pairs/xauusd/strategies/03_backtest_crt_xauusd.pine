@@ -55,9 +55,6 @@ avoid_lunch_roll = input.bool(true, "Hindari NY Lunch (12:00-13:30) & Rollover (
 avoid_fri_pm     = input.bool(true, "AVOID Jumat Sore (>= 11:00 NY)", group=grp_filt)
 htf_bias_filt    = input.string("Off (Pure CRT + TDO)", "Filter Bias HTF Tambahan", options=["Off (Pure CRT + TDO)", "Daily Strict C2", "4H Strict C2", "Daily + 4H Aligned"], group=grp_filt)
 max_tr_day       = input.int(2, "Maks Trade per Hari (0=Bebas)", minval=0, maxval=10, group=grp_filt)
-use_date_rng     = input.bool(false, "Batasi Rentang Tanggal Backtest", group=grp_filt)
-bt_start_t       = input.time(timestamp("2025-01-01T00:00:00"), "Tanggal Mulai", group=grp_filt)
-bt_end_t         = input.time(timestamp("2027-01-01T00:00:00"), "Tanggal Selesai", group=grp_filt)
 
 grp_vis = "6. Visual Chart & Dashboard"
 show_crt_vis   = input.bool(true, "Tampilkan Zona & Garis CRH / 50% / CRL", group=grp_vis)
@@ -415,8 +412,8 @@ f_del_crt_vis(CrtVisItem cv) =>
             label.delete(cv.lb_crt)
     true
 
-f_render_crt_vis(CrtCtx c, array<CrtVisItem> q, bool date_ok) =>
-    if show_crt_vis and date_ok and (c.active or (not na(c.t_start) and c.t_start == time and not na(c.t_c1)))
+f_render_crt_vis(CrtCtx c, array<CrtVisItem> q) =>
+    if show_crt_vis and (c.active or (not na(c.t_start) and c.t_start == time and not na(c.t_c1)))
         int   right_t = c.t_start + crt_ms
         int   sz      = array.size(q)
         bool  found   = false
@@ -488,11 +485,10 @@ bool kz_ok         = not req_kz or in_any_kz
 bool lunch_ok      = not avoid_lunch_roll or (not in_lunch and not in_roll)
 bool fri_ok        = not is_fri_pm
 bool day_ok        = max_tr_day == 0 or day_st.day_trades < max_tr_day
-bool date_ok       = not use_date_rng or (time >= bt_start_t and time <= bt_end_t)
-bool can_trade_now = tf_ok and kz_ok and lunch_ok and fri_ok and day_ok and date_ok
+bool can_trade_now = tf_ok and kz_ok and lunch_ok and fri_ok and day_ok
 
 // TDO Dashed Line (FIFO cap 10 days)
-if show_tdo_ln and date_ok
+if show_tdo_ln
     if is_new_day and not na(day_st.tdo_p)
         int t_end = time + 86400000
         line  ln_tdo = line.new(time, day_st.tdo_p, t_end, day_st.tdo_p, xloc=xloc.bar_time, color=color.new(col_tdo, 25), width=1, style=line.style_dashed)
@@ -511,7 +507,7 @@ if show_tdo_ln and date_ok
         label.set_x(cur_tdo_lb, x_ext)
 
 color kz_bg_col = na
-if show_kz_bg and tf_ok and date_ok
+if show_kz_bg and tf_ok
     if in_ny
         kz_bg_col := color.new(#ff9800, 94)
     else if in_ldn
@@ -1027,7 +1023,7 @@ f_settle_from_broker(ActiveTrade t, BtStats b, float tot_profit, string last_ec,
         outcome := "BE"
     f_settle_trade(t, b, outcome, realized_r, is_tp1_plus, saw_tp2)
 
-f_sync_active_trade(ActiveTrade t, BtStats b, DayState ds, CrtCtx c, bool d_ok) =>
+f_sync_active_trade(ActiveTrade t, BtStats b, DayState ds, CrtCtx c) =>
     if barstate.isconfirmed and t.active and bar_index > t.ord_bar
         [legs_cnt, tot_profit, last_ec, saw_tp1, saw_tp2, saw_be] = f_sum_closed_for_id(t.ent_id, t.closed_at_ord)
         string open_eid  = strategy.opentrades > 0 ? strategy.opentrades.entry_id(0) : ""
@@ -1056,10 +1052,7 @@ f_sync_active_trade(ActiveTrade t, BtStats b, DayState ds, CrtCtx c, bool d_ok) 
                 bool hit_sl_pre = t.is_bull ? (low <= t.sl_orig) : (high >= t.sl_orig)
                 bool missed_tp1 = t.is_bull ? (high >= t.tp1) : (low <= t.tp1)
                 bool is_exp     = max_fill_bars > 0 and (bar_index - t.ord_bar) >= max_fill_bars
-                if not d_ok
-                    f_cancel_orders(t)
-                    f_finalize_unfilled(t, b, "EXPIRED", "EXP (DATE)", col_neut)
-                else if hit_sl_pre
+                if hit_sl_pre
                     f_cancel_orders(t)
                     f_finalize_unfilled(t, b, "INVAL", "INV (SL)", col_bear)
                 else if missed_tp1
@@ -1166,10 +1159,10 @@ f_place_new_trade(ActiveTrade t, BtStats b, TradeProposal prop, array<TradeVisIt
 // ============================================================================
 f_step_crt(crt, is_new_crt_bar, vis_tf_ok)
 f_update_ltf_ctx(ltf)
-f_sync_active_trade(tr, bt, day_st, crt, date_ok)
+f_sync_active_trade(tr, bt, day_st, crt)
 
-if barstate.isconfirmed and date_ok and vis_tf_ok
-    f_render_crt_vis(crt, crt_vis, date_ok)
+if barstate.isconfirmed and vis_tf_ok
+    f_render_crt_vis(crt, crt_vis)
 
 if barstate.isconfirmed and can_trade_now and not tr.active and strategy.position_size == 0
     TradeProposal prop = f_evaluate_setup(crt, ltf, day_st.tdo_p, sess_tag)
