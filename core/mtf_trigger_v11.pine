@@ -413,13 +413,29 @@ f_htf_irl_of_step(bool en_irl, bool en_of) =>
     b_strict = f_htf_bias()
     o1 = open[1], h1 = high[1], l1 = low[1], c1 = close[1], h2 = high[2], l2 = low[2], o2 = open[2], c2 = close[2], h3 = high[3], l3 = low[3], t3 = time[3]
 
-    var bf_top = array.new_float(), var bf_bot = array.new_float(), var bf_t = array.new_int(), var bf_bi = array.new_int()
-    var sf_top = array.new_float(), var sf_bot = array.new_float(), var sf_t = array.new_int(), var sf_bi = array.new_int()
-    var float bi_t = na, var float bi_b = na, var int bi_m = na
-    var float si_t = na, var float si_b = na, var int si_m = na
-    var sh_p = array.new_float(), var sl_p = array.new_float(), var eqh_p = array.new_float(), var eql_p = array.new_float()
-    var float p_eq_lvl = na, var p_eq_dir = 0, var p_eq_age = 0
-    var of_bias = 0, var b_tag = 0
+    var bf_top = array.new_float()
+    var bf_bot = array.new_float()
+    var bf_t   = array.new_int()
+    var bf_bi  = array.new_int()
+    var sf_top = array.new_float()
+    var sf_bot = array.new_float()
+    var sf_t   = array.new_int()
+    var sf_bi  = array.new_int()
+    var float bi_t = na
+    var float bi_b = na
+    var int   bi_m = na
+    var float si_t = na
+    var float si_b = na
+    var int   si_m = na
+    var sh_p  = array.new_float()
+    var sl_p  = array.new_float()
+    var eqh_p = array.new_float()
+    var eql_p = array.new_float()
+    var float p_eq_lvl = na
+    var int   p_eq_dir = 0
+    var int   p_eq_age = 0
+    var int   of_bias  = 0
+    var int   b_tag    = 0
 
     float out_bt = na, float out_bb = na, int out_bm = na
     float out_st = na, float out_sb = na, int out_sm = na
@@ -442,10 +458,11 @@ f_htf_irl_of_step(bool en_irl, bool en_of) =>
                 got_i = false
                 for i = sz - 1 to 0
                     if is_b ? c1 < bot_a.get(i) : c1 > top_a.get(i)
-                        if is_b
-                            inv_b := true
-                        else
-                            inv_s := true
+                        if fvg_lock_max_bars == 0 or (bar_index - bi_a.get(i)) <= fvg_lock_max_bars
+                            if is_b
+                                inv_b := true
+                            else
+                                inv_s := true
                         if en_irl and not got_i
                             tv = top_a.get(i), bv = bot_a.get(i), mv = tm_a.get(i)
                             if is_b
@@ -524,7 +541,7 @@ f_htf_irl_of_step(bool en_irl, bool en_of) =>
                 sv_p.push(pv_v)
             if sv_p.size() > 0
                 for j = sv_p.size() - 1 to 0
-                    if is_hi ? h1 > sv_p.get(j) : l1 < sv_p.get(j)
+                    if is_hi ? h1 > sv_p.get(j) + tol : l1 < sv_p.get(j) - tol
                         sv_p.remove(j)
             if eq_p.size() > 0
                 for j = eq_p.size() - 1 to 0
@@ -549,6 +566,8 @@ f_htf_irl_of_step(bool en_irl, bool en_of) =>
     else if bar_index >= 2
         b_c2 = c1 > o1 and (c1 > h2 or (l1 < l2 and c1 > l2))
         s_c2 = c1 < o1 and (c1 < l2 or (h1 > h2 and c1 < h2))
+        if b_tag < 0 and (of_bias == 1 ? not has_b_lock : of_bias == -1 ? not has_s_lock : true)
+            b_tag := 1
         if inv_b and sw_eqh
             of_bias := -1, b_tag := 5
         else if inv_s and sw_eql
@@ -768,6 +787,20 @@ type ErlSnap
     array<int>   ht_a
     array<int>   lt_a
 
+type SessErlState
+    bool  prev_in = false
+    float cur_h   = na
+    int   cur_ht  = na
+    float cur_l   = na
+    int   cur_lt  = na
+    float done_h  = na
+    int   done_ht = na
+    float done_l  = na
+    int   done_lt = na
+    int   done_td = na
+    bool  h_sw    = true
+    bool  l_sw    = true
+
 f_new_erl_snap() =>
     ErlSnap.new(na, true, na, true, array.new_bool(5, false), array.new_bool(5, true), array.new_bool(5, true), array.new_float(5, na), array.new_float(5, na), array.new_bool(5, false), array.new_bool(5, false), array.new_int(5, na), array.new_int(5, na))
 
@@ -783,42 +816,32 @@ if bar_index == 0 or is_new_crt
 else
     cur_crt_h := f_mxf(cur_crt_h, high), cur_crt_l := f_mnf(cur_crt_l, low)
 
-f_track_sess_erl(bool in_s, int cur_td, ErlSnap snap, int slot) =>
-    var prev_in_s = false
-    was_s = prev_in_s
-    var float cur_h     = na
-    var int   cur_ht    = na
-    var float cur_l     = na
-    var int   cur_lt    = na
-    var float done_h    = na
-    var int   done_ht   = na
-    var float done_l    = na
-    var int   done_lt   = na
-    var int   done_td   = na
-    var h_sw      = true
-    var l_sw      = true
+f_track_sess_erl(SessErlState st, bool in_s, int cur_td, ErlSnap snap, int slot) =>
+    was_s = st.prev_in
     if in_s
-        if not was_s or na(cur_h)
-            cur_h := high, cur_ht := time, cur_l := low, cur_lt := time
+        if not was_s or na(st.cur_h)
+            st.cur_h := high, st.cur_ht := time, st.cur_l := low, st.cur_lt := time
         else
-            if high > cur_h
-                cur_h := high, cur_ht := time
-            if low < cur_l
-                cur_l := low, cur_lt := time
-    else if was_s and not na(cur_h)
-        done_h := cur_h, done_ht := cur_ht, done_l := cur_l, done_lt := cur_lt, done_td := cur_td
-        h_sw := false, l_sw := false, cur_h := na, cur_l := na
-    hit_h = not in_s and not h_sw and not na(done_h) and b_ok and high > done_h
-    hit_l = not in_s and not l_sw and not na(done_l) and b_ok and low  < done_l
+            if high > st.cur_h
+                st.cur_h := high, st.cur_ht := time
+            if low < st.cur_l
+                st.cur_l := low, st.cur_lt := time
+    else if was_s and not na(st.cur_h)
+        st.done_h := st.cur_h, st.done_ht := st.cur_ht, st.done_l := st.cur_l, st.done_lt := st.cur_lt, st.done_td := cur_td
+        st.h_sw := false, st.l_sw := false, st.cur_h := na, st.cur_l := na
+    hit_h = not in_s and not st.h_sw and not na(st.done_h) and b_ok and high > st.done_h
+    hit_l = not in_s and not st.l_sw and not na(st.done_l) and b_ok and low  < st.done_l
     if hit_h
-        h_sw := true
+        st.h_sw := true
     if hit_l
-        l_sw := true
-    prev_in_s := in_s
-    snap.live_a.set(slot, in_s), snap.hsw_a.set(slot, h_sw), snap.lsw_a.set(slot, l_sw)
-    snap.hp_a.set(slot, done_h), snap.lp_a.set(slot, done_l), snap.eh_a.set(slot, hit_h)
-    snap.el_a.set(slot, hit_l), snap.ht_a.set(slot, done_ht), snap.lt_a.set(slot, done_lt)
-    done_td
+        st.l_sw := true
+    st.prev_in := in_s
+    snap.live_a.set(slot, in_s), snap.hsw_a.set(slot, st.h_sw), snap.lsw_a.set(slot, st.l_sw)
+    snap.hp_a.set(slot, st.done_h), snap.lp_a.set(slot, st.done_l), snap.eh_a.set(slot, hit_h)
+    snap.el_a.set(slot, hit_l), snap.ht_a.set(slot, st.done_ht), snap.lt_a.set(slot, st.done_lt)
+    st.done_td
+
+var array<SessErlState> sess_erl_st = array.from(SessErlState.new(), SessErlState.new(), SessErlState.new(), SessErlState.new(), SessErlState.new())
 
 f_check_int_sweep(array<LiqNode> arr, bool is_high, float bh, float bl) =>
     hit = false
@@ -2232,7 +2255,7 @@ f_process_pending_mtf(TfEngine eng, PendingSetup pend, TrigState s, bool is_bull
 
                     tot_score = (c_narr ? 1 : 0) + (c_conf ? 1 : 0) + (c_smt ? 1 : 0) + 2
                     if pend.is_irl_tr and cap_irl_tap_a
-                        tot_score := f_mnf(tot_score, 4)
+                        tot_score := math.min(tot_score, 4)
                     r_val = tot_score - 1
 
                     if r_val >= min_rank_val and sl_d > 0 and sl_cap_ok
@@ -2613,7 +2636,8 @@ if in_warm_win
 
     erl_snap.maj_h := maj_h, erl_snap.maj_h_s := maj_h_s, erl_snap.maj_l := maj_l, erl_snap.maj_l_s := maj_l_s
     for si = 0 to 4
-        f_track_sess_erl(si == 0 ? s_asia_in : si == 1 ? s_ldn_in : si == 2 ? s_ny_in : si == 3 ? s_nypm_in : m >= 570 and m < 960, td_key, erl_snap, si)
+        SessErlState sst = sess_erl_st.get(si)
+        f_track_sess_erl(sst, si == 0 ? s_asia_in : si == 1 ? s_ldn_in : si == 2 ? s_ny_in : si == 3 ? s_nypm_in : m >= 570 and m < 960, td_key, erl_snap, si)
 
     for si = 0 to 4
         idx = 4 - si

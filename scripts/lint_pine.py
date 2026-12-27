@@ -80,6 +80,8 @@ INVALID_BUILTIN_RE = re.compile(r"(?<![.\w])(dayofyear)\s*\(")
 NZ_BOOL_RE = re.compile(r"\bnz\s*\([^)]*,\s*(?:true|false)\s*\)")
 NZ_STRING_RE = re.compile(r'\bnz\s*\([^)]*,\s*(?:"[^"]*"|\'[^\']*\')\s*\)')
 TERNARY_TUPLE_RE = re.compile(r"(?:\?|:)\s*\[[^\]]*,")
+COMMA_VAR_DECL_RE = re.compile(r",\s*var(?:ip)?\b")
+BODY_VAR_DECL_RE = re.compile(r"^\s*var(?:ip)?\b")
 SHORTTITLE_RE = re.compile(r'\bshorttitle\s*=\s*"([^"]*)"')
 MAX_SHORTTITLE_LEN = 10
 SECURITY_CALL_RE = re.compile(r"\brequest\.security(?:_lower_tf)?\s*\(")
@@ -819,6 +821,108 @@ def check_forward_global_refs(lines: list[str], path: Path) -> list[LintIssue]:
     return issues
 
 
+def check_stateful_funcs_in_loops(lines: list[str], path: Path) -> list[LintIssue]:
+    """Flag stateful user functions (`var`/`varip` or `ta.*`/`timeframe.change`/`request.security*`) called in loops."""
+    issues: list[LintIssue] = []
+    stateful_funcs: set[str] = set()
+    stateful_methods: set[str] = set()
+
+    cur_fn: str | None = None
+    cur_is_method = False
+    paren_depth = 0
+
+    for raw_line in lines:
+        code = strip_comments_and_strings(raw_line, preserve_strings=False)
+        stripped = code.strip()
+        if not stripped:
+            continue
+        if paren_depth == 0:
+            indent = len(code) - len(code.lstrip(" "))
+            if indent == 0:
+                cur_fn = None
+                cur_is_method = False
+                fn_m = FUNC_DECL_RE.match(stripped)
+                if fn_m is not None:
+                    cur_fn = fn_m.group(1)
+                    cur_is_method = bool(re.match(r"^(?:export\s+)?method\s+", stripped))
+            elif cur_fn is not None:
+                if (
+                    BODY_VAR_DECL_RE.match(stripped) is not None
+                    or COMMA_VAR_DECL_RE.search(stripped) is not None
+                    or SERIES_SENSITIVE_RE.search(code) is not None
+                ):
+                    if cur_is_method:
+                        stateful_methods.add(cur_fn)
+                    else:
+                        stateful_funcs.add(cur_fn)
+        paren_depth += code.count("(") - code.count(")")
+        if paren_depth < 0:
+            paren_depth = 0
+
+    if not stateful_funcs and not stateful_methods:
+        return issues
+
+    fn_call_re = (
+        re.compile(
+            rf"(?<!\.)\b({'|'.join(re.escape(f) for f in sorted(stateful_funcs, key=len, reverse=True))})\s*\("
+        )
+        if stateful_funcs
+        else None
+    )
+    meth_call_re = (
+        re.compile(
+            rf"\.({'|'.join(re.escape(m) for m in sorted(stateful_methods, key=len, reverse=True))})\s*\("
+        )
+        if stateful_methods
+        else None
+    )
+
+    block_stack: list[tuple[int, str]] = []
+    paren_depth = 0
+
+    for line_no, raw_line in enumerate(lines, start=1):
+        code = strip_comments_and_strings(raw_line, preserve_strings=False)
+        stripped = code.strip()
+        if not stripped:
+            continue
+        if paren_depth == 0:
+            indent = len(code) - len(code.lstrip(" "))
+            while block_stack and block_stack[-1][0] >= indent:
+                block_stack.pop()
+            if FUNC_DECL_RE.match(stripped) is not None:
+                block_stack.append((indent, "func"))
+            elif LOOP_START_RE.match(stripped) is not None:
+                block_stack.append((indent, "loop"))
+            elif COND_START_RE.match(stripped) is not None:
+                block_stack.append((indent, "cond"))
+
+        if any(kind == "loop" for _, kind in block_stack):
+            if fn_call_re is not None:
+                for m in fn_call_re.finditer(code):
+                    issues.append(
+                        LintIssue(
+                            path,
+                            line_no,
+                            f"Stateful user function '{m.group(1)}()' called inside loop block (shares single persistent state across iterations)",
+                        )
+                    )
+            if meth_call_re is not None:
+                for m in meth_call_re.finditer(code):
+                    issues.append(
+                        LintIssue(
+                            path,
+                            line_no,
+                            f"Stateful user method '.{m.group(1)}()' called inside loop block (shares single persistent state across iterations)",
+                        )
+                    )
+
+        paren_depth += code.count("(") - code.count(")")
+        if paren_depth < 0:
+            paren_depth = 0
+
+    return issues
+
+
 def lint_pine_file(path: Path) -> list[LintIssue]:
     """Run all file-level static checks on a single `.pine` file."""
     issues: list[LintIssue] = []
@@ -837,6 +941,7 @@ def lint_pine_file(path: Path) -> list[LintIssue]:
     issues.extend(check_udt_equality(lines, path))
     issues.extend(check_chained_assign_and_forward_calls(lines, path))
     issues.extend(check_forward_global_refs(lines, path))
+    issues.extend(check_stateful_funcs_in_loops(lines, path))
     issues.extend(check_multiline_indent(lines, path))
     issues.extend(check_tostring_formats(lines, path))
 
@@ -898,6 +1003,14 @@ def lint_pine_file(path: Path) -> list[LintIssue]:
                     path,
                     line_no,
                     "Pine v6 forbids ternary returning tuples (CE10163); use `if` or `switch`",
+                )
+            )
+        if COMMA_VAR_DECL_RE.search(code_no_str) is not None:
+            issues.append(
+                LintIssue(
+                    path,
+                    line_no,
+                    "Comma-chained 'var'/'varip' declaration; split onto one declaration per line",
                 )
             )
         code_with_str = strip_comments_and_strings(raw_line, preserve_strings=True)

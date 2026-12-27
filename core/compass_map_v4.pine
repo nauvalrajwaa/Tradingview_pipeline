@@ -166,10 +166,11 @@ f_htf_bias_of() =>
             if sz > 0
                 for i = sz - 1 to 0
                     if is_b ? c1 < bot_a.get(i) : c1 > top_a.get(i)
-                        if is_b
-                            inv_b := true
-                        else
-                            inv_s := true
+                        if fvg_lock_max_bars == 0 or (bar_index - bi_a.get(i)) <= fvg_lock_max_bars
+                            if is_b
+                                inv_b := true
+                            else
+                                inv_s := true
                         top_a.remove(i), bot_a.remove(i), tm_a.remove(i), bi_a.remove(i)
             int rem = top_a.size()
             if rem > 0
@@ -233,7 +234,7 @@ f_htf_bias_of() =>
                     sv_p.push(pv_v), sv_t.push(pv_t)
                 if sv_p.size() > 0
                     for j = sv_p.size() - 1 to 0
-                        if is_hi ? h1 > sv_p.get(j) : l1 < sv_p.get(j)
+                        if is_hi ? h1 > sv_p.get(j) + tol : l1 < sv_p.get(j) - tol
                             sv_p.remove(j), sv_t.remove(j)
                 if eq_p.size() > 0
                     for j = eq_p.size() - 1 to 0
@@ -262,6 +263,8 @@ f_htf_bias_of() =>
     else if bar_index >= 2
         bool b_c2 = (l1 < l2 and c1 > l2 and c1 > o1) or (c1 > h2 and c1 > o1)
         bool s_c2 = (h1 > h2 and c1 < h2 and c1 < o1) or (c1 < l2 and c1 < o1)
+        if b_tag < 0 and (of_bias == 1 ? not has_b_lock : of_bias == -1 ? not has_s_lock : true)
+            b_tag := 1
         if inv_b and sw_eqh
             of_bias := -1, b_tag := 5
         else if inv_s and sw_eql
@@ -684,10 +687,10 @@ if barstate.islast
     f_draw_erl(show_nypm_hl and is_intraday and not nypm_live, nypm_l, nypm_lt, "NY PM L", nypm_l_sw, col_nypm, line.style_dashed, min_v_gap)
     f_draw_erl(show_prev_rth and is_intraday and not rth_live, rth_h,  rth_ht,  "RTH H",   rth_h_sw,  col_rth,  line.style_solid,  min_v_gap)
     f_draw_erl(show_prev_rth and is_intraday and not rth_live, rth_l,  rth_lt,  "RTH L",   rth_l_sw,  col_rth,  line.style_solid,  min_v_gap)
-    f_draw_erl(show_htf_eq and cur_sec <= 14400, h4_eqh_p, h4_eqh_t, "EQH 4H", false, col_bear, line.style_dotted, min_v_gap)
-    f_draw_erl(show_htf_eq and cur_sec <= 14400, h4_eql_p, h4_eql_t, "EQL 4H", false, col_bull, line.style_dotted, min_v_gap)
-    f_draw_erl(show_htf_eq and cur_sec <= 3600,  h1_eqh_p, h1_eqh_t, "EQH 1H", false, col_bear, line.style_dotted, min_v_gap)
-    f_draw_erl(show_htf_eq and cur_sec <= 3600,  h1_eql_p, h1_eql_t, "EQL 1H", false, col_bull, line.style_dotted, min_v_gap)
+    f_draw_erl(show_htf_eq and cur_sec <= 14400 and not na(h4_eqh_t) and (time - h4_eqh_t) <= 1814400000, h4_eqh_p, h4_eqh_t, "EQH 4H", false, col_bear, line.style_dotted, min_v_gap)
+    f_draw_erl(show_htf_eq and cur_sec <= 14400 and not na(h4_eql_t) and (time - h4_eql_t) <= 1814400000, h4_eql_p, h4_eql_t, "EQL 4H", false, col_bull, line.style_dotted, min_v_gap)
+    f_draw_erl(show_htf_eq and cur_sec <= 3600  and not na(h1_eqh_t) and (time - h1_eqh_t) <= 604800000,  h1_eqh_p, h1_eqh_t, "EQH 1H", false, col_bear, line.style_dotted, min_v_gap)
+    f_draw_erl(show_htf_eq and cur_sec <= 3600  and not na(h1_eql_t) and (time - h1_eql_t) <= 604800000,  h1_eql_p, h1_eql_t, "EQL 1H", false, col_bull, line.style_dotted, min_v_gap)
 
 // ============================================================================
 // 7. PANEL FUNDED COMPASS v4 (TOP RIGHT, 2x10 BARIS)

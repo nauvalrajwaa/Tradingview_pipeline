@@ -351,13 +351,29 @@ f_htf_irl_of_step(bool en_irl, bool en_of) =>
     b_strict = f_htf_bias()
     o1 = open[1], h1 = high[1], l1 = low[1], c1 = close[1], h2 = high[2], l2 = low[2], o2 = open[2], c2 = close[2], h3 = high[3], l3 = low[3], t3 = time[3]
 
-    var bf_top = array.new_float(), var bf_bot = array.new_float(), var bf_t = array.new_int(), var bf_bi = array.new_int()
-    var sf_top = array.new_float(), var sf_bot = array.new_float(), var sf_t = array.new_int(), var sf_bi = array.new_int()
-    var float bi_t = na, var float bi_b = na, var int bi_m = na
-    var float si_t = na, var float si_b = na, var int si_m = na
-    var sh_p = array.new_float(), var sl_p = array.new_float(), var eqh_p = array.new_float(), var eql_p = array.new_float()
-    var float p_eq_lvl = na, var p_eq_dir = 0, var p_eq_age = 0
-    var of_bias = 0, var b_tag = 0
+    var bf_top = array.new_float()
+    var bf_bot = array.new_float()
+    var bf_t   = array.new_int()
+    var bf_bi  = array.new_int()
+    var sf_top = array.new_float()
+    var sf_bot = array.new_float()
+    var sf_t   = array.new_int()
+    var sf_bi  = array.new_int()
+    var float bi_t = na
+    var float bi_b = na
+    var int   bi_m = na
+    var float si_t = na
+    var float si_b = na
+    var int   si_m = na
+    var sh_p  = array.new_float()
+    var sl_p  = array.new_float()
+    var eqh_p = array.new_float()
+    var eql_p = array.new_float()
+    var float p_eq_lvl = na
+    var int   p_eq_dir = 0
+    var int   p_eq_age = 0
+    var int   of_bias  = 0
+    var int   b_tag    = 0
 
     float out_bt = na, float out_bb = na, int out_bm = na
     float out_st = na, float out_sb = na, int out_sm = na
@@ -380,10 +396,11 @@ f_htf_irl_of_step(bool en_irl, bool en_of) =>
                 got_i = false
                 for i = sz - 1 to 0
                     if is_b ? c1 < bot_a.get(i) : c1 > top_a.get(i)
-                        if is_b
-                            inv_b := true
-                        else
-                            inv_s := true
+                        if fvg_lock_max_bars == 0 or (bar_index - bi_a.get(i)) <= fvg_lock_max_bars
+                            if is_b
+                                inv_b := true
+                            else
+                                inv_s := true
                         if en_irl and not got_i
                             tv = top_a.get(i), bv = bot_a.get(i), mv = tm_a.get(i)
                             if is_b
@@ -462,7 +479,7 @@ f_htf_irl_of_step(bool en_irl, bool en_of) =>
                 sv_p.push(pv_v)
             if sv_p.size() > 0
                 for j = sv_p.size() - 1 to 0
-                    if is_hi ? h1 > sv_p.get(j) : l1 < sv_p.get(j)
+                    if is_hi ? h1 > sv_p.get(j) + tol : l1 < sv_p.get(j) - tol
                         sv_p.remove(j)
             if eq_p.size() > 0
                 for j = eq_p.size() - 1 to 0
@@ -487,6 +504,8 @@ f_htf_irl_of_step(bool en_irl, bool en_of) =>
     else if bar_index >= 2
         b_c2 = c1 > o1 and (c1 > h2 or (l1 < l2 and c1 > l2))
         s_c2 = c1 < o1 and (c1 < l2 or (h1 > h2 and c1 < h2))
+        if b_tag < 0 and (of_bias == 1 ? not has_b_lock : of_bias == -1 ? not has_s_lock : true)
+            b_tag := 1
         if inv_b and sw_eqh
             of_bias := -1, b_tag := 5
         else if inv_s and sw_eql
