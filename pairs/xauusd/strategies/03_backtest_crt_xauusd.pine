@@ -1,0 +1,1247 @@
+//@version=6
+strategy("[XAU] CRT Strategy v1.0: HTF CRT + TDO (PO3) + LTF Confirm", shorttitle="XAU.CRT", overlay=true, initial_capital=100000, default_qty_type=strategy.fixed, default_qty_value=2, commission_type=strategy.commission.percent, commission_value=0.003, slippage=20, pyramiding=0, margin_long=1, margin_short=1, calc_on_every_tick=false, process_orders_on_close=false, max_lines_count=500, max_labels_count=500, max_boxes_count=500, calc_bars_count=0)
+
+// ============================================================================
+// 1. INPUT PENGATURAN
+// ============================================================================
+grp_crt = "1. Mesin HTF CRT (Candle Range Theory)"
+crt_tf          = input.string("240", "Timeframe CRT Utama", options=["60", "240", "D"], group=grp_crt)
+crt_mode        = input.string("Keduanya (Live C2 + Classic C3)", "Mode Fase CRT", options=["Keduanya (Live C2 + Classic C3)", "Classic C2 Close -> Trade C3", "Live C2 Sweep (Turtle Soup)"], group=grp_crt)
+req_c2_color    = input.bool(false, "Wajib Warna Body C2 Searah (Classic C3)", group=grp_crt)
+crt_valid_bars  = input.int(1, "Masa Aktif Classic CRT (Bar HTF Setelah C2)", minval=1, maxval=3, group=grp_crt)
+crt_min_atr     = input.float(0.35, "Min Lebar Range C1 (x ATR HTF, 0=Off)", minval=0.0, maxval=2.0, step=0.05, group=grp_crt)
+crt_max_swp_pct = input.float(100.0, "Maks Kedalaman Sweep Wick (% Range C1, 0=Off)", minval=0.0, maxval=250.0, step=10.0, group=grp_crt)
+max_tr_per_crt  = input.int(1, "Maks Trade per Siklus CRT", minval=1, maxval=3, group=grp_crt)
+
+grp_tdo = "2. Filter TDO (True Day Open 00:00 NY — PO3)"
+tdo_mode    = input.string("Strict PO3 (BUY < TDO, SELL > TDO)", "Mode Filter TDO (Power of 3)", options=["Strict PO3 (BUY < TDO, SELL > TDO)", "Sweep / Manipulasi di Sisi TDO", "Off (A/B Test)"], group=grp_tdo)
+tdo_buf_pts = input.float(0.0, "Toleransi Buffer TDO (Points)", minval=0.0, maxval=20.0, step=0.5, group=grp_tdo)
+
+grp_ltf = "3. Konfirmasi LTF & Mekanisme Entri"
+ltf_conf_mode   = input.string("MSS atau tCISD (Hybrid)", "Konfirmasi Struktur LTF", options=["MSS atau tCISD (Hybrid)", "MSS Saja (Ketat)", "tCISD Saja", "iFVG Saja", "Semua (MSS / tCISD / iFVG)"], group=grp_ltf)
+sw_len          = input.int(3, "Panjang Fractal Swing LTF (MSS)", minval=1, maxval=8, group=grp_ltf)
+disp_atr_mult   = input.float(0.60, "Min Body Displacement (x ATR LTF, 0=Off)", minval=0.0, maxval=2.5, step=0.10, group=grp_ltf)
+min_fvg_atr     = input.float(0.15, "Min Lebar LTF FVG / iFVG (x ATR)", minval=0.0, maxval=1.0, step=0.05, group=grp_ltf)
+ent_mode        = input.string("Limit Retest (FVG / tCISD / OTE)", "Metode Eksekusi Entri", options=["Limit Retest (FVG / tCISD / OTE)", "Market on Close Konfirmasi"], group=grp_ltf)
+ent_buf_pts     = input.float(0.5, "Buffer Limit Entry (Points, 0=Exact)", minval=0.0, maxval=5.0, step=0.1, group=grp_ltf)
+max_ent_crt_pct = input.float(55.0, "Batas Maks Posisi Entry di Range CRT (%)", minval=30.0, maxval=90.0, step=5.0, group=grp_ltf)
+max_fill_bars   = input.int(24, "Kadaluarsa Limit Order (Bar LTF, 0=Off)", minval=0, maxval=200, group=grp_ltf)
+
+grp_risk = "4. Risk, SL, Target CRT (50% EQ -> CRH/CRL) & BE"
+bt_size_mode  = input.string("Normalized 1R ($/Trade)", "Mode Sizing Backtest", options=["Normalized 1R ($/Trade)", "Fixed Qty (2 Lot/Unit)"], group=grp_risk)
+bt_risk_usd   = input.float(1000.0, "Risiko 1R per Trade ($)", minval=50.0, maxval=50000.0, step=50.0, group=grp_risk)
+sl_mode       = input.string("LTF Swing / Manip Extreme", "Penempatan Stop Loss", options=["LTF Swing / Manip Extreme", "HTF CRT Manipulation Wick"], group=grp_risk)
+sl_buf_pts    = input.float(0.5, "Buffer SL (Points XAUUSD)", minval=0.0, maxval=10.0, step=0.1, group=grp_risk)
+min_sl_pct    = input.float(0.10, "Min Jarak SL (% Harga, 0=Off)", minval=0.0, maxval=1.0, step=0.02, group=grp_risk)
+min_sl_action = input.string("Skip Setup", "Aksi Jika SL < Min %", options=["Skip Setup", "Perluas SL ke Min %"], group=grp_risk)
+max_sl_atr    = input.float(4.5, "Max Jarak SL (x ATR LTF, 0=Off)", minval=0.0, maxval=15.0, step=0.25, group=grp_risk)
+tp1_mode      = input.string("50% CRT Midline (EQ)", "Target 1 (TP1)", options=["50% CRT Midline (EQ)", "Fixed R:R"], group=grp_risk)
+tp1_fixed_rr  = input.float(1.5, "TP1 Fixed R:R (Jika Fixed / Fallback)", minval=0.5, maxval=5.0, step=0.25, group=grp_risk)
+tp2_mode      = input.string("Opposing CRH / CRL", "Target 2 (TP2)", options=["Opposing CRH / CRL", "Fixed R:R"], group=grp_risk)
+tp2_fixed_rr  = input.float(3.0, "TP2 Fixed R:R (Jika Fixed)", minval=1.0, maxval=10.0, step=0.25, group=grp_risk)
+min_rr_tp2    = input.float(1.5, "Minimal R:R ke TP2 (Skip di Bawah)", minval=0.5, maxval=5.0, step=0.25, group=grp_risk)
+be_mode       = input.string("TP1 Hit (Partial + BE)", "Mode Partial & Break Even", options=["TP1 Hit (Partial + BE)", "1:1 R (Early BE)", "Off (Hold Full ke TP2)"], group=grp_risk)
+tp1_qty_pct   = input.int(50, "Persentase Partial di TP1 (%)", minval=0, maxval=100, step=10, group=grp_risk)
+be_buf_pts    = input.float(0.2, "Offset True BE (Points)", minval=0.0, maxval=3.0, step=0.1, group=grp_risk)
+
+grp_filt = "5. Sesi Kill Zone, Bias HTF & Filter Harian"
+req_kz           = input.bool(true, "Wajib di Dalam Kill Zone (NY Time)", group=grp_filt)
+en_asia_kz       = input.bool(true, "Asia KZ (20:00-00:00 NY)", group=grp_filt)
+en_ldn_kz        = input.bool(true, "London KZ (02:00-05:00 NY)", group=grp_filt)
+en_ny_kz         = input.bool(true, "NY AM KZ (07:00-10:00 NY)", group=grp_filt)
+en_ldnc_kz       = input.bool(true, "London Close KZ (10:00-12:00 NY)", group=grp_filt)
+en_nypm_kz       = input.bool(false, "NY PM KZ (13:30-16:00 NY)", group=grp_filt)
+avoid_lunch_roll = input.bool(true, "Hindari NY Lunch (12:00-13:30) & Rollover (16:00-18:00)", group=grp_filt)
+avoid_fri_pm     = input.bool(true, "AVOID Jumat Sore (>= 11:00 NY)", group=grp_filt)
+htf_bias_filt    = input.string("Off (Pure CRT + TDO)", "Filter Bias HTF Tambahan", options=["Off (Pure CRT + TDO)", "Daily Strict C2", "4H Strict C2", "Daily + 4H Aligned"], group=grp_filt)
+max_tr_day       = input.int(2, "Maks Trade per Hari (0=Bebas)", minval=0, maxval=10, group=grp_filt)
+use_date_rng     = input.bool(false, "Batasi Rentang Tanggal Backtest", group=grp_filt)
+bt_start_t       = input.time(timestamp("2025-01-01T00:00:00"), "Tanggal Mulai", group=grp_filt)
+bt_end_t         = input.time(timestamp("2027-01-01T00:00:00"), "Tanggal Selesai", group=grp_filt)
+
+grp_vis = "6. Visual Chart & Dashboard"
+show_crt_vis   = input.bool(true, "Tampilkan Zona & Garis CRH / 50% / CRL", group=grp_vis)
+show_tdo_ln    = input.bool(true, "Tampilkan Garis TDO (00:00 NY)", group=grp_vis)
+show_kz_bg     = input.bool(true, "Tampilkan Shading Kill Zone", group=grp_vis)
+show_trade_vis = input.bool(true, "Tampilkan Anotasi LTF & Trade (Entry/SL/TP)", group=grp_vis)
+max_vis_trades = input.int(40, "Maks Riwayat Visual Trade (Anti-Cap)", minval=10, maxval=80, group=grp_vis)
+show_dash      = input.bool(true, "Tampilkan Dashboard Backtest (Show / Hide)", group=grp_vis)
+dash_pos       = input.string("Top Right", "Posisi Dashboard", options=["Top Right", "Bottom Right", "Top Left", "Bottom Left"], group=grp_vis)
+font_sz        = input.int(10, "Ukuran Font", minval=7, maxval=15, group=grp_vis)
+
+// ============================================================================
+// 2. WARNA, TIMEFRAME & KONSTANTA GLOBAL
+// ============================================================================
+color col_bull = #089981
+color col_bear = #f23645
+color col_ent  = #00bcd4
+color col_warn = #ffb300
+color col_tdo  = #ff9800
+color col_eq   = #787b86
+color col_neut = #787b86
+color col_bg   = color.new(#131722, 10)
+color col_hdr  = color.new(#1e222d, 4)
+color col_brd  = color.new(#363a45, 30)
+
+int    cur_sec     = timeframe.in_seconds()
+int    crt_sec     = timeframe.in_seconds(crt_tf)
+bool   tf_ok       = cur_sec < crt_sec
+string safe_crt_tf = crt_sec >= cur_sec ? crt_tf : timeframe.period
+string safe_d_tf   = timeframe.in_seconds("D") >= cur_sec ? "D" : timeframe.period
+string safe_h4_tf  = timeframe.in_seconds("240") >= cur_sec ? "240" : timeframe.period
+int    bar_ms      = math.max(cur_sec * 1000, 60000)
+int    crt_ms      = math.max(crt_sec * 1000, 3600000)
+
+string crt_tf_lbl = switch crt_tf
+    "60"  => "1H"
+    "240" => "4H"
+    => "D"
+
+string tbl_pos = switch dash_pos
+    "Bottom Right" => position.bottom_right
+    "Top Left"     => position.top_left
+    "Bottom Left"  => position.bottom_left
+    => position.top_right
+
+// Unconditional series calls (top-level Pine v6 discipline)
+var int first_bar_t  = time
+float ltf_atr        = nz(ta.atr(14), syminfo.mintick * 10)
+float ph_ltf         = ta.pivothigh(high, sw_len, sw_len)
+float pl_ltf         = ta.pivotlow(low, sw_len, sw_len)
+int   piv_t          = time[sw_len]
+bool  is_new_crt_bar = timeframe.change(safe_crt_tf)
+
+// ============================================================================
+// 3. NON-REPAINTING HTF CRT & BIAS (TEPAT 3 REQUEST.SECURITY CALLS)
+// ============================================================================
+f_htf_bias() =>
+    var int bias = 0
+    if bar_index >= 2
+        float o1 = open[1]
+        float h1 = high[1]
+        float l1 = low[1]
+        float c1 = close[1]
+        float h2 = high[2]
+        float l2 = low[2]
+        bool b_c2 = (l1 < l2 and c1 > l2 and c1 > o1) or (c1 > h2 and c1 > o1)
+        bool s_c2 = (h1 > h2 and c1 < h2 and c1 < o1) or (c1 < l2 and c1 < o1)
+        bias := b_c2 ? 1 : (s_c2 ? -1 : bias)
+    bias
+
+[crt_o1, crt_h1, crt_l1, crt_c1, crt_t1, crt_o2, crt_h2, crt_l2, crt_c2, crt_t2, crt_atr1] = request.security(
+    syminfo.tickerid,
+    safe_crt_tf,
+    [open[1], high[1], low[1], close[1], time[1], open[2], high[2], low[2], close[2], time[2], ta.atr(14)[1]],
+    barmerge.gaps_off,
+    barmerge.lookahead_on
+)
+int d_bias  = request.security(syminfo.tickerid, safe_d_tf,  f_htf_bias(), barmerge.gaps_off, barmerge.lookahead_on)
+int h4_bias = request.security(syminfo.tickerid, safe_h4_tf, f_htf_bias(), barmerge.gaps_off, barmerge.lookahead_on)
+
+// ============================================================================
+// 4. UDT STATE & STRUCTURAL CONTAINERS
+// ============================================================================
+type CrtCtx
+    bool   active        = false
+    int    dir           = 0
+    string phase         = ""
+    int    cycle_id      = 0
+    float  crh           = na
+    float  crl           = na
+    float  eq50          = na
+    float  manip_ext     = na
+    int    t_c1          = na
+    int    t_manip       = na
+    int    t_start       = na
+    int    htf_bars_elap = 0
+    int    trades_taken  = 0
+    bool   ltf_confirmed = false
+    float  ltf_sw_ext    = na
+    bool   c2_sw_lo      = false
+    bool   c2_sw_hi      = false
+    float  c2_min_l      = na
+    float  c2_max_h      = na
+    int    last_c1_t     = na
+    int    last_c1_dir   = 0
+    int    last_c1_tr    = 0
+    int    done_c1_t     = na
+
+type LtfCtx
+    float last_sh       = na
+    int   last_sh_t     = na
+    bool  sh_broken     = false
+    float last_sl       = na
+    int   last_sl_t     = na
+    bool  sl_broken     = false
+    float down_run_open = na
+    int   down_run_t    = na
+    bool  down_run_used = false
+    float up_run_open   = na
+    int   up_run_t      = na
+    bool  up_run_used   = false
+    float opp_sf_top    = na
+    float opp_sf_bot    = na
+    int   opp_sf_t      = na
+    int   opp_sf_bar    = na
+    bool  opp_sf_inv    = false
+    float opp_bf_top    = na
+    float opp_bf_bot    = na
+    int   opp_bf_t      = na
+    int   opp_bf_bar    = na
+    bool  opp_bf_inv    = false
+    float same_bf_top   = na
+    float same_bf_bot   = na
+    int   same_bf_t     = na
+    int   same_bf_bar   = na
+    float same_sf_top   = na
+    float same_sf_bot   = na
+    int   same_sf_t     = na
+    int   same_sf_bar   = na
+
+type TradeProposal
+    bool   ok         = false
+    bool   is_bull    = true
+    float  entry      = na
+    float  sl         = na
+    float  sl_d       = na
+    float  tp1        = na
+    float  tp2        = na
+    float  tp1_rr     = 0.0
+    float  tp2_rr     = 0.0
+    string phase      = ""
+    string conf_tag   = ""
+    string ent_src    = ""
+    string sess_tag   = ""
+    string t1_lbl     = ""
+    string t2_lbl     = ""
+    int    crt_cyc_id = 0
+    int    crt_c1_t   = na
+
+type TradeVisItem
+    line  ln_ent = na
+    line  ln_sl  = na
+    line  ln_tp1 = na
+    line  ln_tp2 = na
+    label lb_sig = na
+    label lb_ent = na
+    label lb_end = na
+
+type ActiveTrade
+    bool         active        = false
+    string       status        = "STANDBY"
+    string       ent_id        = ""
+    int          closed_at_ord = 0
+    bool         is_bull       = true
+    string       phase         = ""
+    string       conf_tag      = ""
+    string       ent_src       = ""
+    string       sess_tag      = ""
+    int          crt_cyc_id    = 0
+    int          crt_c1_t      = na
+    int          ord_bar       = na
+    int          ord_time      = na
+    int          fill_bar      = na
+    float        entry         = na
+    float        sl_orig       = na
+    float        sl            = na
+    float        sl_d          = na
+    float        risk_cash     = 0.0
+    float        tp1           = na
+    float        tp2           = na
+    float        tp2_rr        = 0.0
+    bool         tp1_hit       = false
+    bool         be_moved      = false
+    bool         fill_recorded = false
+    TradeVisItem vis           = na
+
+type BucketStats
+    int   cnt  = 0
+    int   wins = 0
+    float net  = 0.0
+
+type BtStats
+    int   n_sig       = 0
+    int   n_filled    = 0
+    int   n_missed    = 0
+    int   n_expired   = 0
+    int   n_inval     = 0
+    int   n_tr        = 0
+    int   n_c2        = 0
+    int   n_c3        = 0
+    int   n_win       = 0
+    int   n_be        = 0
+    int   n_loss      = 0
+    int   n_tp1_plus  = 0
+    int   n_tp2       = 0
+    float sum_r       = 0.0
+    float gross_win_r = 0.0
+    float gross_loss_r = 0.0
+    float peak_r      = 0.0
+    float max_dd_r    = 0.0
+    int   cur_l_strk  = 0
+    int   max_l_strk  = 0
+    string last_sig   = "-"
+
+type CrtVisItem
+    int   cycle_id = 0
+    int   t_c1     = na
+    int   dir      = 0
+    box   bx_rng   = na
+    line  ln_crh   = na
+    line  ln_eq    = na
+    line  ln_crl   = na
+    label lb_crt   = na
+
+type DayState
+    float tdo_p      = na
+    int   tdo_t      = na
+    int   day_trades = 0
+    int   prev_cal   = na
+
+// ============================================================================
+// 5. GLOBAL STATE INSTANCES & RING BUFFERS
+// ============================================================================
+var CrtCtx              crt      = CrtCtx.new()
+var LtfCtx              ltf      = LtfCtx.new()
+var ActiveTrade         tr       = ActiveTrade.new()
+var BtStats             bt       = BtStats.new()
+var DayState            day_st   = DayState.new()
+var BucketStats         b_c2     = BucketStats.new()
+var BucketStats         b_c3     = BucketStats.new()
+var BucketStats         b_mss    = BucketStats.new()
+var BucketStats         b_tcisd  = BucketStats.new()
+var BucketStats         b_ifvg   = BucketStats.new()
+var BucketStats         b_asia   = BucketStats.new()
+var BucketStats         b_ldn    = BucketStats.new()
+var BucketStats         b_ny     = BucketStats.new()
+var array<TradeVisItem> tr_vis_q = array.new<TradeVisItem>()
+var array<CrtVisItem>   crt_vis  = array.new<CrtVisItem>()
+var array<line>         tdo_lns  = array.new<line>()
+var array<label>        tdo_lbs  = array.new<label>()
+
+// ============================================================================
+// 6. HELPER FUNCTIONS (STATELESS / PARAMETERIZED UDT MUTATIONS)
+// ============================================================================
+f_cur_tf_lbl() =>
+    string res = timeframe.period
+    if timeframe.isminutes
+        if timeframe.multiplier % 60 == 0
+            res := str.tostring(int(timeframe.multiplier / 60)) + "H"
+        else
+            res := str.tostring(timeframe.multiplier) + "m"
+    else if timeframe.isseconds
+        res := str.tostring(timeframe.multiplier) + "s"
+    else if timeframe.isdaily
+        res := "D"
+    else if timeframe.isweekly
+        res := "W"
+    res
+
+string tf_lbl = f_cur_tf_lbl()
+
+f_fmt_r(float v, simple string fmt) =>
+    (v > 0 ? "+" : "") + str.tostring(v, fmt)
+
+f_bias_sym(int b) =>
+    b == 1 ? "▲" : (b == -1 ? "▼" : "-")
+
+f_rec_bucket(BucketStats b, bool is_win, float r_val) =>
+    b.cnt += 1
+    if is_win
+        b.wins += 1
+    b.net += r_val
+    true
+
+f_fmt_bkt(BucketStats b) =>
+    float wr = b.cnt > 0 ? (float(b.wins) / float(b.cnt)) * 100.0 : 0.0
+    str.tostring(b.cnt) + " (" + str.tostring(wr, "0") + "% | " + f_fmt_r(b.net, "0.0") + "R)"
+
+f_bkt_col(BucketStats b) =>
+    b.cnt == 0 ? color.silver : (b.net >= 0 ? col_bull : col_bear)
+
+f_htf_bias_ok(bool is_bull) =>
+    switch htf_bias_filt
+        "Daily Strict C2"    => is_bull ? d_bias == 1 : d_bias == -1
+        "4H Strict C2"       => is_bull ? h4_bias == 1 : h4_bias == -1
+        "Daily + 4H Aligned" => is_bull ? (d_bias == 1 and h4_bias == 1) : (d_bias == -1 and h4_bias == -1)
+        => true
+
+f_tdo_ok(bool is_bull, float ent_p, float sw_ext, float cur_tdo) =>
+    switch tdo_mode
+        "Off (A/B Test)"                    => true
+        "Strict PO3 (BUY < TDO, SELL > TDO)" => not na(cur_tdo) and (is_bull ? ent_p <= cur_tdo + tdo_buf_pts : ent_p >= cur_tdo - tdo_buf_pts)
+        => not na(cur_tdo) and (is_bull ? (ent_p <= cur_tdo + tdo_buf_pts or sw_ext < cur_tdo) : (ent_p >= cur_tdo - tdo_buf_pts or sw_ext > cur_tdo))
+
+// FIFO Ring-Buffer cleanup for Trade Drawings (4 lines + 3 labels per trade -> cap <= 80)
+f_del_trade_vis(TradeVisItem v) =>
+    if not na(v)
+        if not na(v.ln_ent)
+            line.delete(v.ln_ent)
+        if not na(v.ln_sl)
+            line.delete(v.ln_sl)
+        if not na(v.ln_tp1)
+            line.delete(v.ln_tp1)
+        if not na(v.ln_tp2)
+            line.delete(v.ln_tp2)
+        if not na(v.lb_sig)
+            label.delete(v.lb_sig)
+        if not na(v.lb_ent)
+            label.delete(v.lb_ent)
+        if not na(v.lb_end)
+            label.delete(v.lb_end)
+    true
+
+f_push_trade_vis(array<TradeVisItem> q, TradeVisItem v) =>
+    array.push(q, v)
+    int cap = math.min(max_vis_trades, 80)
+    while array.size(q) > cap
+        TradeVisItem old_v = array.shift(q)
+        f_del_trade_vis(old_v)
+    true
+
+// FIFO Ring-Buffer cleanup for CRT Zones (3 lines + 1 label + 1 box -> cap 15)
+f_del_crt_vis(CrtVisItem cv) =>
+    if not na(cv)
+        if not na(cv.bx_rng)
+            box.delete(cv.bx_rng)
+        if not na(cv.ln_crh)
+            line.delete(cv.ln_crh)
+        if not na(cv.ln_eq)
+            line.delete(cv.ln_eq)
+        if not na(cv.ln_crl)
+            line.delete(cv.ln_crl)
+        if not na(cv.lb_crt)
+            label.delete(cv.lb_crt)
+    true
+
+f_render_crt_vis(CrtCtx c, array<CrtVisItem> q, bool date_ok) =>
+    if show_crt_vis and date_ok and c.active
+        int   right_t = c.t_start + crt_ms
+        int   sz      = array.size(q)
+        bool  found   = false
+        color c_main  = c.dir == 1 ? col_bull : col_bear
+        string tag    = "CRT " + c.phase + " " + crt_tf_lbl + " " + (c.dir == 1 ? "▲" : "▼")
+        if sz > 0
+            CrtVisItem last_cv = array.get(q, sz - 1)
+            if last_cv.cycle_id == c.cycle_id or (not na(last_cv.t_c1) and last_cv.t_c1 == c.t_c1 and last_cv.dir == c.dir)
+                found := true
+                last_cv.cycle_id := c.cycle_id
+                int r_ext = math.max(right_t, time + bar_ms * 2)
+                if not na(last_cv.bx_rng)
+                    box.set_right(last_cv.bx_rng, r_ext)
+                if not na(last_cv.ln_crh)
+                    line.set_x2(last_cv.ln_crh, r_ext)
+                if not na(last_cv.ln_eq)
+                    line.set_x2(last_cv.ln_eq, r_ext)
+                if not na(last_cv.ln_crl)
+                    line.set_x2(last_cv.ln_crl, r_ext)
+                if not na(last_cv.lb_crt)
+                    label.set_y(last_cv.lb_crt, c.manip_ext)
+                    label.set_text(last_cv.lb_crt, tag)
+        if not found
+            int   x1_c1  = math.max(c.t_c1, first_bar_t)
+            int   r_init = math.max(right_t, time + bar_ms * 4)
+            box   bx     = box.new(x1_c1, c.crh, r_init, c.crl, xloc=xloc.bar_time, border_color=color.new(c_main, 65), border_width=1, bgcolor=color.new(c_main, 94))
+            line  l_hi   = line.new(x1_c1, c.crh,  r_init, c.crh,  xloc=xloc.bar_time, color=c_main, width=1, style=line.style_solid)
+            line  l_eq   = line.new(x1_c1, c.eq50, r_init, c.eq50, xloc=xloc.bar_time, color=col_eq, width=1, style=line.style_dotted)
+            line  l_lo   = line.new(x1_c1, c.crl,  r_init, c.crl,  xloc=xloc.bar_time, color=c_main, width=1, style=line.style_solid)
+            label lb     = label.new(c.t_start, c.manip_ext, tag, xloc=xloc.bar_time, style=c.dir == 1 ? label.style_label_up : label.style_label_down, color=color.new(c_main, 82), textcolor=c_main, size=font_sz)
+            CrtVisItem nv = CrtVisItem.new(c.cycle_id, c.t_c1, c.dir, bx, l_hi, l_eq, l_lo, lb)
+            array.push(q, nv)
+            while array.size(q) > 15
+                CrtVisItem old_cv = array.shift(q)
+                f_del_crt_vis(old_cv)
+    true
+
+// ============================================================================
+// 7. SINKRONISASI NY TIME, TDO (00:00 NY), KILL ZONES & FILTER HARIAN
+// ============================================================================
+int ny_y       = year(time, "America/New_York")
+int ny_m       = month(time, "America/New_York")
+int ny_d       = dayofmonth(time, "America/New_York")
+int ny_hr      = hour(time, "America/New_York")
+int ny_dow     = dayofweek(time, "America/New_York")
+int ny_cal     = (ny_y - 2000) * 10000 + ny_m * 100 + ny_d
+
+bool is_new_day = bar_index == 0 or na(day_st.prev_cal) or ny_cal != day_st.prev_cal
+if is_new_day
+    day_st.prev_cal   := ny_cal
+    day_st.tdo_p      := open
+    day_st.tdo_t      := time
+    day_st.day_trades := 0
+
+bool in_asia   = tf_ok and en_asia_kz and not na(time(timeframe.period, "2000-0000", "America/New_York"))
+bool in_ldn    = tf_ok and en_ldn_kz  and not na(time(timeframe.period, "0200-0500", "America/New_York"))
+bool in_ny     = tf_ok and en_ny_kz   and not na(time(timeframe.period, "0700-1000", "America/New_York"))
+bool in_ldnc   = tf_ok and en_ldnc_kz and not na(time(timeframe.period, "1000-1200", "America/New_York"))
+bool in_nypm   = tf_ok and en_nypm_kz and not na(time(timeframe.period, "1330-1600", "America/New_York"))
+bool in_any_kz = in_asia or in_ldn or in_ny or in_ldnc or in_nypm
+
+bool in_lunch  = tf_ok and not na(time(timeframe.period, "1200-1330", "America/New_York"))
+bool in_roll   = tf_ok and not na(time(timeframe.period, "1600-1800", "America/New_York"))
+bool is_fri_pm = avoid_fri_pm and ny_dow == dayofweek.friday and ny_hr >= 11
+
+string sess_tag = in_ny ? "NYAM" : (in_ldn ? "LDN" : (in_ldnc ? "LDNC" : (in_asia ? "ASIA" : (in_nypm ? "NYPM" : "OUT"))))
+
+bool kz_ok         = not req_kz or in_any_kz
+bool lunch_ok      = not avoid_lunch_roll or (not in_lunch and not in_roll)
+bool fri_ok        = not is_fri_pm
+bool day_ok        = max_tr_day == 0 or day_st.day_trades < max_tr_day
+bool date_ok       = not use_date_rng or (time >= bt_start_t and time <= bt_end_t)
+bool can_trade_now = tf_ok and kz_ok and lunch_ok and fri_ok and day_ok and date_ok
+
+// TDO Dashed Line (FIFO cap 10 days)
+if show_tdo_ln and date_ok
+    if is_new_day and not na(day_st.tdo_p)
+        int t_end = time + 86400000
+        line  ln_tdo = line.new(time, day_st.tdo_p, t_end, day_st.tdo_p, xloc=xloc.bar_time, color=color.new(col_tdo, 25), width=1, style=line.style_dashed)
+        label lb_tdo = label.new(t_end, day_st.tdo_p, "TDO", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_tdo, size=font_sz)
+        array.push(tdo_lns, ln_tdo)
+        array.push(tdo_lbs, lb_tdo)
+        while array.size(tdo_lns) > 10
+            line.delete(array.shift(tdo_lns))
+        while array.size(tdo_lbs) > 10
+            label.delete(array.shift(tdo_lbs))
+    else if array.size(tdo_lns) > 0
+        line  cur_tdo_ln = array.get(tdo_lns, array.size(tdo_lns) - 1)
+        label cur_tdo_lb = array.get(tdo_lbs, array.size(tdo_lbs) - 1)
+        int   x_ext      = time + bar_ms * 2
+        line.set_x2(cur_tdo_ln, x_ext)
+        label.set_x(cur_tdo_lb, x_ext)
+
+color kz_bg_col = na
+if show_kz_bg and tf_ok and date_ok
+    if in_ny
+        kz_bg_col := color.new(#ff9800, 94)
+    else if in_ldn
+        kz_bg_col := color.new(#42a5f5, 94)
+    else if in_asia
+        kz_bg_col := color.new(#26c6da, 95)
+    else if in_ldnc
+        kz_bg_col := color.new(#ab47bc, 95)
+    else if in_nypm
+        kz_bg_col := color.new(#ec407a, 95)
+bgcolor(kz_bg_col, title="Kill Zone Shading")
+
+// ============================================================================
+// 8. HTF CRT STATE MACHINE (CLASSIC C3 + LIVE C2, NON-REPAINTING)
+// ============================================================================
+f_arm_crt(CrtCtx c, int dir_v, string ph, float crh_v, float crl_v, float man_v, int tc1_v, int tman_v) =>
+    int prev_tr = (c.last_c1_t == tc1_v and c.last_c1_dir == dir_v) ? c.last_c1_tr : 0
+    if prev_tr < max_tr_per_crt
+        c.cycle_id      += 1
+        c.active        := true
+        c.dir           := dir_v
+        c.phase         := ph
+        c.crh           := crh_v
+        c.crl           := crl_v
+        c.eq50          := (crh_v + crl_v) * 0.5
+        c.manip_ext     := man_v
+        c.t_c1          := tc1_v
+        c.t_manip       := tman_v
+        c.t_start       := time
+        c.htf_bars_elap := 0
+        c.trades_taken  := prev_tr
+        c.ltf_confirmed := false
+        c.ltf_sw_ext    := ph == "C2" ? man_v : (dir_v == 1 ? low : high)
+        c.last_c1_t     := tc1_v
+        c.last_c1_dir   := dir_v
+        c.last_c1_tr    := prev_tr
+    true
+
+f_step_crt(CrtCtx c, bool is_new_htf, bool en_tf) =>
+    if en_tf
+        if is_new_htf
+            c.c2_sw_lo := false
+            c.c2_sw_hi := false
+            c.c2_min_l := na
+            c.c2_max_h := na
+            if c.active
+                if c.phase == "C2"
+                    c.active := false
+                else
+                    c.htf_bars_elap += 1
+                    if c.htf_bars_elap >= crt_valid_bars
+                        c.active := false
+
+            if crt_mode != "Live C2 Sweep (Turtle Soup)" and not na(crt_t2) and crt_h2 > crt_l2 and c.done_c1_t != crt_t2
+                float c1_rng = crt_h2 - crt_l2
+                bool  rng_ok = crt_min_atr <= 0 or c1_rng >= nz(crt_atr1, 0.0) * crt_min_atr
+                bool  sw_ok_b = crt_max_swp_pct <= 0 or (crt_l2 - crt_l1) <= c1_rng * crt_max_swp_pct / 100.0
+                bool  sw_ok_s = crt_max_swp_pct <= 0 or (crt_h1 - crt_h2) <= c1_rng * crt_max_swp_pct / 100.0
+                bool  bull_c2 = rng_ok and crt_l1 < crt_l2 and crt_c1 > crt_l2 and crt_c1 <= crt_h2 and (not req_c2_color or crt_c1 > crt_o1) and sw_ok_b
+                bool  bear_c2 = rng_ok and crt_h1 > crt_h2 and crt_c1 < crt_h2 and crt_c1 >= crt_l2 and (not req_c2_color or crt_c1 < crt_o1) and sw_ok_s
+                int   c3_dir  = 0
+                if bull_c2 and bear_c2
+                    c3_dir := crt_c1 > crt_o1 ? 1 : (crt_c1 < crt_o1 ? -1 : 0)
+                else if bull_c2
+                    c3_dir := 1
+                else if bear_c2
+                    c3_dir := -1
+                if c3_dir != 0
+                    float m_ext = c3_dir == 1 ? crt_l1 : crt_h1
+                    f_arm_crt(c, c3_dir, "C3", crt_h2, crt_l2, m_ext, crt_t2, crt_t1)
+
+        // Track live C2 sweep inside current forming HTF bar against closed C1 ([1])
+        if not na(crt_t1) and crt_h1 > crt_l1
+            if low < crt_l1
+                c.c2_sw_lo := true
+                c.c2_min_l := na(c.c2_min_l) ? low : math.min(c.c2_min_l, low)
+            if high > crt_h1
+                c.c2_sw_hi := true
+                c.c2_max_h := na(c.c2_max_h) ? high : math.max(c.c2_max_h, high)
+
+        if barstate.isconfirmed
+            bool hit_opp_now = false
+            if c.active
+                bool hit_opp   = c.dir == 1 ? (high >= c.crh) : (low <= c.crl)
+                bool brk_manip = c.dir == 1 ? (close < c.manip_ext) : (close > c.manip_ext)
+                if hit_opp
+                    hit_opp_now := true
+                    c.done_c1_t := c.t_c1
+                    c.active    := false
+                else if brk_manip
+                    c.active := false
+
+            bool can_live_c2 = not hit_opp_now and crt_mode != "Classic C2 Close -> Trade C3" and not (c.active and c.phase == "C3")
+            if can_live_c2 and not na(crt_t1) and crt_h1 > crt_l1 and c.done_c1_t != crt_t1
+                float rng1    = crt_h1 - crt_l1
+                bool  rng1_ok = crt_min_atr <= 0 or rng1 >= nz(crt_atr1, 0.0) * crt_min_atr
+                bool  sw1_b   = crt_max_swp_pct <= 0 or (not na(c.c2_min_l) and (crt_l1 - c.c2_min_l) <= rng1 * crt_max_swp_pct / 100.0)
+                bool  sw1_s   = crt_max_swp_pct <= 0 or (not na(c.c2_max_h) and (c.c2_max_h - crt_h1) <= rng1 * crt_max_swp_pct / 100.0)
+                bool  live_b  = rng1_ok and c.c2_sw_lo and close > crt_l1 and close <= crt_h1 and sw1_b
+                bool  live_s  = rng1_ok and c.c2_sw_hi and close < crt_h1 and close >= crt_l1 and sw1_s
+                int   l_dir   = 0
+                if live_b and live_s
+                    l_dir := close > open ? 1 : (close < open ? -1 : 0)
+                else if live_b
+                    l_dir := 1
+                else if live_s
+                    l_dir := -1
+                if l_dir != 0
+                    float l_man = l_dir == 1 ? c.c2_min_l : c.c2_max_h
+                    if c.active and c.phase == "C2" and c.t_c1 == crt_t1 and c.dir == l_dir
+                        c.manip_ext := l_dir == 1 ? math.min(c.manip_ext, l_man) : math.max(c.manip_ext, l_man)
+                    else
+                        f_arm_crt(c, l_dir, "C2", crt_h1, crt_l1, l_man, crt_t1, crt_t1 + crt_ms)
+
+            if c.active
+                c.ltf_sw_ext := c.dir == 1 ? math.min(nz(c.ltf_sw_ext, low), low) : math.max(nz(c.ltf_sw_ext, high), high)
+    true
+
+// ============================================================================
+// 9. LTF STRUCTURE TRACKER (MSS / tCISD / iFVG / ENTRY / SL / TP)
+// ============================================================================
+f_update_ltf_ctx(LtfCtx lc) =>
+    if not na(ph_ltf)
+        lc.last_sh   := ph_ltf
+        lc.last_sh_t := piv_t
+        lc.sh_broken := false
+    if not na(pl_ltf)
+        lc.last_sl   := pl_ltf
+        lc.last_sl_t := piv_t
+        lc.sl_broken := false
+
+    if barstate.isconfirmed
+        if not na(lc.same_bf_bot) and close < lc.same_bf_bot
+            lc.same_bf_top := na
+            lc.same_bf_bot := na
+        if not na(lc.same_sf_top) and close > lc.same_sf_top
+            lc.same_sf_top := na
+            lc.same_sf_bot := na
+
+        if close < open
+            if close[1] >= open[1] or na(lc.down_run_open) or lc.down_run_used
+                lc.down_run_open := open
+                lc.down_run_t    := time
+                lc.down_run_used := false
+        if close > open
+            if close[1] <= open[1] or na(lc.up_run_open) or lc.up_run_used
+                lc.up_run_open := open
+                lc.up_run_t    := time
+                lc.up_run_used := false
+
+        if bar_index >= 2
+            float min_g = ltf_atr * min_fvg_atr
+            if low > high[2] and close[1] > open[1] and (low - high[2]) >= min_g
+                lc.same_bf_top := low
+                lc.same_bf_bot := high[2]
+                lc.same_bf_t   := time[1]
+                lc.same_bf_bar := bar_index
+                lc.opp_bf_top  := low
+                lc.opp_bf_bot  := high[2]
+                lc.opp_bf_t    := time[1]
+                lc.opp_bf_bar  := bar_index
+                lc.opp_bf_inv  := false
+            if high < low[2] and close[1] < open[1] and (low[2] - high) >= min_g
+                lc.same_sf_top := low[2]
+                lc.same_sf_bot := high
+                lc.same_sf_t   := time[1]
+                lc.same_sf_bar := bar_index
+                lc.opp_sf_top  := low[2]
+                lc.opp_sf_bot  := high
+                lc.opp_sf_t    := time[1]
+                lc.opp_sf_bar  := bar_index
+                lc.opp_sf_inv  := false
+    true
+
+f_consume_ltf_triggers(LtfCtx lc, bool is_bull, bool hit_mss, bool hit_tcisd, bool hit_ifvg) =>
+    if hit_mss
+        if is_bull
+            lc.sh_broken := true
+        else
+            lc.sl_broken := true
+    if hit_tcisd
+        if is_bull
+            lc.down_run_used := true
+        else
+            lc.up_run_used := true
+    if hit_ifvg
+        if is_bull
+            lc.opp_sf_inv := true
+        else
+            lc.opp_bf_inv := true
+    true
+
+f_evaluate_setup(CrtCtx c, LtfCtx lc, float cur_tdo, string cur_sess) =>
+    TradeProposal prop = TradeProposal.new()
+    if c.active and c.trades_taken < max_tr_per_crt
+        bool is_bull = c.dir == 1
+        bool disp_ok = disp_atr_mult <= 0 or (is_bull ? (close > open and (close - open) >= ltf_atr * disp_atr_mult) : (close < open and (open - close) >= ltf_atr * disp_atr_mult))
+        int  anc_t   = nz(c.t_manip, c.t_c1)
+
+        bool hit_mss   = is_bull ? (not na(lc.last_sh) and not lc.sh_broken and not na(lc.last_sh_t) and lc.last_sh_t >= anc_t and close > lc.last_sh and close[1] <= lc.last_sh and disp_ok) : (not na(lc.last_sl) and not lc.sl_broken and not na(lc.last_sl_t) and lc.last_sl_t >= anc_t and close < lc.last_sl and close[1] >= lc.last_sl and disp_ok)
+        bool hit_tcisd = is_bull ? (not na(lc.down_run_open) and not lc.down_run_used and not na(lc.down_run_t) and lc.down_run_t >= anc_t and close > lc.down_run_open and close[1] <= lc.down_run_open and close > open and disp_ok) : (not na(lc.up_run_open) and not lc.up_run_used and not na(lc.up_run_t) and lc.up_run_t >= anc_t and close < lc.up_run_open and close[1] >= lc.up_run_open and close < open and disp_ok)
+        bool hit_ifvg  = is_bull ? (not na(lc.opp_sf_top) and not lc.opp_sf_inv and (bar_index - lc.opp_sf_bar) <= 20 and lc.opp_sf_t >= anc_t and close > lc.opp_sf_top and close[1] <= lc.opp_sf_top and close > open) : (not na(lc.opp_bf_bot) and not lc.opp_bf_inv and (bar_index - lc.opp_bf_bar) <= 20 and lc.opp_bf_t >= anc_t and close < lc.opp_bf_bot and close[1] >= lc.opp_bf_bot and close < open)
+
+        bool en_mss   = ltf_conf_mode == "MSS Saja (Ketat)" or ltf_conf_mode == "MSS atau tCISD (Hybrid)" or ltf_conf_mode == "Semua (MSS / tCISD / iFVG)"
+        bool en_tcisd = ltf_conf_mode == "tCISD Saja" or ltf_conf_mode == "MSS atau tCISD (Hybrid)" or ltf_conf_mode == "Semua (MSS / tCISD / iFVG)"
+        bool en_ifvg  = ltf_conf_mode == "iFVG Saja" or ltf_conf_mode == "Semua (MSS / tCISD / iFVG)"
+        bool m_mss    = en_mss and hit_mss
+        bool m_tcisd  = en_tcisd and hit_tcisd
+        bool m_ifvg   = en_ifvg and hit_ifvg
+        bool conf_hit = m_mss or m_tcisd or m_ifvg
+
+        f_consume_ltf_triggers(lc, is_bull, hit_mss, hit_tcisd, hit_ifvg)
+
+        if conf_hit and f_htf_bias_ok(is_bull)
+            string c_tag = m_mss ? "MSS" : (m_tcisd ? "tCISD" : "iFVG")
+            float sl_base = sl_mode == "HTF CRT Manipulation Wick" ? c.manip_ext : (is_bull ? math.min(c.ltf_sw_ext, low) : math.max(c.ltf_sw_ext, high))
+            float sl_raw  = is_bull ? (sl_base - sl_buf_pts) : (sl_base + sl_buf_pts)
+
+            float  ent_p   = close
+            string ent_src = "MKT"
+            if ent_mode != "Market on Close Konfirmasi"
+                float  cand_ent = na
+                string cand_src = ""
+                // Priority 1: Same-direction fresh LTF FVG 50% CE
+                float fvg_ce = is_bull ? ((lc.same_bf_top + lc.same_bf_bot) * 0.5) : ((lc.same_sf_top + lc.same_sf_bot) * 0.5)
+                int   fvg_b  = is_bull ? lc.same_bf_bar : lc.same_sf_bar
+                int   fvg_t  = is_bull ? lc.same_bf_t   : lc.same_sf_t
+                bool  fvg_ok = not na(fvg_ce) and not na(fvg_b) and (bar_index - fvg_b) <= 8 and not na(fvg_t) and fvg_t >= anc_t and (is_bull ? (fvg_ce > sl_raw and fvg_ce < close) : (fvg_ce < sl_raw and fvg_ce > close))
+                if fvg_ok
+                    cand_ent := fvg_ce
+                    cand_src := "FVG50"
+                else
+                    // Priority 2: mode-gated tCISD / iFVG level
+                    float ci_lvl = m_tcisd ? (is_bull ? lc.down_run_open : lc.up_run_open) : (m_ifvg ? (is_bull ? lc.opp_sf_top : lc.opp_bf_bot) : na)
+                    bool  ci_ok  = not na(ci_lvl) and (is_bull ? (ci_lvl > sl_raw and ci_lvl < close) : (ci_lvl < sl_raw and ci_lvl > close))
+                    if ci_ok
+                        cand_ent := ci_lvl
+                        cand_src := m_tcisd ? "tCISD" : "iFVG"
+                if na(cand_ent)
+                    // Priority 3: 50% OTE midpoint of (ltf_sw_ext, close)
+                    cand_ent := (c.ltf_sw_ext + close) * 0.5
+                    cand_src := "OTE50"
+                ent_p   := is_bull ? math.min(cand_ent + ent_buf_pts, close - syminfo.mintick) : math.max(cand_ent - ent_buf_pts, close + syminfo.mintick)
+                ent_src := cand_src
+
+            float crt_rng  = c.crh - c.crl
+            float crt_prog = crt_rng > 0 ? (is_bull ? ((ent_p - c.crl) / crt_rng) * 100.0 : ((c.crh - ent_p) / crt_rng) * 100.0) : 100.0
+            bool  prog_ok  = crt_prog <= max_ent_crt_pct
+
+            float sw_ext_chk = is_bull ? math.min(c.manip_ext, c.ltf_sw_ext) : math.max(c.manip_ext, c.ltf_sw_ext)
+            bool  tdo_ok     = f_tdo_ok(is_bull, ent_p, sw_ext_chk, cur_tdo)
+
+            float sl_p = sl_raw
+            float sl_d = is_bull ? (ent_p - sl_p) : (sl_p - ent_p)
+            bool  sl_ok = sl_d > 0
+            if sl_ok and min_sl_pct > 0
+                float min_sl_d = ent_p * (min_sl_pct / 100.0)
+                if sl_d < min_sl_d
+                    if min_sl_action == "Skip Setup"
+                        sl_ok := false
+                    else
+                        sl_d := min_sl_d
+                        sl_p := is_bull ? (ent_p - sl_d) : (ent_p + sl_d)
+            if sl_ok and max_sl_atr > 0 and sl_d > ltf_atr * max_sl_atr
+                sl_ok := false
+
+            if prog_ok and tdo_ok and sl_ok
+                float  tp1_p  = is_bull ? (ent_p + sl_d * tp1_fixed_rr) : (ent_p - sl_d * tp1_fixed_rr)
+                string t1_lbl = "TP1 " + str.tostring(tp1_fixed_rr, "0.0") + "R"
+                if tp1_mode == "50% CRT Midline (EQ)" and (is_bull ? (c.eq50 > ent_p + sl_d * 0.5) : (c.eq50 < ent_p - sl_d * 0.5))
+                    tp1_p  := c.eq50
+                    t1_lbl := "EQ 50%"
+
+                float  tp2_p  = tp2_mode == "Opposing CRH / CRL" ? (is_bull ? c.crh : c.crl) : (is_bull ? (ent_p + sl_d * tp2_fixed_rr) : (ent_p - sl_d * tp2_fixed_rr))
+                string t2_lbl = tp2_mode == "Opposing CRH / CRL" ? (is_bull ? "CRH" : "CRL") : ("TP2 " + str.tostring(tp2_fixed_rr, "0.0") + "R")
+                bool   t2_dir = is_bull ? (tp2_p > ent_p) : (tp2_p < ent_p)
+                float  tp2_rr = t2_dir ? math.abs(tp2_p - ent_p) / sl_d : 0.0
+
+                if t2_dir and tp2_rr >= min_rr_tp2
+                    if is_bull ? (tp1_p >= tp2_p) : (tp1_p <= tp2_p)
+                        tp1_p  := (ent_p + tp2_p) * 0.5
+                        t1_lbl := "TP1"
+                    float tp1_rr = math.abs(tp1_p - ent_p) / sl_d
+
+                    prop.ok         := true
+                    prop.is_bull    := is_bull
+                    prop.entry      := ent_p
+                    prop.sl         := sl_p
+                    prop.sl_d       := sl_d
+                    prop.tp1        := tp1_p
+                    prop.tp2        := tp2_p
+                    prop.tp1_rr     := tp1_rr
+                    prop.tp2_rr     := tp2_rr
+                    prop.phase      := c.phase
+                    prop.conf_tag   := c_tag
+                    prop.ent_src    := ent_src
+                    prop.sess_tag   := cur_sess
+                    prop.t1_lbl     := t1_lbl
+                    prop.t2_lbl     := t2_lbl
+                    prop.crt_cyc_id := c.cycle_id
+                    prop.crt_c1_t   := c.t_c1
+    prop
+
+// ============================================================================
+// 10. TRADE VISUALS, BROKER ACCOUNTING, PARTIAL + TRUE BE & SETTLEMENT
+// ============================================================================
+f_freeze_trade_vis(ActiveTrade t, int end_t) =>
+    TradeVisItem v = t.vis
+    if not na(v)
+        int x2_t = math.max(end_t, t.ord_time + bar_ms)
+        if not na(v.ln_ent)
+            line.set_x2(v.ln_ent, x2_t)
+        if not na(v.ln_sl)
+            line.set_x2(v.ln_sl, x2_t)
+        if not na(v.ln_tp1)
+            line.set_x2(v.ln_tp1, x2_t)
+        if not na(v.ln_tp2)
+            line.set_x2(v.ln_tp2, x2_t)
+        if not na(v.lb_ent)
+            label.set_x(v.lb_ent, x2_t)
+    true
+
+f_emit_trade_vis(ActiveTrade t, TradeProposal prop, bool is_lim, array<TradeVisItem> vis_q) =>
+    if show_trade_vis
+        int   r_t   = time + bar_ms * 10
+        color c_dir = prop.is_bull ? col_bull : col_bear
+        float y_sig = prop.is_bull ? (low - ltf_atr * 0.25) : (high + ltf_atr * 0.25)
+        string s_tx = (prop.is_bull ? "▲ " : "▼ ") + prop.phase + " " + prop.conf_tag + (is_lim ? (" (" + prop.ent_src + ")") : " MKT")
+        label lb_s  = label.new(time, y_sig, s_tx, xloc=xloc.bar_time, style=prop.is_bull ? label.style_label_up : label.style_label_down, color=color.new(c_dir, 82), textcolor=c_dir, size=font_sz)
+        line  l_ent = line.new(time, prop.entry, r_t, prop.entry, xloc=xloc.bar_time, color=col_ent, width=1, style=is_lim ? line.style_dotted : line.style_solid)
+        label lb_e  = label.new(r_t, prop.entry, (is_lim ? "LIM " : "ENT ") + str.tostring(prop.entry, "0.00"), xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=col_ent, size=font_sz)
+        line  l_sl  = line.new(time, prop.sl,    r_t, prop.sl,    xloc=xloc.bar_time, color=col_bear, width=1, style=line.style_solid)
+        line  l_tp1 = line.new(time, prop.tp1,   r_t, prop.tp1,   xloc=xloc.bar_time, color=col_bull, width=1, style=line.style_dotted)
+        line  l_tp2 = line.new(time, prop.tp2,   r_t, prop.tp2,   xloc=xloc.bar_time, color=col_bull, width=1, style=line.style_dashed)
+        TradeVisItem v = TradeVisItem.new(l_ent, l_sl, l_tp1, l_tp2, lb_s, lb_e, na)
+        t.vis := v
+        f_push_trade_vis(vis_q, v)
+    true
+
+f_sum_closed_for_id(string target_id, int start_idx) =>
+    int    cnt      = 0
+    float  tot_prof = 0.0
+    string last_ec  = ""
+    bool   saw_tp1  = false
+    bool   saw_tp2  = false
+    bool   saw_be   = false
+    int    n_closed = strategy.closedtrades
+    if target_id != "" and start_idx < n_closed
+        for i = start_idx to n_closed - 1
+            string eid = strategy.closedtrades.entry_id(i)
+            if not na(eid) and eid == target_id
+                cnt      += 1
+                tot_prof += strategy.closedtrades.profit(i)
+                string ec = strategy.closedtrades.exit_comment(i)
+                string xc = na(ec) ? "" : ec
+                last_ec  := xc
+                if xc == "TP1"
+                    saw_tp1 := true
+                else if xc == "TP2"
+                    saw_tp2 := true
+                else if xc == "BE"
+                    saw_be := true
+    [cnt, tot_prof, last_ec, saw_tp1, saw_tp2, saw_be]
+
+f_cancel_orders(ActiveTrade t) =>
+    if t.ent_id != ""
+        strategy.cancel(t.ent_id)
+        strategy.cancel("TP1_" + t.ent_id)
+        strategy.cancel("TP2_" + t.ent_id)
+    true
+
+f_update_exit_to_be(ActiveTrade t, bool tp1_closed) =>
+    string id1 = "TP1_" + t.ent_id
+    string id2 = "TP2_" + t.ent_id
+    if tp1_qty_pct >= 100
+        strategy.exit(id1, from_entry=t.ent_id, qty_percent=100, limit=t.tp1, stop=t.sl, comment_profit="TP1", comment_loss="BE")
+    else if tp1_qty_pct <= 0 or tp1_closed
+        strategy.exit(id2, from_entry=t.ent_id, qty_percent=100, limit=t.tp2, stop=t.sl, comment_profit="TP2", comment_loss="BE")
+    else
+        strategy.exit(id1, from_entry=t.ent_id, qty_percent=tp1_qty_pct, limit=t.tp1, stop=t.sl, comment_profit="TP1", comment_loss="BE")
+        strategy.exit(id2, from_entry=t.ent_id, qty_percent=100, limit=t.tp2, stop=t.sl, comment_profit="TP2", comment_loss="BE")
+    true
+
+f_move_to_true_be(ActiveTrade t, bool tp1_reached) =>
+    if tp1_reached
+        t.tp1_hit := true
+    t.be_moved := true
+    t.sl       := t.is_bull ? (t.entry + be_buf_pts) : (t.entry - be_buf_pts)
+    t.status   := tp1_reached ? "TP1 HIT (BE)" : "1R HIT (BE)"
+    TradeVisItem v = t.vis
+    if not na(v) and not na(v.ln_sl)
+        line.set_y1(v.ln_sl, t.sl)
+        line.set_y2(v.ln_sl, t.sl)
+        line.set_color(v.ln_sl, col_bull)
+    true
+
+f_reset_active_trade(ActiveTrade t) =>
+    t.active        := false
+    t.status        := "STANDBY"
+    t.ent_id        := ""
+    t.tp1_hit       := false
+    t.be_moved      := false
+    t.fill_recorded := false
+    t.vis           := na
+    true
+
+f_finalize_unfilled(ActiveTrade t, BtStats b, string kind, string tag, color c_tag) =>
+    if kind == "MISSED"
+        b.n_missed += 1
+    else if kind == "EXPIRED"
+        b.n_expired += 1
+    else
+        b.n_inval += 1
+    if show_trade_vis
+        f_freeze_trade_vis(t, time)
+        TradeVisItem v = t.vis
+        if not na(v)
+            float  ey   = t.is_bull ? (high + ltf_atr * 0.2) : (low - ltf_atr * 0.2)
+            label  lb_e = label.new(time, ey, tag, xloc=xloc.bar_time, style=t.is_bull ? label.style_label_down : label.style_label_up, color=color.new(color.black, 100), textcolor=c_tag, size=font_sz)
+            v.lb_end := lb_e
+    f_reset_active_trade(t)
+    true
+
+f_record_fill(ActiveTrade t, BtStats b, DayState ds, CrtCtx c, bool sync_mkt_px) =>
+    if not t.fill_recorded
+        t.fill_recorded := true
+        b.n_filled      += 1
+        ds.day_trades   += 1
+        t.fill_bar      := bar_index
+        if c.active and (c.cycle_id == t.crt_cyc_id or (not na(c.t_c1) and c.t_c1 == t.crt_c1_t and (c.dir == 1) == t.is_bull))
+            c.trades_taken += 1
+        if not na(c.last_c1_t) and c.last_c1_t == t.crt_c1_t and (c.last_c1_dir == 1) == t.is_bull
+            c.last_c1_tr += 1
+        if sync_mkt_px and t.ent_src == "MKT" and strategy.opentrades > 0
+            float fill_px = strategy.opentrades.entry_price(0)
+            if not na(fill_px)
+                t.entry := fill_px
+    true
+
+f_settle_trade(ActiveTrade t, BtStats b, string outcome, float realized_r, bool is_tp1_plus, bool saw_tp2) =>
+    b.n_tr += 1
+    bool is_win = outcome == "WIN"
+    if is_win
+        b.n_win += 1
+    else if outcome == "BE"
+        b.n_be += 1
+    else
+        b.n_loss += 1
+
+    if is_tp1_plus
+        b.n_tp1_plus += 1
+
+    b.sum_r += realized_r
+    if realized_r >= 0
+        b.gross_win_r += realized_r
+        b.cur_l_strk  := 0
+    else
+        b.gross_loss_r += math.abs(realized_r)
+        b.cur_l_strk   += 1
+        b.max_l_strk   := math.max(b.max_l_strk, b.cur_l_strk)
+
+    if b.sum_r > b.peak_r
+        b.peak_r := b.sum_r
+    float dd_now = b.peak_r - b.sum_r
+    if dd_now > b.max_dd_r
+        b.max_dd_r := dd_now
+
+    if t.phase == "C2"
+        f_rec_bucket(b_c2, is_win, realized_r)
+        b.n_c2 += 1
+    else
+        f_rec_bucket(b_c3, is_win, realized_r)
+        b.n_c3 += 1
+
+    if t.conf_tag == "MSS"
+        f_rec_bucket(b_mss, is_win, realized_r)
+    else if t.conf_tag == "tCISD"
+        f_rec_bucket(b_tcisd, is_win, realized_r)
+    else
+        f_rec_bucket(b_ifvg, is_win, realized_r)
+
+    if t.sess_tag == "ASIA"
+        f_rec_bucket(b_asia, is_win, realized_r)
+    else if t.sess_tag == "LDN" or t.sess_tag == "LDNC"
+        f_rec_bucket(b_ldn, is_win, realized_r)
+    else
+        f_rec_bucket(b_ny, is_win, realized_r)
+
+    if show_trade_vis
+        f_freeze_trade_vis(t, time)
+        TradeVisItem v = t.vis
+        if not na(v)
+            string r_s  = f_fmt_r(realized_r, "0.0") + "R"
+            string e_tx = outcome == "WIN" ? ("WIN ✓ " + r_s) : (outcome == "BE" ? ("BE " + r_s) : ("SL ✗ " + r_s))
+            color  e_c  = outcome == "WIN" ? col_bull : (outcome == "BE" ? col_ent : col_bear)
+            float  e_y  = outcome == "WIN" ? (saw_tp2 ? t.tp2 : (is_tp1_plus ? t.tp1 : t.sl)) : t.sl
+            string e_st = outcome == "WIN" ? (t.is_bull ? label.style_label_down : label.style_label_up) : (t.is_bull ? label.style_label_up : label.style_label_down)
+            label  lb_e = label.new(time, e_y, e_tx, xloc=xloc.bar_time, style=e_st, color=color.new(color.black, 100), textcolor=e_c, size=font_sz)
+            v.lb_end := lb_e
+
+    f_reset_active_trade(t)
+    true
+
+f_settle_from_broker(ActiveTrade t, BtStats b, float tot_profit, string last_ec, bool saw_tp1, bool saw_tp2, bool saw_be) =>
+    float realized_r  = t.risk_cash > 0 ? (tot_profit / t.risk_cash) : 0.0
+    bool  is_tp1_plus = saw_tp1 or saw_tp2 or t.tp1_hit
+    if saw_tp2 or (saw_tp1 and tp1_qty_pct >= 100)
+        b.n_tp2 += 1
+    string outcome = "LOSS"
+    if realized_r > 0.05 or saw_tp2 or (saw_tp1 and tp1_qty_pct >= 100)
+        outcome := "WIN"
+    else if realized_r >= -0.05
+        outcome := "BE"
+    f_settle_trade(t, b, outcome, realized_r, is_tp1_plus, saw_tp2)
+
+f_sync_active_trade(ActiveTrade t, BtStats b, DayState ds, CrtCtx c, bool d_ok) =>
+    if barstate.isconfirmed and t.active and bar_index > t.ord_bar
+        [legs_cnt, tot_profit, last_ec, saw_tp1, saw_tp2, saw_be] = f_sum_closed_for_id(t.ent_id, t.closed_at_ord)
+        string open_eid  = strategy.opentrades > 0 ? strategy.opentrades.entry_id(0) : ""
+        bool   pos_is_tr = strategy.opentrades > 0 and not na(open_eid) and open_eid == t.ent_id
+
+        if t.status == "WAIT RETEST"
+            if pos_is_tr
+                f_record_fill(t, b, ds, c, false)
+                float be_lvl    = t.is_bull ? (t.entry + be_buf_pts) : (t.entry - be_buf_pts)
+                bool  be_safe   = t.is_bull ? (close > be_lvl) : (close < be_lvl)
+                bool  close_tp1 = t.is_bull ? (close >= t.tp1) : (close <= t.tp1)
+                bool  close_1r  = t.is_bull ? (close >= t.entry + t.sl_d) : (close <= t.entry - t.sl_d)
+                bool  tp1_done  = tp1_qty_pct > 0 ? saw_tp1 : close_tp1
+                if tp1_done
+                    t.tp1_hit := true
+                bool trig_be = be_safe and be_mode != "Off (Hold Full ke TP2)" and (tp1_done or (be_mode == "1:1 R (Early BE)" and close_1r))
+                if trig_be
+                    f_move_to_true_be(t, t.tp1_hit)
+                    f_update_exit_to_be(t, saw_tp1)
+                else
+                    t.status := t.tp1_hit ? "TP1 HIT" : "FILLED ✓"
+            else if legs_cnt > 0
+                f_record_fill(t, b, ds, c, false)
+                f_settle_from_broker(t, b, tot_profit, last_ec, saw_tp1, saw_tp2, saw_be)
+            else
+                bool hit_sl_pre = t.is_bull ? (low <= t.sl_orig) : (high >= t.sl_orig)
+                bool missed_tp1 = t.is_bull ? (high >= t.tp1) : (low <= t.tp1)
+                bool is_exp     = max_fill_bars > 0 and (bar_index - t.ord_bar) >= max_fill_bars
+                if not d_ok
+                    f_cancel_orders(t)
+                    f_finalize_unfilled(t, b, "EXPIRED", "EXP (DATE)", col_neut)
+                else if hit_sl_pre
+                    f_cancel_orders(t)
+                    f_finalize_unfilled(t, b, "INVAL", "INV (SL)", col_bear)
+                else if missed_tp1
+                    f_cancel_orders(t)
+                    f_finalize_unfilled(t, b, "MISSED", "MISSED (TP1)", col_warn)
+                else if is_exp
+                    f_cancel_orders(t)
+                    f_finalize_unfilled(t, b, "EXPIRED", "EXPIRED", col_neut)
+        else
+            if not pos_is_tr and legs_cnt > 0
+                f_record_fill(t, b, ds, c, false)
+                f_settle_from_broker(t, b, tot_profit, last_ec, saw_tp1, saw_tp2, saw_be)
+            else if pos_is_tr
+                f_record_fill(t, b, ds, c, true)
+                if t.status == "ACTIVE (MKT)"
+                    t.status := "FILLED ✓"
+                float be_lvl      = t.is_bull ? (t.entry + be_buf_pts) : (t.entry - be_buf_pts)
+                bool  be_safe     = t.is_bull ? (close > be_lvl) : (close < be_lvl)
+                bool  hit_tp1_now = t.is_bull ? (high >= t.tp1) : (low <= t.tp1)
+                bool  hit_1r_now  = t.is_bull ? (high >= t.entry + t.sl_d) : (low <= t.entry - t.sl_d)
+                bool  tp1_done    = tp1_qty_pct > 0 ? saw_tp1 : hit_tp1_now
+                if tp1_done and not t.tp1_hit
+                    t.tp1_hit := true
+                bool should_be = be_safe and not t.be_moved and be_mode != "Off (Hold Full ke TP2)" and (be_mode == "TP1 Hit (Partial + BE)" ? t.tp1_hit : (t.tp1_hit or hit_1r_now))
+                if should_be
+                    f_move_to_true_be(t, t.tp1_hit)
+                    f_update_exit_to_be(t, saw_tp1)
+                else if t.tp1_hit
+                    if t.status == "1R HIT (BE)"
+                        t.status := "TP1 HIT (BE)"
+                    else if t.status == "FILLED ✓" or t.status == "ACTIVE (MKT)"
+                        t.status := "TP1 HIT"
+            else if bar_index > t.ord_bar + 1
+                f_cancel_orders(t)
+                f_finalize_unfilled(t, b, "INVAL", "CANCELLED", col_neut)
+
+        // Extend active trade lines while open or resting
+        if t.active and show_trade_vis and not na(t.vis)
+            f_freeze_trade_vis(t, time + bar_ms * 4)
+    true
+
+f_place_new_trade(ActiveTrade t, BtStats b, TradeProposal prop, array<TradeVisItem> vis_q) =>
+    bool  is_lim      = ent_mode != "Market on Close Konfirmasi"
+    float pv          = math.max(nz(syminfo.pointvalue, 1.0), 1e-6)
+    float raw_qty     = bt_size_mode == "Normalized 1R ($/Trade)" ? (prop.sl_d > 0 ? bt_risk_usd / (prop.sl_d * pv) : 1.0) : 2.0
+    float min_c       = nz(syminfo.mincontract, 0.0)
+    float snapped_qty = min_c > 0 ? math.max(math.floor(raw_qty / min_c) * min_c, min_c) : math.max(raw_qty, 0.0001)
+    float max_m_qty   = close > 0 ? (math.max(strategy.equity, 1000.0) * 0.90) / (0.01 * close * pv) : snapped_qty
+    float ord_qty     = math.max(math.min(snapped_qty, max_m_qty), min_c > 0 ? min_c : 0.0001)
+    float risk_cash   = prop.sl_d * ord_qty * pv
+
+    b.n_sig    += 1
+    b.last_sig := (prop.is_bull ? "BUY " : "SELL ") + prop.phase + " " + prop.conf_tag
+
+    string new_id  = (prop.is_bull ? "B" : "S") + str.tostring(b.n_sig)
+    string ord_cmt = prop.phase + "|" + crt_tf + "|" + prop.conf_tag + "|" + prop.ent_src + "|" + prop.sess_tag + "|RR" + str.tostring(prop.tp2_rr, "0.0")
+
+    t.active        := true
+    t.status        := is_lim ? "WAIT RETEST" : "ACTIVE (MKT)"
+    t.ent_id        := new_id
+    t.closed_at_ord := strategy.closedtrades
+    t.is_bull       := prop.is_bull
+    t.phase         := prop.phase
+    t.conf_tag      := prop.conf_tag
+    t.ent_src       := prop.ent_src
+    t.sess_tag      := prop.sess_tag
+    t.crt_cyc_id    := prop.crt_cyc_id
+    t.crt_c1_t      := prop.crt_c1_t
+    t.ord_bar       := bar_index
+    t.ord_time      := time
+    t.fill_bar      := na
+    t.entry         := prop.entry
+    t.sl_orig       := prop.sl
+    t.sl            := prop.sl
+    t.sl_d          := prop.sl_d
+    t.risk_cash     := risk_cash
+    t.tp1           := prop.tp1
+    t.tp2           := prop.tp2
+    t.tp2_rr        := prop.tp2_rr
+    t.tp1_hit       := false
+    t.be_moved      := false
+    t.fill_recorded := false
+
+    if is_lim
+        strategy.entry(new_id, prop.is_bull ? strategy.long : strategy.short, qty=ord_qty, limit=prop.entry, comment=ord_cmt)
+    else
+        strategy.entry(new_id, prop.is_bull ? strategy.long : strategy.short, qty=ord_qty, comment=ord_cmt)
+
+    string id1 = "TP1_" + new_id
+    string id2 = "TP2_" + new_id
+    if tp1_qty_pct >= 100
+        strategy.exit(id1, from_entry=new_id, qty_percent=100, limit=prop.tp1, stop=prop.sl, comment_profit="TP1", comment_loss="SL")
+    else if tp1_qty_pct <= 0
+        strategy.exit(id2, from_entry=new_id, qty_percent=100, limit=prop.tp2, stop=prop.sl, comment_profit="TP2", comment_loss="SL")
+    else
+        strategy.exit(id1, from_entry=new_id, qty_percent=tp1_qty_pct, limit=prop.tp1, stop=prop.sl, comment_profit="TP1", comment_loss="SL")
+        strategy.exit(id2, from_entry=new_id, qty_percent=100, limit=prop.tp2, stop=prop.sl, comment_profit="TP2", comment_loss="SL")
+
+    f_emit_trade_vis(t, prop, is_lim, vis_q)
+    true
+
+// ============================================================================
+// 11. EKSEKUSI PER BAR (URUTAN KETAT NON-REPAINTING)
+// ============================================================================
+f_step_crt(crt, is_new_crt_bar, tf_ok)
+f_update_ltf_ctx(ltf)
+f_sync_active_trade(tr, bt, day_st, crt, date_ok)
+
+if barstate.isconfirmed and date_ok and tf_ok
+    f_render_crt_vis(crt, crt_vis, date_ok)
+
+if barstate.isconfirmed and can_trade_now and not tr.active and strategy.position_size == 0
+    TradeProposal prop = f_evaluate_setup(crt, ltf, day_st.tdo_p, sess_tag)
+    if prop.ok
+        f_place_new_trade(tr, bt, prop, tr_vis_q)
+
+// ============================================================================
+// 12. DASHBOARD BACKTEST 2x14 (GHOST-FREE SHOW / HIDE)
+// ============================================================================
+var table dash_tbl = table.new(tbl_pos, 2, 14, bgcolor=col_bg, border_color=col_brd, border_width=1, frame_color=col_brd, frame_width=1)
+
+if barstate.islast or barstate.islastconfirmedhistory
+    table.clear(dash_tbl, 0, 0, 1, 13)
+    table.set_frame_width(dash_tbl, show_dash ? 1 : 0)
+    table.set_border_width(dash_tbl, show_dash ? 1 : 0)
+    table.set_bgcolor(dash_tbl, show_dash ? col_bg : color.new(color.black, 100))
+
+    if show_dash
+        float  wr_pct   = bt.n_tr > 0 ? (float(bt.n_win) / float(bt.n_tr)) * 100.0 : 0.0
+        float  tp1_wr   = bt.n_tr > 0 ? (float(bt.n_tp1_plus) / float(bt.n_tr)) * 100.0 : 0.0
+        float  fill_pct = bt.n_sig > 0 ? (float(bt.n_filled) / float(bt.n_sig)) * 100.0 : 0.0
+        float  avg_r    = bt.n_tr > 0 ? (bt.sum_r / float(bt.n_tr)) : 0.0
+        float  pf_val   = bt.gross_loss_r > 0 ? (bt.gross_win_r / bt.gross_loss_r) : (bt.gross_win_r > 0 ? 99.9 : 0.0)
+        color  net_col  = bt.sum_r >= 0 ? col_bull : col_bear
+        string pos_s    = not tf_ok ? "! Chart >= CRT TF" : (tr.active ? tr.status : ("FLAT (" + bt.last_sig + ")"))
+        color  pos_col  = not tf_ok ? col_bear : (tr.active ? col_warn : net_col)
+        string crt_s    = crt.active ? (crt.phase + " " + (crt.dir == 1 ? "▲ BULL" : "▼ BEAR") + " (" + str.tostring(crt.trades_taken) + "/" + str.tostring(max_tr_per_crt) + ")") : "STANDBY"
+        color  crt_c    = crt.active ? (crt.dir == 1 ? col_bull : col_bear) : col_neut
+        string rng_s    = crt.active ? (str.tostring(crt.crh, "0.0") + " / " + str.tostring(crt.eq50, "0.0") + " / " + str.tostring(crt.crl, "0.0")) : "-"
+        string tdo_s    = (not na(day_st.tdo_p) ? str.tostring(day_st.tdo_p, "0.00") : "-") + (not na(day_st.tdo_p) ? (close >= day_st.tdo_p ? " (Above)" : " (Below)") : "")
+        color  tdo_c    = not na(day_st.tdo_p) ? (close >= day_st.tdo_p ? col_bull : col_bear) : col_neut
+        string sess_s   = sess_tag + (is_fri_pm ? " [FRI!]" : ((in_lunch or in_roll) ? " [AVD]" : "")) + " | D:" + f_bias_sym(d_bias) + " 4H:" + f_bias_sym(h4_bias)
+        string conf_s   = str.tostring(b_mss.cnt) + "(" + f_fmt_r(b_mss.net, "0.0") + ") / " + str.tostring(b_tcisd.cnt) + "(" + f_fmt_r(b_tcisd.net, "0.0") + ") / " + str.tostring(b_ifvg.cnt) + "(" + f_fmt_r(b_ifvg.net, "0.0") + ")"
+        string b_sess_s = str.tostring(b_asia.cnt) + "(" + f_fmt_r(b_asia.net, "0.0") + ") / " + str.tostring(b_ldn.cnt) + "(" + f_fmt_r(b_ldn.net, "0.0") + ") / " + str.tostring(b_ny.cnt) + "(" + f_fmt_r(b_ny.net, "0.0") + ")"
+
+        table.cell(dash_tbl, 0, 0,  "XAU.CRT v1.0 [" + crt_tf_lbl + "→" + tf_lbl + "]", text_color=color.white, bgcolor=col_hdr, text_size=font_sz, text_halign=text.align_left)
+        table.cell(dash_tbl, 1, 0,  pos_s, text_color=pos_col, bgcolor=col_hdr, text_size=font_sz, text_halign=text.align_right)
+
+        table.cell(dash_tbl, 0, 1,  "CRT Aktif", text_color=color.silver, text_size=font_sz, text_halign=text.align_left)
+        table.cell(dash_tbl, 1, 1,  crt_s, text_color=crt_c, text_size=font_sz, text_halign=text.align_right)
+
+        table.cell(dash_tbl, 0, 2,  "CRH / 50% / CRL", text_color=color.silver, text_size=font_sz, text_halign=text.align_left)
+        table.cell(dash_tbl, 1, 2,  rng_s, text_color=color.white, text_size=font_sz, text_halign=text.align_right)
+
+        table.cell(dash_tbl, 0, 3,  "TDO (00:00 NY)", text_color=color.silver, text_size=font_sz, text_halign=text.align_left)
+        table.cell(dash_tbl, 1, 3,  tdo_s, text_color=tdo_c, text_size=font_sz, text_halign=text.align_right)
+
+        table.cell(dash_tbl, 0, 4,  "Sesi | Bias HTF", text_color=color.silver, text_size=font_sz, text_halign=text.align_left)
+        table.cell(dash_tbl, 1, 4,  sess_s, text_color=color.white, text_size=font_sz, text_halign=text.align_right)
+
+        table.cell(dash_tbl, 0, 5,  "Trade / Signal (Fill)", text_color=color.silver, text_size=font_sz, text_halign=text.align_left)
+        table.cell(dash_tbl, 1, 5,  str.tostring(bt.n_tr) + " / " + str.tostring(bt.n_sig) + " (" + str.tostring(fill_pct, "0") + "%)", text_color=color.white, text_size=font_sz, text_halign=text.align_right)
+
+        table.cell(dash_tbl, 0, 6,  "Win / BE / Loss (WR)", text_color=color.silver, text_size=font_sz, text_halign=text.align_left)
+        table.cell(dash_tbl, 1, 6,  str.tostring(bt.n_win) + "W " + str.tostring(bt.n_be) + "BE " + str.tostring(bt.n_loss) + "L (" + str.tostring(wr_pct, "0.0") + "%)", text_color=color.white, text_size=font_sz, text_halign=text.align_right)
+
+        table.cell(dash_tbl, 0, 7,  "Net R / Avg R", text_color=color.silver, text_size=font_sz, text_halign=text.align_left)
+        table.cell(dash_tbl, 1, 7,  f_fmt_r(bt.sum_r, "0.00") + "R (" + f_fmt_r(avg_r, "0.00") + "R)", text_color=net_col, text_size=font_sz, text_halign=text.align_right)
+
+        table.cell(dash_tbl, 0, 8,  "Profit Factor / TP1+", text_color=color.silver, text_size=font_sz, text_halign=text.align_left)
+        table.cell(dash_tbl, 1, 8,  str.tostring(pf_val, "0.00") + " (" + str.tostring(tp1_wr, "0") + "%)", text_color=pf_val >= 1.5 ? col_bull : color.white, text_size=font_sz, text_halign=text.align_right)
+
+        table.cell(dash_tbl, 0, 9,  "Max DD / Loss Strk", text_color=color.silver, text_size=font_sz, text_halign=text.align_left)
+        table.cell(dash_tbl, 1, 9,  "-" + str.tostring(bt.max_dd_r, "0.00") + "R (Max " + str.tostring(bt.max_l_strk) + "L)", text_color=col_bear, text_size=font_sz, text_halign=text.align_right)
+
+        table.cell(dash_tbl, 0, 10, "Phase: Live C2", text_color=color.silver, text_size=font_sz, text_halign=text.align_left)
+        table.cell(dash_tbl, 1, 10, f_fmt_bkt(b_c2), text_color=f_bkt_col(b_c2), text_size=font_sz, text_halign=text.align_right)
+
+        table.cell(dash_tbl, 0, 11, "Phase: Classic C3", text_color=color.silver, text_size=font_sz, text_halign=text.align_left)
+        table.cell(dash_tbl, 1, 11, f_fmt_bkt(b_c3), text_color=f_bkt_col(b_c3), text_size=font_sz, text_halign=text.align_right)
+
+        table.cell(dash_tbl, 0, 12, "Conf: MSS / tCISD / iFVG", text_color=color.silver, text_size=font_sz, text_halign=text.align_left)
+        table.cell(dash_tbl, 1, 12, conf_s, text_color=color.white, text_size=font_sz, text_halign=text.align_right)
+
+        table.cell(dash_tbl, 0, 13, "Sess: AS / LDN / NY", text_color=color.silver, text_size=font_sz, text_halign=text.align_left)
+        table.cell(dash_tbl, 1, 13, b_sess_s, text_color=color.white, text_size=font_sz, text_halign=text.align_right)
