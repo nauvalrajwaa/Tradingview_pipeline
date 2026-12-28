@@ -57,7 +57,8 @@ htf_bias_filt    = input.string("Off (Pure CRT + TDO)", "Filter Bias HTF Tambaha
 max_tr_day       = input.int(2, "Maks Trade per Hari (0=Bebas)", minval=0, maxval=10, group=grp_filt)
 
 grp_vis = "6. Visual Chart & Dashboard"
-show_crt_vis   = input.bool(true, "Tampilkan Zona & Garis CRH / 50% / CRL", group=grp_vis)
+show_crt_vis   = input.bool(true, "Tampilkan Garis CRH / 50% / CRL & Badge CRT", group=grp_vis)
+max_vis_crt    = input.int(35, "Maks Riwayat Visual CRT (Anti-Cap)", minval=5, maxval=50, group=grp_vis)
 show_tdo_ln    = input.bool(true, "Tampilkan Garis TDO (00:00 NY)", group=grp_vis)
 show_kz_bg     = input.bool(true, "Tampilkan Shading Kill Zone", group=grp_vis)
 show_trade_vis = input.bool(true, "Tampilkan Anotasi LTF & Trade (Entry/SL/TP)", group=grp_vis)
@@ -284,10 +285,11 @@ type CrtVisItem
     int   cycle_id = 0
     int   t_c1     = na
     int   dir      = 0
-    box   bx_rng   = na
     line  ln_crh   = na
     line  ln_eq    = na
     line  ln_crl   = na
+    label lb_crh   = na
+    label lb_crl   = na
     label lb_crt   = na
 
 type DayState
@@ -397,56 +399,64 @@ f_push_trade_vis(array<TradeVisItem> q, TradeVisItem v) =>
         f_del_trade_vis(old_v)
     true
 
-// FIFO Ring-Buffer cleanup for CRT Zones (3 lines + 1 label + 1 box -> cap 15)
+// FIFO Ring-Buffer cleanup for CRT Lines (3 lines + 3 labels, 0 boxes -> cap <= 50)
 f_del_crt_vis(CrtVisItem cv) =>
     if not na(cv)
-        if not na(cv.bx_rng)
-            box.delete(cv.bx_rng)
         if not na(cv.ln_crh)
             line.delete(cv.ln_crh)
         if not na(cv.ln_eq)
             line.delete(cv.ln_eq)
         if not na(cv.ln_crl)
             line.delete(cv.ln_crl)
+        if not na(cv.lb_crh)
+            label.delete(cv.lb_crh)
+        if not na(cv.lb_crl)
+            label.delete(cv.lb_crl)
         if not na(cv.lb_crt)
             label.delete(cv.lb_crt)
     true
 
 f_render_crt_vis(CrtCtx c, array<CrtVisItem> q) =>
     if show_crt_vis and (c.active or (not na(c.t_start) and c.t_start == time and not na(c.t_c1)))
-        int   right_t = c.t_start + crt_ms
-        int   sz      = array.size(q)
-        bool  found   = false
-        color c_main  = c.dir == 1 ? col_bull : col_bear
-        string tag    = "CRT " + c.phase + " " + crt_tf_lbl + " " + (c.dir == 1 ? "▲" : "▼")
+        int    right_t = c.t_start + crt_ms
+        int    sz      = array.size(q)
+        bool   found   = false
+        color  c_main  = c.dir == 1 ? col_bull : col_bear
+        string tag     = "CRT " + c.phase + " " + crt_tf_lbl + " " + (c.dir == 1 ? "▲" : "▼")
+        string tt_crt  = tag + "\nCRH: " + str.tostring(c.crh, format.mintick) + "\n50%: " + str.tostring(c.eq50, format.mintick) + "\nCRL: " + str.tostring(c.crl, format.mintick) + "\nManip: " + str.tostring(c.manip_ext, format.mintick)
         if sz > 0
             CrtVisItem last_cv = array.get(q, sz - 1)
             if last_cv.cycle_id == c.cycle_id or (not na(last_cv.t_c1) and last_cv.t_c1 == c.t_c1 and last_cv.dir == c.dir)
                 found := true
                 last_cv.cycle_id := c.cycle_id
-                int r_ext = math.max(right_t, time + bar_ms * 2)
-                if not na(last_cv.bx_rng)
-                    box.set_right(last_cv.bx_rng, r_ext)
+                int r_ext = tf_ok ? math.max(right_t, time + bar_ms * 2) : right_t
                 if not na(last_cv.ln_crh)
                     line.set_x2(last_cv.ln_crh, r_ext)
                 if not na(last_cv.ln_eq)
                     line.set_x2(last_cv.ln_eq, r_ext)
                 if not na(last_cv.ln_crl)
                     line.set_x2(last_cv.ln_crl, r_ext)
+                if not na(last_cv.lb_crh)
+                    label.set_x(last_cv.lb_crh, r_ext)
+                if not na(last_cv.lb_crl)
+                    label.set_x(last_cv.lb_crl, r_ext)
                 if not na(last_cv.lb_crt)
                     label.set_y(last_cv.lb_crt, c.manip_ext)
                     label.set_text(last_cv.lb_crt, tag)
+                    label.set_tooltip(last_cv.lb_crt, tt_crt)
         if not found
             int   x1_c1  = math.max(c.t_c1, first_bar_t)
-            int   r_init = math.max(right_t, time + bar_ms * 4)
-            box   bx     = box.new(x1_c1, c.crh, r_init, c.crl, xloc=xloc.bar_time, border_color=color.new(c_main, 65), border_width=1, bgcolor=color.new(c_main, 94))
+            int   r_init = tf_ok ? math.max(right_t, time + bar_ms * 4) : right_t
             line  l_hi   = line.new(x1_c1, c.crh,  r_init, c.crh,  xloc=xloc.bar_time, color=c_main, width=1, style=line.style_solid)
             line  l_eq   = line.new(x1_c1, c.eq50, r_init, c.eq50, xloc=xloc.bar_time, color=col_eq, width=1, style=line.style_dotted)
             line  l_lo   = line.new(x1_c1, c.crl,  r_init, c.crl,  xloc=xloc.bar_time, color=c_main, width=1, style=line.style_solid)
-            label lb     = label.new(c.t_start, c.manip_ext, tag, xloc=xloc.bar_time, style=c.dir == 1 ? label.style_label_up : label.style_label_down, color=color.new(c_main, 82), textcolor=c_main, size=font_sz)
-            CrtVisItem nv = CrtVisItem.new(c.cycle_id, c.t_c1, c.dir, bx, l_hi, l_eq, l_lo, lb)
+            label lb_h   = label.new(r_init, c.crh, "CRH", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=c_main, size=font_sz, tooltip="CRH " + crt_tf_lbl + ": " + str.tostring(c.crh, format.mintick))
+            label lb_l   = label.new(r_init, c.crl, "CRL", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=c_main, size=font_sz, tooltip="CRL " + crt_tf_lbl + ": " + str.tostring(c.crl, format.mintick))
+            label lb     = label.new(c.t_start, c.manip_ext, tag, xloc=xloc.bar_time, style=c.dir == 1 ? label.style_label_up : label.style_label_down, color=color.new(color.black, 100), textcolor=c_main, size=font_sz, tooltip=tt_crt)
+            CrtVisItem nv = CrtVisItem.new(c.cycle_id, c.t_c1, c.dir, l_hi, l_eq, l_lo, lb_h, lb_l, lb)
             array.push(q, nv)
-            while array.size(q) > 15
+            int crt_cap = math.min(max_vis_crt, 50)
+            while array.size(q) > crt_cap
                 CrtVisItem old_cv = array.shift(q)
                 f_del_crt_vis(old_cv)
     true
@@ -600,7 +610,7 @@ f_step_crt(CrtCtx c, bool is_new_htf, bool en_tf) =>
                 else if brk_manip
                     c.active := false
 
-            bool can_live_c2 = tf_ok and not hit_opp_now and crt_mode != "Classic C2 Close -> Trade C3" and not (c.active and c.phase == "C3")
+            bool can_live_c2 = vis_tf_ok and not hit_opp_now and crt_mode != "Classic C2 Close -> Trade C3" and not (c.active and c.phase == "C3")
             if can_live_c2 and not na(crt_t1) and crt_h1 > crt_l1 and (na(c.done_c1_t) or c.done_c1_t != crt_t1)
                 float rng1    = crt_h1 - crt_l1
                 bool  rng1_ok = crt_min_atr <= 0 or rng1 >= nz(crt_atr1, 0.0) * crt_min_atr
