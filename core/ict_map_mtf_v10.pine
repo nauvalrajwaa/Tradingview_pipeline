@@ -179,6 +179,7 @@ htf_gap_view_mode = input.string("Aktif Terdekat Saja (Bersih)", "Mode Tampilan 
 htf_gap_type_mode = input.string("FVG + iFVG (Rapi)", "Jenis GAP H1/H4 yang Ditampilkan", options=["FVG + iFVG (Rapi)", "FVG Saja (Tanpa iFVG)", "iFVG Saja", "Hanya Searah Bias 4H+1H"], group=grp_irl)
 htf_gap_max_side  = input.int(2,     "Maks FVG Aktif Terdekat per Arah (Mode Bersih)", minval=1, maxval=6, group=grp_irl)
 htf_gap_min_atr   = input.float(0.20,"Min Lebar GAP H1/H4 (x ATR HTF, 0=Semua)", minval=0.0, maxval=1.0, step=0.05, group=grp_irl)
+show_all_gap      = input.bool(true, "Tampilkan GAP HTF di Chart (Show / Hide)", group=grp_irl)
 
 // ============================================================================
 // 2. KONSTANTA, UTILITAS & WINDOW GATING (UNCONDITIONAL SERIES)
@@ -1620,9 +1621,11 @@ f_render_htf_gaps(array<HtfGapVis> gaps, float min_v_gap) =>
             if not tf_vis or (last_bar_index - g.end_bar) > min_annot_bars
                 f_del_htf_gap(g)
                 gaps.remove(i)
+            else if not show_all_gap
+                f_del_htf_gap(g)
 
     n_g = gaps.size()
-    if n_g > 0
+    if n_g > 0 and show_all_gap
         array<bool> show_mask = array.new_bool(n_g, false)
         is_clean_view = htf_gap_view_mode == "Aktif Terdekat Saja (Bersih)"
         is_act_only   = htf_gap_view_mode == "Semua Aktif (Tanpa Riwayat)"
@@ -2728,9 +2731,9 @@ if barstate.islast or barstate.islastconfirmedhistory
     use_legacy_irl = irl_tf_in == "Daily" or irl_tf_in == "M15"
     for side = 0 to 1
         is_b = side == 0
-        ok_irl = use_legacy_irl and show_irl_tf_ok and show_htf_irl and (is_b ? not na(htf_bf_top) and not na(htf_bf_bot) and not na(htf_bf_t) : not na(htf_sf_top) and not na(htf_sf_bot) and not na(htf_sf_t))
+        ok_irl = show_all_gap and use_legacy_irl and show_irl_tf_ok and show_htf_irl and (is_b ? not na(htf_bf_top) and not na(htf_bf_bot) and not na(htf_bf_t) : not na(htf_sf_top) and not na(htf_sf_bot) and not na(htf_sf_t))
         [nb1, nl1]    = f_render_htf_zone(ok_irl, is_b ? bx_irl_b : bx_irl_s, is_b ? lb_irl_b : lb_irl_s, is_b ? htf_bf_top : htf_sf_top, is_b ? htf_bf_bot : htf_sf_bot, is_b ? htf_bf_t : htf_sf_t, is_b ? col_bull : col_bear, "IRL " + irl_tf_in + (is_b ? " (+)" : " (-)"), ln_dt, 91, 55)
-        ok_ifvg = use_legacy_irl and show_irl_tf_ok and show_htf_ifvg and (is_b ? not na(htf_bi_top) and not na(htf_bi_bot) and not na(htf_bi_t) : not na(htf_si_top) and not na(htf_si_bot) and not na(htf_si_t))
+        ok_ifvg = show_all_gap and use_legacy_irl and show_irl_tf_ok and show_htf_ifvg and (is_b ? not na(htf_bi_top) and not na(htf_bi_bot) and not na(htf_bi_t) : not na(htf_si_top) and not na(htf_si_bot) and not na(htf_si_t))
         [b_tag, ic]   = f_ifvg_bias_info(is_b)
         [nb2, nl2]    = f_render_htf_zone(ok_ifvg, is_b ? bx_ifvg_b : bx_ifvg_s, is_b ? lb_ifvg_b : lb_ifvg_s, is_b ? htf_bi_top : htf_si_top, is_b ? htf_bi_bot : htf_si_bot, is_b ? htf_bi_t : htf_si_t, ic, compact_lbl ? "iFVG " + irl_tf_in + (is_b ? "+" : "-") + b_tag : "iFVG " + irl_tf_in + (is_b ? " (+)" : " (-)") + b_tag, ln_da, 90, 45)
         if is_b
@@ -2847,8 +2850,8 @@ if barstate.islast or barstate.islastconfirmedhistory
                             h4_b_cnt += 1
                         else
                             h4_s_cnt += 1
-        gap_s = "H1: +" + str.tostring(h1_b_cnt) + "/-" + str.tostring(h1_s_cnt) + " | H4: +" + str.tostring(h4_b_cnt) + "/-" + str.tostring(h4_s_cnt)
-        gap_c = h1_b_cnt + h1_s_cnt + h4_b_cnt + h4_s_cnt > 0 ? col_entry : col_neut
+        gap_s = (not show_all_gap ? "HIDDEN • " : "") + "H1: +" + str.tostring(h1_b_cnt) + "/-" + str.tostring(h1_s_cnt) + " | H4: +" + str.tostring(h4_b_cnt) + "/-" + str.tostring(h4_s_cnt)
+        gap_c = not show_all_gap ? col_neut : (h1_b_cnt + h1_s_cnt + h4_b_cnt + h4_s_cnt > 0 ? col_entry : col_neut)
 
         smt_s = smt_mode == "Off" ? "OFF" : "Sync " + smt_tf_lbl + ": " + str.tostring(smt_pct, "0") + "%"
         smt_c = smt_mode == "Off" ? col_neut : smt_pct >= 80.0 ? col_bull : col_warn
