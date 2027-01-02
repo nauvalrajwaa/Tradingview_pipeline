@@ -126,7 +126,7 @@ def build_compass_v4_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]
         full_title = f"[{tag}] Funded Compass v4: Daily Filter + KZ + ERL & PO3"
     comp_preset["indicator_decl"] = (
         f'indicator("{full_title}", shorttitle="{short_title}", overlay=true, '
-        "max_lines_count=400, max_labels_count=400)"
+        "max_lines_count=400, max_labels_count=400, max_boxes_count=400, max_bars_back=5000)"
     )
     return comp_preset
 

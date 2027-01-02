@@ -2,7 +2,7 @@
 // AUTO-GENERATED PAIR BUNDLE: XAUUSD (1B.Compass-v4)
 // Source: core/compass_map_v4.pine + pairs/xauusd/preset.yaml — DO NOT EDIT MANUALLY
 // Rebuild: python3 scripts/build_pairs.py --pairs xauusd
-indicator("[XAU] Funded Compass v4: Daily Filter + KZ + ERL & PO3", shorttitle="XAU.Comp4", overlay=true, max_lines_count=400, max_labels_count=400)
+indicator("[XAU] Funded Compass v4: Daily Filter + KZ + ERL & PO3", shorttitle="XAU.Comp4", overlay=true, max_lines_count=400, max_labels_count=400, max_boxes_count=400, max_bars_back=5000)
 
 // ============================================================================
 // 1. INPUT PENGATURAN
@@ -79,6 +79,12 @@ col_bg          = input.color(color.new(#131722, 12), "Background Panel", group=
 col_hdr         = input.color(color.new(#1e222d, 5),  "Background Header", group=grp_vis)
 col_brd         = input.color(color.new(#363a45, 30), "Warna Border", group=grp_vis)
 
+// Anti-shift inputs (ditempatkan di akhir agar urutan input lama tidak bergeser)
+kz_box_style    = input.string("Kotak Range (High-Low)", "Gaya Penandaan Kill Zone", options=["Kotak Range (High-Low)", "Background Full (Mode Lama)"], group=grp_kz)
+show_kz_hl      = input.bool(true,  "Tampilkan Garis High & Low Tiap Kill Zone (Show / Hide)", group=grp_kz)
+kz_hl_mode      = input.string("Extend Sampai Tersapu (Tandai Sweep)", "Mode Garis High / Low Kill Zone", options=["Extend Sampai Tersapu (Tandai Sweep)", "Hanya Aktif (Hapus Jika Tersapu)", "Sesuai Lebar Kotak KZ Saja"], group=grp_kz)
+kz_max_vis      = input.int(25,     "Maks Kotak Kill Zone Ditampilkan (Riwayat)", minval=5, maxval=60, step=5, group=grp_kz)
+
 int   cur_sec     = timeframe.in_seconds()
 int   bar_ms      = math.max(cur_sec * 1000, 60000)
 float atr_val     = nz(ta.atr(14), syminfo.mintick * 10)
@@ -150,9 +156,10 @@ bool in_lunch    = is_kz_tf and not na(time(timeframe.period, "1200-1330", "Amer
 bool in_rollover = is_kz_tf and not na(time(timeframe.period, "1600-1800", "America/New_York"))
 bool in_any_kz   = in_asia or in_ldn or in_ny or in_ldnc or in_nypm or in_sb or in_macros
 
-// Shading background Kill Zone & Macros
+// Shading background Kill Zone & Macros (hanya saat mode Background Full dipilih)
+bool use_kz_box_mode = kz_box_style == "Kotak Range (High-Low)"
 color kz_bg_col = na
-if show_kz_bg and is_kz_tf
+if show_kz_bg and is_kz_tf and not use_kz_box_mode
     if in_macros
         kz_bg_col := color.new(col_macro, 90)
     else if in_ny
@@ -170,7 +177,7 @@ if show_kz_bg and is_kz_tf
 
 bgcolor(kz_bg_col, title="Kill Zone & Macro Background")
 
-// Label awal sesi Kill Zone di atas chart (opsional)
+// Pelacak Kotak Range High-Low Tiap Kill Zone + Deteksi Sweep High/Low
 bool start_asia = in_asia and (bar_index == 0 or not in_asia[1])
 bool start_ldn  = in_ldn  and (bar_index == 0 or not in_ldn[1])
 bool start_ny   = in_ny   and (bar_index == 0 or not in_ny[1])
@@ -178,17 +185,114 @@ bool start_ldnc = in_ldnc and (bar_index == 0 or not in_ldnc[1])
 bool start_nypm = in_nypm and (bar_index == 0 or not in_nypm[1])
 
 bool in_vis_win = last_bar_index - bar_index <= 1500
-if show_kz_lbl and in_vis_win and is_kz_tf
-    if start_asia
-        label.new(time, high + atr_val * 0.6, "ASIA KZ", xloc=xloc.bar_time, style=label.style_label_down, color=color.new(color.black, 100), textcolor=col_asia, size=font_sz)
-    if start_ldn
-        label.new(time, high + atr_val * 0.6, "LDN KZ",  xloc=xloc.bar_time, style=label.style_label_down, color=color.new(color.black, 100), textcolor=col_ldn,  size=font_sz)
-    if start_ny
-        label.new(time, high + atr_val * 0.6, "NY AM",   xloc=xloc.bar_time, style=label.style_label_down, color=color.new(color.black, 100), textcolor=col_ny,   size=font_sz)
-    if start_ldnc
-        label.new(time, high + atr_val * 0.6, "LDN CLS", xloc=xloc.bar_time, style=label.style_label_down, color=color.new(color.black, 100), textcolor=col_ldnc, size=font_sz)
-    if start_nypm
-        label.new(time, high + atr_val * 0.6, "NY PM",   xloc=xloc.bar_time, style=label.style_label_down, color=color.new(color.black, 100), textcolor=col_nypm, size=font_sz)
+
+type KzBoxItem
+    int    slot
+    string name
+    string sh_tag
+    color  col
+    int    t_start
+    int    t_end
+    float  hi
+    int    hi_t
+    float  lo
+    int    lo_t
+    bool   ended
+    bool   h_sw
+    int    h_sw_t
+    bool   l_sw
+    int    l_sw_t
+    box    bx
+    label  lb
+    line   ln_h
+    line   ln_l
+    label  lb_h
+    label  lb_l
+
+var array<KzBoxItem> kz_hist   = array.new<KzBoxItem>()
+var array<int>       kz_act_id = array.new<int>(5, -1)
+
+f_del_kz_hl_vis(KzBoxItem kz) =>
+    if not na(kz.ln_h)
+        line.delete(kz.ln_h)
+        kz.ln_h := na
+    if not na(kz.ln_l)
+        line.delete(kz.ln_l)
+        kz.ln_l := na
+    if not na(kz.lb_h)
+        label.delete(kz.lb_h)
+        kz.lb_h := na
+    if not na(kz.lb_l)
+        label.delete(kz.lb_l)
+        kz.lb_l := na
+    true
+
+f_del_kz_vis(KzBoxItem kz) =>
+    if not na(kz.bx)
+        box.delete(kz.bx)
+        kz.bx := na
+    if not na(kz.lb)
+        label.delete(kz.lb)
+        kz.lb := na
+    f_del_kz_hl_vis(kz)
+    true
+
+f_kz_trim_hist() =>
+    while kz_hist.size() > kz_max_vis
+        KzBoxItem old_kz = kz_hist.shift()
+        f_del_kz_vis(old_kz)
+        for si = 0 to 4
+            int cur_idx = kz_act_id.get(si)
+            if cur_idx == 0
+                kz_act_id.set(si, -1)
+            else if cur_idx > 0
+                kz_act_id.set(si, cur_idx - 1)
+    true
+
+f_step_kz_slot(int slot, bool is_in, bool is_start, string nm, string sh, color col) =>
+    int cur_i = kz_act_id.get(slot)
+    if is_in and is_kz_tf and in_vis_win
+        if is_start or cur_i < 0 or cur_i >= kz_hist.size()
+            if cur_i >= 0 and cur_i < kz_hist.size()
+                KzBoxItem prev_k = kz_hist.get(cur_i)
+                prev_k.ended := true
+            KzBoxItem nk = KzBoxItem.new(slot, nm, sh, col, time, time, high, time, low, time, false, false, -1, false, -1, na, na, na, na, na, na)
+            kz_hist.push(nk)
+            kz_act_id.set(slot, kz_hist.size() - 1)
+            f_kz_trim_hist()
+        else
+            KzBoxItem ck = kz_hist.get(cur_i)
+            ck.t_end := time
+            if high > ck.hi
+                ck.hi   := high
+                ck.hi_t := time
+            if low < ck.lo
+                ck.lo   := low
+                ck.lo_t := time
+    else if cur_i >= 0 and cur_i < kz_hist.size()
+        KzBoxItem ck = kz_hist.get(cur_i)
+        ck.ended := true
+        kz_act_id.set(slot, -1)
+    true
+
+if barstate.isconfirmed or barstate.islast
+    if is_kz_tf and in_vis_win
+        f_step_kz_slot(0, in_asia, start_asia, "ASIA KZ", "Asia",    col_asia)
+        f_step_kz_slot(1, in_ldn,  start_ldn,  "LDN KZ",  "LDN",     col_ldn)
+        f_step_kz_slot(2, in_ny,   start_ny,   "NY AM",   "NY",      col_ny)
+        f_step_kz_slot(3, in_ldnc, start_ldnc, "LDN CLS", "LDN CLS", col_ldnc)
+        f_step_kz_slot(4, in_nypm, start_nypm, "NY PM",   "NY PM",   col_nypm)
+
+if barstate.isconfirmed and is_kz_tf and kz_hist.size() > 0
+    for ki = 0 to kz_hist.size() - 1
+        KzBoxItem kz = kz_hist.get(ki)
+        if kz.ended
+            if not kz.h_sw and high > kz.hi
+                kz.h_sw   := true
+                kz.h_sw_t := time
+            if not kz.l_sw and low < kz.lo
+                kz.l_sw   := true
+                kz.l_sw_t := time
 
 // True Day Open (00:00 NY) & Key NY Session Opens (08:20, 08:30, 09:30 NY)
 var float tdo_p  = na
@@ -441,7 +545,7 @@ f_draw_erl(bool show_flag, float price, int x1_t, string lbl_txt, bool is_swept,
         array.push(erl_lbls, lb)
     true
 
-if barstate.islast
+if barstate.islast or barstate.islastconfirmedhistory
     while array.size(erl_lines) > 0
         line.delete(array.pop(erl_lines))
     while array.size(erl_lbls) > 0
@@ -461,16 +565,172 @@ if barstate.islast
     f_draw_erl(show_pw,                        w_pl,      w_start_t, "PWL",     pwl_sw,    col_pw,   line.style_solid,  min_v_gap)
     f_draw_erl(show_pd,                        act_pdh,   act_pdh_t, "PDH",     pdh_sw,    col_pd,   line.style_solid,  min_v_gap)
     f_draw_erl(show_pd,                        act_pdl,   act_pdl_t, "PDL",     pdl_sw,    col_pd,   line.style_solid,  min_v_gap)
-    f_draw_erl(show_asia_hl and is_intraday and not asia_live, asia_h, asia_ht, "Asia H",  asia_h_sw, col_asia, line.style_dashed, min_v_gap)
-    f_draw_erl(show_asia_hl and is_intraday and not asia_live, asia_l, asia_lt, "Asia L",  asia_l_sw, col_asia, line.style_dashed, min_v_gap)
-    f_draw_erl(show_ldn_hl  and is_intraday and not ldn_live,  ldn_h,  ldn_ht,  "LDN H",   ldn_h_sw,  col_ldn,  line.style_dashed, min_v_gap)
-    f_draw_erl(show_ldn_hl  and is_intraday and not ldn_live,  ldn_l,  ldn_lt,  "LDN L",   ldn_l_sw,  col_ldn,  line.style_dashed, min_v_gap)
-    f_draw_erl(show_ny_hl   and is_intraday and not ny_live,   ny_h,   ny_ht,   "NY H",    ny_h_sw,   col_ny,   line.style_dashed, min_v_gap)
-    f_draw_erl(show_ny_hl   and is_intraday and not ny_live,   ny_l,   ny_lt,   "NY L",    ny_l_sw,   col_ny,   line.style_dashed, min_v_gap)
-    f_draw_erl(show_nypm_hl and is_intraday and not nypm_live, nypm_h, nypm_ht, "NY PM H", nypm_h_sw, col_nypm, line.style_dashed, min_v_gap)
-    f_draw_erl(show_nypm_hl and is_intraday and not nypm_live, nypm_l, nypm_lt, "NY PM L", nypm_l_sw, col_nypm, line.style_dashed, min_v_gap)
+    bool htf_sess_erl = show_kz_hl and is_intraday and not is_kz_tf
+    f_draw_erl(htf_sess_erl and show_asia_hl and not asia_live, asia_h, asia_ht, "Asia H",  asia_h_sw, col_asia, line.style_dashed, min_v_gap)
+    f_draw_erl(htf_sess_erl and show_asia_hl and not asia_live, asia_l, asia_lt, "Asia L",  asia_l_sw, col_asia, line.style_dashed, min_v_gap)
+    f_draw_erl(htf_sess_erl and show_ldn_hl  and not ldn_live,  ldn_h,  ldn_ht,  "LDN H",   ldn_h_sw,  col_ldn,  line.style_dashed, min_v_gap)
+    f_draw_erl(htf_sess_erl and show_ldn_hl  and not ldn_live,  ldn_l,  ldn_lt,  "LDN L",   ldn_l_sw,  col_ldn,  line.style_dashed, min_v_gap)
+    f_draw_erl(htf_sess_erl and show_ny_hl   and not ny_live,   ny_h,   ny_ht,   "NY H",    ny_h_sw,   col_ny,   line.style_dashed, min_v_gap)
+    f_draw_erl(htf_sess_erl and show_ny_hl   and not ny_live,   ny_l,   ny_lt,   "NY L",    ny_l_sw,   col_ny,   line.style_dashed, min_v_gap)
+    f_draw_erl(htf_sess_erl and show_nypm_hl and not nypm_live, nypm_h, nypm_ht, "NY PM H", nypm_h_sw, col_nypm, line.style_dashed, min_v_gap)
+    f_draw_erl(htf_sess_erl and show_nypm_hl and not nypm_live, nypm_l, nypm_lt, "NY PM L", nypm_l_sw, col_nypm, line.style_dashed, min_v_gap)
     f_draw_erl(show_prev_rth and is_intraday and not rth_live, rth_h,  rth_ht,  "RTH H",   rth_h_sw,  col_rth,  line.style_solid,  min_v_gap)
     f_draw_erl(show_prev_rth and is_intraday and not rth_live, rth_l,  rth_lt,  "RTH L",   rth_l_sw,  col_rth,  line.style_solid,  min_v_gap)
+
+    // Render Kotak Range High-Low Tiap Kill Zone + Garis H/L & Penanda Sweep
+    if is_kz_tf and kz_hist.size() > 0
+        bool is_ext_swp  = kz_hl_mode == "Extend Sampai Tersapu (Tandai Sweep)"
+        bool is_act_only = kz_hl_mode == "Hanya Aktif (Hapus Jika Tersapu)"
+        for ki = 0 to kz_hist.size() - 1
+            KzBoxItem kz = kz_hist.get(ki)
+            int x1_b = math.max(kz.t_start, first_bar_t)
+            int x2_b = kz.t_end <= x1_b ? (x1_b + bar_ms) : kz.t_end
+
+            // 1. Kotak Range High-Low Kill Zone
+            if show_kz_bg and use_kz_box_mode
+                color bx_bg = color.new(kz.col, 91)
+                color bx_br = color.new(kz.col, 55)
+                if na(kz.bx)
+                    kz.bx := box.new(x1_b, kz.hi, x2_b, kz.lo, xloc=xloc.bar_time, bgcolor=bx_bg, border_color=bx_br, border_width=1, border_style=line.style_solid)
+                else
+                    box.set_lefttop(kz.bx, x1_b, kz.hi)
+                    box.set_rightbottom(kz.bx, x2_b, kz.lo)
+                    box.set_bgcolor(kz.bx, bx_bg)
+                    box.set_border_color(kz.bx, bx_br)
+            else if not na(kz.bx)
+                box.delete(kz.bx)
+                kz.bx := na
+
+            // 2. Label Kill Zone (selalu menempel rapi di atas High kotak KZ)
+            if show_kz_lbl
+                float lb_y = kz.hi + atr_val * 0.15
+                if na(kz.lb)
+                    kz.lb := label.new(x1_b, lb_y, kz.name, xloc=xloc.bar_time, style=label.style_label_down, color=color.new(color.black, 100), textcolor=kz.col, size=font_sz)
+                else
+                    label.set_xy(kz.lb, x1_b, lb_y)
+                    label.set_textcolor(kz.lb, kz.col)
+            else if not na(kz.lb)
+                label.delete(kz.lb)
+                kz.lb := na
+
+            // 3. Garis High & Low Tiap Kill Zone (Show / Hide + Deteksi Sweep)
+            bool slot_hl_ok = kz.slot == 0 ? show_asia_hl : kz.slot == 1 ? show_ldn_hl : kz.slot == 2 ? show_ny_hl : kz.slot == 4 ? show_nypm_hl : true
+            if show_kz_hl and slot_hl_ok
+                bool live_h_sw = kz.ended and not kz.h_sw and high > kz.hi
+                bool live_l_sw = kz.ended and not kz.l_sw and low < kz.lo
+                bool h_swept   = kz.h_sw or live_h_sw
+                bool l_swept   = kz.l_sw or live_l_sw
+                int  h_swt     = kz.h_sw ? kz.h_sw_t : time
+                int  l_swt     = kz.l_sw ? kz.l_sw_t : time
+                bool recent_td = (time - kz.t_end) <= 259200000
+
+                // Garis High
+                bool draw_h = (not is_act_only) or (not h_swept)
+                if draw_h
+                    int    hx1  = math.max(is_ext_swp or is_act_only ? kz.hi_t : x1_b, first_bar_t)
+                    int    hx2  = x2_b
+                    color  hc   = kz.col
+                    string hsty = line.style_dashed
+                    string htxt = ""
+                    if is_ext_swp or is_act_only
+                        if not kz.ended
+                            hx2 := x2_b
+                        else if h_swept
+                            hx2  := math.max(h_swt, hx1)
+                            hc   := color.new(kz.col, 35)
+                            hsty := line.style_dotted
+                            htxt := "✕ " + kz.sh_tag + " H"
+                        else if recent_td
+                            hx2  := time + f_stagger_x(kz.hi, ext_erl_base, min_v_gap) * bar_ms
+                            htxt := kz.sh_tag + " H"
+                        else
+                            hx2  := x2_b
+                            htxt := kz.sh_tag + " H"
+                    else
+                        hx2 := x2_b
+
+                    if na(kz.ln_h)
+                        kz.ln_h := line.new(hx1, kz.hi, hx2, kz.hi, xloc=xloc.bar_time, color=hc, width=1, style=hsty)
+                    else
+                        line.set_xy1(kz.ln_h, hx1, kz.hi)
+                        line.set_xy2(kz.ln_h, hx2, kz.hi)
+                        line.set_color(kz.ln_h, hc)
+                        line.set_style(kz.ln_h, hsty)
+
+                    if htxt != ""
+                        string htt = kz.name + " High: " + str.tostring(kz.hi, format.mintick) + (h_swept ? " (SWEPT ✓)" : " (Aktif)")
+                        if na(kz.lb_h)
+                            kz.lb_h := label.new(hx2, kz.hi, htxt, xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=hc, size=font_sz, tooltip=htt)
+                        else
+                            label.set_xy(kz.lb_h, hx2, kz.hi)
+                            label.set_text(kz.lb_h, htxt)
+                            label.set_textcolor(kz.lb_h, hc)
+                            label.set_tooltip(kz.lb_h, htt)
+                    else if not na(kz.lb_h)
+                        label.delete(kz.lb_h)
+                        kz.lb_h := na
+                else
+                    if not na(kz.ln_h)
+                        line.delete(kz.ln_h)
+                        kz.ln_h := na
+                    if not na(kz.lb_h)
+                        label.delete(kz.lb_h)
+                        kz.lb_h := na
+
+                // Garis Low
+                bool draw_l = (not is_act_only) or (not l_swept)
+                if draw_l
+                    int    lx1  = math.max(is_ext_swp or is_act_only ? kz.lo_t : x1_b, first_bar_t)
+                    int    lx2  = x2_b
+                    color  lc   = kz.col
+                    string lsty = line.style_dashed
+                    string ltxt = ""
+                    if is_ext_swp or is_act_only
+                        if not kz.ended
+                            lx2 := x2_b
+                        else if l_swept
+                            lx2  := math.max(l_swt, lx1)
+                            lc   := color.new(kz.col, 35)
+                            lsty := line.style_dotted
+                            ltxt := "✕ " + kz.sh_tag + " L"
+                        else if recent_td
+                            lx2  := time + f_stagger_x(kz.lo, ext_erl_base, min_v_gap) * bar_ms
+                            ltxt := kz.sh_tag + " L"
+                        else
+                            lx2  := x2_b
+                            ltxt := kz.sh_tag + " L"
+                    else
+                        lx2 := x2_b
+
+                    if na(kz.ln_l)
+                        kz.ln_l := line.new(lx1, kz.lo, lx2, kz.lo, xloc=xloc.bar_time, color=lc, width=1, style=lsty)
+                    else
+                        line.set_xy1(kz.ln_l, lx1, kz.lo)
+                        line.set_xy2(kz.ln_l, lx2, kz.lo)
+                        line.set_color(kz.ln_l, lc)
+                        line.set_style(kz.ln_l, lsty)
+
+                    if ltxt != ""
+                        string ltt = kz.name + " Low: " + str.tostring(kz.lo, format.mintick) + (l_swept ? " (SWEPT ✓)" : " (Aktif)")
+                        if na(kz.lb_l)
+                            kz.lb_l := label.new(lx2, kz.lo, ltxt, xloc=xloc.bar_time, style=label.style_label_left, color=color.new(color.black, 100), textcolor=lc, size=font_sz, tooltip=ltt)
+                        else
+                            label.set_xy(kz.lb_l, lx2, kz.lo)
+                            label.set_text(kz.lb_l, ltxt)
+                            label.set_textcolor(kz.lb_l, lc)
+                            label.set_tooltip(kz.lb_l, ltt)
+                    else if not na(kz.lb_l)
+                        label.delete(kz.lb_l)
+                        kz.lb_l := na
+                else
+                    if not na(kz.ln_l)
+                        line.delete(kz.ln_l)
+                        kz.ln_l := na
+                    if not na(kz.lb_l)
+                        label.delete(kz.lb_l)
+                        kz.lb_l := na
+            else
+                f_del_kz_hl_vis(kz)
 
 // ============================================================================
 // 7. PANEL FUNDED COMPASS v4 (TOP RIGHT, 2x8 BARIS)
@@ -486,7 +746,7 @@ tbl_pos = switch tbl_pos_in
 
 var table comp_tbl = table.new(tbl_pos, 2, 8, bgcolor=col_bg, border_color=col_brd, border_width=1, frame_color=col_brd, frame_width=1)
 
-if barstate.islast
+if barstate.islast or barstate.islastconfirmedhistory
     table.clear(comp_tbl, 0, 0, 1, 7)
     table.set_frame_width(comp_tbl, show_panel ? 1 : 0)
     table.set_border_width(comp_tbl, show_panel ? 1 : 0)
