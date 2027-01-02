@@ -28,6 +28,7 @@ COMPONENT_SPECS: tuple[tuple[str, Path, str, str], ...] = (
     ("trigger_mtf", Path("core/mtf_trigger.pine"), "indicators/02_trigger_mtf_{pair}.pine", "2B.Trigger-MTF"),
     ("trigger_mtf_v11", Path("core/mtf_trigger_v11.pine"), "indicators/02_trigger_mtf_{pair}_v11.pine", "2B.Trigger-MTF-v1.1"),
     ("ict_map_mtf_v10", Path("core/ict_map_mtf_v10.pine"), "maps/01_ict_map_mtf_{pair}_v10.pine", "2C.ICT-Map-MTF-v1.0"),
+    ("ob_vp_map_v10", Path("core/ob_vp_map_v10.pine"), "maps/02_ob_vp_map_{pair}_v10.pine", "2D.OB-VP-Map-v1.0"),
     ("backtest_single", Path("core/backtest_lite.pine"), "strategies/01_backtest_single_{pair}.pine", "3A.Backtest-Single"),
     ("backtest_mtf", Path("core/mtf_backtest.pine"), "strategies/02_backtest_mtf_{pair}.pine", "3B.Backtest-MTF"),
 )
@@ -56,6 +57,21 @@ ICT_MAP_MTF_V10_PAIR_META: dict[str, tuple[str, str]] = {
     "xauusd": ("XAU.Map10", "[XAU] ICT Map Annotator v1.0: MTF + H1/H4 CE + SMT + QBox"),
     "nasdaq": ("NQ.Map10", "[NQ] ICT Map Annotator v1.0: MTF + H1/H4 CE + SMT + QBox"),
 }
+
+OB_VP_MAP_V10_PAIR_META: dict[str, tuple[str, str]] = {
+    "xauusd": ("XAU.OBVP", "[XAU] ICT OB & Volume Profile Map v1.0"),
+    "nasdaq": ("NQ.OBVP", "[NQ] ICT OB & Volume Profile Map v1.0"),
+}
+
+OB_VP_MAP_TRIGGER_KEYS: tuple[str, ...] = (
+    "use_smooth_atr",
+    "disp_atr_mult",
+    "min_fvg_atr",
+    "sess_asia",
+    "sess_ldn",
+    "sess_ny",
+    "sess_nypm",
+)
 
 GATEKEEPER_ONLY_KEYS: tuple[str, ...] = (
     "gate_mode",
@@ -192,6 +208,23 @@ def build_ict_map_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]:
     for exec_key in ENTRY_EXEC_ONLY_KEYS:
         map_preset.pop(exec_key, None)
     return map_preset
+
+
+def build_ob_vp_map_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]:
+    """Derive `ob_vp_map_v10` pure OB + VP map preset values (8 keys from `preset['trigger']`)."""
+    trig = preset["trigger"]
+    ob_preset: dict[str, Any] = {key: trig[key] for key in OB_VP_MAP_TRIGGER_KEYS}
+    if pair in OB_VP_MAP_V10_PAIR_META:
+        short_title, full_title = OB_VP_MAP_V10_PAIR_META[pair]
+    else:
+        tag = str(preset.get("pair", pair)).upper()
+        short_title = f"{tag[:4]}.OBVP"
+        full_title = f"[{tag}] ICT OB & Volume Profile Map v1.0"
+    ob_preset["indicator_decl"] = (
+        f'indicator("{full_title}", shorttitle="{short_title}", overlay=true, '
+        "max_lines_count=500, max_labels_count=500, max_boxes_count=500, calc_bars_count=0)"
+    )
+    return ob_preset
 
 
 def build_backtest_preset(
@@ -450,6 +483,8 @@ def build_pair(repo_root: Path, pair: str, components: set[str] | None = None) -
             preset_section = build_mtf_trigger_v11_preset(preset, pair)
         elif section_key == "ict_map_mtf_v10":
             preset_section = build_ict_map_preset(preset, pair)
+        elif section_key == "ob_vp_map_v10":
+            preset_section = build_ob_vp_map_preset(preset, pair)
         elif section_key == "compass_v4":
             preset_section = build_compass_v4_preset(preset, pair)
         elif section_key == "trigger_single":

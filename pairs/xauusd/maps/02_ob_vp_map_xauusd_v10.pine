@@ -1,0 +1,1345 @@
+//@version=6
+// AUTO-GENERATED PAIR BUNDLE: XAUUSD (2D.OB-VP-Map-v1.0)
+// Source: core/ob_vp_map_v10.pine + pairs/xauusd/preset.yaml — DO NOT EDIT MANUALLY
+// Rebuild: python3 scripts/build_pairs.py --pairs xauusd
+indicator("[XAU] ICT OB & Volume Profile Map v1.0", shorttitle="XAU.OBVP", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=500, calc_bars_count=0)
+
+// ============================================================================
+// 1. INPUT PENGATURAN (PURE ICT ORDER BLOCK & VOLUME PROFILE MAP — ZERO ENTRY/SL/TP)
+// ============================================================================
+grp_quick = "0. Kontrol Cepat (Show / Hide 1-Klik)"
+show_ob       = input.bool(true, "Tampilkan Order Block (Show / Hide)", group=grp_quick)
+show_bb       = input.bool(true, "Tampilkan Breaker Block (Show / Hide)", group=grp_quick)
+show_ob_vp    = input.bool(true, "Tampilkan Volume Profile di Dalam OB + OB-POC (Show / Hide)", group=grp_quick)
+show_macro_vp = input.bool(true, "Tampilkan Macro / Session Volume Profile (Show / Hide)", group=grp_quick)
+show_panel    = input.bool(true, "Tampilkan Panel Konteks OB + VP (Show / Hide)", group=grp_quick)
+
+grp_ob = "1. Order Block & Breaker Block (Strict ICT)"
+ob_criteria       = input.string("Strict ICT (Disp + FVG + BOS)", "Kriteria Validasi OB", options=["Strict ICT (Disp + FVG + BOS)", "Displacement + FVG Saja", "BOS + Displacement Saja"], group=grp_ob)
+ob_zone_mode      = input.string("Full Candle (High-Low)", "Batas Zona OB", options=["Full Candle (High-Low)", "Body Only (Open-Close)", "Consecutive Series (ICT)"], group=grp_ob)
+ob_mit_mode       = input.string("50% Mean Threshold (MT)", "Trigger Mitigasi OB", options=["50% Mean Threshold (MT)", "Wick Touch (Tepi OB)", "Close di Dalam OB", "Hanya Close Tembus"], group=grp_ob)
+ob_view_mode      = input.string("Aktif Terdekat Saja (Bersih)", "Mode Tampilan OB", options=["Aktif Terdekat Saja (Bersih)", "Semua Aktif", "Riwayat (Termasuk Mitigasi)"], group=grp_ob)
+ob_dir_filter     = input.string("Both (2 Arah)", "Filter Arah OB / BB", options=["Both (2 Arah)", "Bullish (+OB / +BB) Saja", "Bearish (-OB / -BB) Saja"], group=grp_ob)
+max_ob_side       = input.int(3, "Maks OB Aktif Terdekat per Arah (Mode Bersih)", minval=1, maxval=5, group=grp_ob)
+max_bb_side       = input.int(1, "Maks Breaker Block Aktif per Arah", minval=0, maxval=3, group=grp_ob)
+ob_sw_len         = input.int(3, "Panjang Pivot Swing BOS/Sweep (Bar)", minval=2, maxval=10, group=grp_ob)
+max_ob_lookback   = input.int(6, "Maks Mundur Cari Candle OB (Bar)", minval=2, maxval=12, group=grp_ob)
+use_smooth_atr    = input.bool(false, "Smooth ATR Anti-09:30 NY (max(ATR14, 0.8*ATR50))", group=grp_ob)
+disp_atr_mult     = input.float(0.65, "Kekuatan Body Displacement (x ATR)", minval=0.2, maxval=2.5, step=0.05, group=grp_ob)
+min_fvg_atr       = input.float(0.15, "Ukuran Min FVG / Imbalance (x ATR)", minval=0.0, maxval=1.0, step=0.05, group=grp_ob)
+min_ob_rvol       = input.float(0.0, "Filter Min Relatif Volume OB (x SMA20, 0=Off)", minval=0.0, maxval=3.0, step=0.1, group=grp_ob)
+show_ob_mt        = input.bool(true, "Garis Tipis 50% Mean Threshold (MT) pada OB", group=grp_ob)
+show_ob_swp_badge = input.bool(true, "Tampilkan Badge Sweep (★) jika OB Sapu Likuiditas", group=grp_ob)
+bb_fast_fail_bars = input.int(4, "Batas Candle Gagal Cepat Breaker (Auto-Hapus)", minval=1, maxval=12, group=grp_ob)
+
+grp_mtf = "2. Multi-Timeframe OB (Chart TF + HTF Isolasi)"
+en_chart_ob = input.bool(true, "Aktifkan Deteksi OB di Timeframe Chart Saat Ini", group=grp_mtf)
+htf_ob_mode = input.string("Auto (1 Tier HTF — Bersih)", "Mode HTF Order Block", options=["Auto (1 Tier HTF — Bersih)", "Custom (Pilih M15 / H1 / H4)", "Chart TF Saja (Off)"], group=grp_mtf)
+en_htf_m15  = input.bool(false, "Custom HTF: Aktifkan OB M15 (Chart < M15)", group=grp_mtf)
+en_htf_h1   = input.bool(true, "Custom HTF: Aktifkan OB H1 (Chart < H1)", group=grp_mtf)
+en_htf_h4   = input.bool(true, "Custom HTF: Aktifkan OB H4 (Chart < H4)", group=grp_mtf)
+
+grp_obvp = "3. OB-Internal Volume Profile & OB-POC"
+ltf_vp_tf_in    = input.string("Auto", "Timeframe Intrabar Volume (LTF Feed)", options=["Auto", "1", "3", "5", "15"], group=grp_obvp)
+ob_vp_bins      = input.int(10, "Jumlah Baris Histogram per OB (Bins)", minval=6, maxval=12, group=grp_obvp)
+ob_vp_mode      = input.string("Origin + Retest OB", "Cakupan Volume di Dalam OB", options=["Origin + Retest OB", "Origin OB Saja"], group=grp_obvp)
+ob_vp_width_pct = input.int(35, "Lebar Maks Histogram OB (% Lebar Kotak OB)", minval=15, maxval=60, step=5, group=grp_obvp)
+show_ob_poc     = input.bool(true, "Tampilkan Garis OB-POC (Level Volume Tertinggi OB)", group=grp_obvp)
+show_ob_delta_txt = input.bool(true, "Tampilkan % Buy/Sell & Delta di Label OB", group=grp_obvp)
+
+grp_mvp = "4. Macro / Session Volume Profile (VAH / POC / VAL / pPOC)"
+vp_scope         = input.string("Daily (00:00 NY)", "Cakupan Macro Volume Profile", options=["Daily (00:00 NY)", "Session Aktif (Asia / LDN / NY)", "Rolling N Bar", "Weekly"], group=grp_mvp)
+vp_lookback      = input.int(200, "Jumlah Bar (Mode Rolling N Bar)", minval=50, maxval=600, step=25, group=grp_mvp)
+vp_rows          = input.int(28, "Resolusi Baris Macro VP (Rows)", minval=16, maxval=40, step=2, group=grp_mvp)
+vp_va_pct        = input.float(70.0, "Persentase Value Area (%)", minval=50.0, maxval=90.0, step=5.0, group=grp_mvp)
+vp_width_bars    = input.int(24, "Lebar Maks Histogram Macro VP (Bar)", minval=10, maxval=45, step=2, group=grp_mvp)
+vp_offset_bars   = input.int(34, "Jarak Histogram Macro VP ke Kanan (Bar)", minval=12, maxval=80, step=2, group=grp_mvp)
+show_vp_va_lines = input.bool(true, "Tampilkan Garis VAH / POC / VAL", group=grp_mvp)
+show_vp_ppoc     = input.bool(true, "Tampilkan Previous / Naked POC (pPOC)", group=grp_mvp)
+max_naked_ppoc   = input.int(3, "Maks Naked pPOC Aktif", minval=0, maxval=5, group=grp_mvp)
+show_vp_lvn      = input.bool(false, "Tampilkan Zona LVN (Low Volume Node)", group=grp_mvp)
+sess_asia        = input.session("2000-0000", "Jam Asia (NY)", group=grp_mvp)
+sess_ldn         = input.session("0200-0500", "Jam London (NY)", group=grp_mvp)
+sess_ny          = input.session("0700-1000", "Jam NY AM (NY)", group=grp_mvp)
+sess_nypm        = input.session("1330-1600", "Jam NY PM (NY)", group=grp_mvp)
+
+grp_vis = "5. Tampilan Panel & Riwayat"
+max_bars_hist  = input.int(1500, "Batas Riwayat Kalkulasi (Bar, 0 = Semua)", minval=0, maxval=10000, group=grp_vis)
+min_annot_bars = input.int(500, "Batas Bar Anotasi ke Belakang", minval=50, maxval=3000, step=50, group=grp_vis)
+tbl_pos_in     = input.string("Bottom Left", "Posisi Panel Konteks", options=["Bottom Left", "Top Left", "Bottom Right", "Top Right"], group=grp_vis)
+font_sz        = input.int(9, "Ukuran Font", minval=7, maxval=14, group=grp_vis)
+compact_lbl    = input.bool(false, "Mode Label Ringkas (Detail Penuh di Tooltip)", group=grp_vis)
+
+grp_col = "6. Warna Anotasi (Dual-Theme Light/Dark)"
+col_ob_b    = input.color(#00796b, "Order Block Bullish (+OB)", group=grp_col)
+col_ob_s    = input.color(#c62828, "Order Block Bearish (-OB)", group=grp_col)
+col_bb_b    = input.color(#1565c0, "Breaker Block Bullish (+BB)", group=grp_col)
+col_bb_s    = input.color(#ad1457, "Breaker Block Bearish (-BB)", group=grp_col)
+col_poc     = input.color(#d97706, "Garis POC / OB-POC", group=grp_col)
+col_va      = input.color(#5e35b1, "Garis VAH / VAL", group=grp_col)
+col_ppoc    = input.color(#f57c00, "Previous / Naked POC (pPOC)", group=grp_col)
+col_vp_buy  = input.color(#00897b, "Histogram Volume Buy", group=grp_col)
+col_vp_sell = input.color(#e53935, "Histogram Volume Sell", group=grp_col)
+col_lvn     = input.color(#78909c, "Zona LVN", group=grp_col)
+col_neut    = input.color(#606570, "Netral / Mitigated / Off", group=grp_col)
+col_bg      = input.color(color.new(#131722, 12), "Panel: Background", group=grp_col)
+col_hdr     = input.color(color.new(#1e222d, 5), "Panel: Header", group=grp_col)
+col_brd     = input.color(color.new(#363a45, 30), "Panel: Border", group=grp_col)
+
+// ============================================================================
+// 2. KONSTANTA, UTILITAS & SERIES UNCONDITIONAL
+// ============================================================================
+var int first_bar_t = time
+
+cur_tf_sec = timeframe.in_seconds()
+bar_ms     = math.max(cur_tf_sec * 1000, 60000)
+b_ok       = barstate.isconfirmed
+dist_end   = last_bar_index - bar_index
+eff_hist   = max_bars_hist == 0 ? 0 : math.max(max_bars_hist, min_annot_bars)
+in_calc_win  = eff_hist == 0 or dist_end <= eff_hist + 60
+in_annot_win = dist_end <= min_annot_bars
+
+atr_14    = nz(ta.atr(14), syminfo.mintick * 10)
+atr_50    = nz(ta.atr(50), atr_14)
+atr_eff   = use_smooth_atr ? math.max(atr_14, atr_50 * 0.8) : atr_14
+vol_sma20 = nz(ta.sma(volume, 20), 0.0)
+sw_ph     = ta.pivothigh(high, ob_sw_len, ob_sw_len)
+sw_pl     = ta.pivotlow(low, ob_sw_len, ob_sw_len)
+
+is_new_m15  = timeframe.change("15")
+is_new_h1   = timeframe.change("60")
+is_new_h4   = timeframe.change("240")
+is_new_week = timeframe.change("W")
+
+ny_day_key  = year(time, "America/New_York") * 10000 + month(time, "America/New_York") * 100 + dayofmonth(time, "America/New_York")
+ny_dow      = dayofweek(time, "America/New_York")
+in_asia     = not na(time(timeframe.period, sess_asia, "America/New_York"))
+in_ldn      = not na(time(timeframe.period, sess_ldn,  "America/New_York"))
+in_ny       = not na(time(timeframe.period, sess_ny,   "America/New_York"))
+in_nypm     = not na(time(timeframe.period, sess_nypm, "America/New_York"))
+int cur_sess_id = in_asia ? 1 : in_ldn ? 2 : in_ny ? 3 : in_nypm ? 4 : 0
+
+string ltf_vp_tf = ltf_vp_tf_in == "Auto" ? (cur_tf_sec >= 14400 ? "15" : cur_tf_sec >= 3600 ? "5" : "1") : ltf_vp_tf_in
+ltf_vp_sec       = timeframe.in_seconds(ltf_vp_tf)
+need_ltf_vp      = cur_tf_sec > ltf_vp_sec
+[ltf_o, ltf_h, ltf_l, ltf_c, ltf_v] = request.security_lower_tf(syminfo.tickerid, ltf_vp_tf, [open, high, low, close, volume], ignore_invalid_timeframe=true)
+has_ltf_bar = need_ltf_vp and not na(ltf_v) and ltf_v.size() > 0
+
+f_cn(color c, int tr) =>
+    color.new(c, tr)
+
+f_px(float p) =>
+    na(p) ? "—" : str.tostring(p, format.mintick)
+
+f_vol_s(float v) =>
+    v >= 1000000.0 ? str.tostring(v / 1000000.0, "0.0") + "M" : v >= 1000.0 ? str.tostring(v / 1000.0, "0.0") + "K" : str.tostring(v, "0")
+
+f_tf_tag_from_sec(int sec) =>
+    sec >= 86400 ? "D" : sec >= 3600 ? str.tostring(int(sec / 3600)) + "H" : sec >= 60 ? str.tostring(int(sec / 60)) + "m" : str.tostring(sec) + "s"
+
+f_ob_tf_label(int sec) =>
+    sec >= 86400 ? "D" : sec >= 3600 ? "H" + str.tostring(int(sec / 3600)) : sec >= 60 ? "M" + str.tostring(int(sec / 60)) : "S" + str.tostring(sec)
+
+cur_tf_lbl = f_tf_tag_from_sec(cur_tf_sec)
+cur_ob_lbl = f_ob_tf_label(cur_tf_sec)
+
+// ============================================================================
+// 3. STRUKTUR DATA (UDT) & HELPER ENGINE
+// ============================================================================
+type BarSnap
+    int          t
+    float        o
+    float        h
+    float        l
+    float        c
+    float        v
+    array<float> lo
+    array<float> lh
+    array<float> ll
+    array<float> lc
+    array<float> lv
+
+type ObZone
+    int          id
+    string       tf_tag
+    int          tf_sec
+    bool         is_bull
+    float        top
+    float        bot
+    float        mt
+    int          t_start
+    int          start_bar
+    int          confirm_bar
+    int          end_bar
+    int          state
+    bool         has_sweep
+    float        rvol
+    bool         touched
+    int          bb_bars
+    bool         orig_ltf
+    bool         ret_ltf
+    float        poc
+    float        buy_vol
+    float        sell_vol
+    array<float> b_bins
+    array<float> s_bins
+    box          bx
+    line         ln_mt
+    line         ln_poc
+    label        lb
+    array<box>   vp_bxs
+
+type NakedPoc
+    float price
+    int   start_bar
+    bool  mitigated
+
+f_del_ob_vis(ObZone ob) =>
+    if not na(ob.bx)
+        box.delete(ob.bx)
+        ob.bx := na
+    if not na(ob.ln_mt)
+        line.delete(ob.ln_mt)
+        ob.ln_mt := na
+    if not na(ob.ln_poc)
+        line.delete(ob.ln_poc)
+        ob.ln_poc := na
+    if not na(ob.lb)
+        label.delete(ob.lb)
+        ob.lb := na
+    while ob.vp_bxs.size() > 0
+        box.delete(ob.vp_bxs.pop())
+    true
+
+f_del_ob_vp_only(ObZone ob) =>
+    while ob.vp_bxs.size() > 0
+        box.delete(ob.vp_bxs.pop())
+    true
+
+f_distrib_candle_bins(float z_bot, float z_top, int n_bins, float co, float ch, float cl, float cc, float cv, bool use_clv, array<float> b_bins, array<float> s_bins) =>
+    float span = z_top - z_bot
+    if span > 0 and n_bins > 0 and cv > 0 and not na(ch) and not na(cl)
+        float ov_l = math.max(cl, z_bot)
+        float ov_h = math.min(ch, z_top)
+        if ov_h >= ov_l
+            float c_rng = ch - cl
+            float z_frac = c_rng > 0 ? (ov_h - ov_l) / c_rng : 1.0
+            float eff_v = cv * z_frac
+            float b_frac = use_clv ? (c_rng > 0 ? math.max(0.0, math.min(1.0, (cc - cl) / c_rng)) : (cc >= co ? 1.0 : 0.0)) : (cc > co ? 1.0 : cc < co ? 0.0 : 0.5)
+            float bv = eff_v * b_frac
+            float sv = eff_v - bv
+            float step = span / n_bins
+            int i_lo = math.max(0, math.min(n_bins - 1, int(math.floor((ov_l - z_bot) / step))))
+            int i_hi = math.max(0, math.min(n_bins - 1, int(math.floor((ov_h - z_bot) / step))))
+            if ov_h == ov_l or i_lo == i_hi
+                b_bins.set(i_lo, b_bins.get(i_lo) + bv)
+                s_bins.set(i_lo, s_bins.get(i_lo) + sv)
+            else
+                float ov_span = ov_h - ov_l
+                for bi = i_lo to i_hi
+                    float b_bot = z_bot + bi * step
+                    float b_top = bi == n_bins - 1 ? z_top : z_bot + (bi + 1) * step
+                    float bin_ov = math.max(0.0, math.min(ov_h, b_top) - math.max(ov_l, b_bot))
+                    if bin_ov > 0
+                        float w = bin_ov / ov_span
+                        b_bins.set(bi, b_bins.get(bi) + bv * w)
+                        s_bins.set(bi, s_bins.get(bi) + sv * w)
+    true
+
+f_recalc_ob_vp_stats(ObZone ob) =>
+    int n_bins = ob.b_bins.size()
+    float b_tot = 0.0
+    float s_tot = 0.0
+    float max_v = -1.0
+    int max_i = 0
+    if n_bins > 0
+        for i = 0 to n_bins - 1
+            float bv = ob.b_bins.get(i)
+            float sv = ob.s_bins.get(i)
+            float tv = bv + sv
+            b_tot += bv
+            s_tot += sv
+            if tv > max_v
+                max_v := tv
+                max_i := i
+    ob.buy_vol := b_tot
+    ob.sell_vol := s_tot
+    if (b_tot + s_tot) > 0 and n_bins > 0 and ob.top > ob.bot
+        float step = (ob.top - ob.bot) / n_bins
+        ob.poc := ob.bot + (max_i + 0.5) * step
+    else
+        ob.poc := ob.mt
+    true
+
+f_bin_bar_into_ob(ObZone ob, bool is_orig, float bo, float bh, float bl, float bc, float bv, array<float> lo, array<float> lh, array<float> ll, array<float> lc, array<float> lv) =>
+    int n_bins = ob.b_bins.size()
+    if n_bins > 0 and ob.top > ob.bot
+        bool used_ltf = not na(lv) and lv.size() > 0
+        if used_ltf
+            if is_orig
+                ob.orig_ltf := true
+            else
+                ob.ret_ltf := true
+            for j = 0 to lv.size() - 1
+                f_distrib_candle_bins(ob.bot, ob.top, n_bins, lo.get(j), lh.get(j), ll.get(j), lc.get(j), nz(lv.get(j), 0.0), false, ob.b_bins, ob.s_bins)
+        else
+            f_distrib_candle_bins(ob.bot, ob.top, n_bins, bo, bh, bl, bc, nz(bv, 0.0), true, ob.b_bins, ob.s_bins)
+        f_recalc_ob_vp_stats(ob)
+    true
+
+f_calc_vp(array<float> o_arr, array<float> h_arr, array<float> l_arr, array<float> c_arr, array<float> v_arr, int rows, float va_pct) =>
+    float vp_poc = na
+    float vp_vah = na
+    float vp_val = na
+    float vp_lo  = na
+    float vp_hi  = na
+    array<float> b_rows = array.new<float>(rows, 0.0)
+    array<float> s_rows = array.new<float>(rows, 0.0)
+    int n = v_arr.size()
+    if n > 0
+        vp_lo := l_arr.min()
+        vp_hi := h_arr.max()
+        if not na(vp_lo) and not na(vp_hi) and vp_hi > vp_lo
+            for i = 0 to n - 1
+                f_distrib_candle_bins(vp_lo, vp_hi, rows, o_arr.get(i), h_arr.get(i), l_arr.get(i), c_arr.get(i), nz(v_arr.get(i), 0.0), true, b_rows, s_rows)
+            float tot_v = 0.0
+            float max_v = -1.0
+            int poc_idx = 0
+            for r = 0 to rows - 1
+                float rv = b_rows.get(r) + s_rows.get(r)
+                tot_v += rv
+                if rv > max_v
+                    max_v := rv
+                    poc_idx := r
+            float step = (vp_hi - vp_lo) / rows
+            vp_poc := vp_lo + (poc_idx + 0.5) * step
+            if tot_v > 0
+                float target = tot_v * (va_pct / 100.0)
+                float va_v = b_rows.get(poc_idx) + s_rows.get(poc_idx)
+                int lo_i = poc_idx
+                int hi_i = poc_idx
+                while va_v < target and (lo_i > 0 or hi_i < rows - 1)
+                    float u1 = hi_i + 1 < rows ? b_rows.get(hi_i + 1) + s_rows.get(hi_i + 1) : -1.0
+                    float u2 = hi_i + 2 < rows ? b_rows.get(hi_i + 2) + s_rows.get(hi_i + 2) : 0.0
+                    float d1 = lo_i - 1 >= 0 ? b_rows.get(lo_i - 1) + s_rows.get(lo_i - 1) : -1.0
+                    float d2 = lo_i - 2 >= 0 ? b_rows.get(lo_i - 2) + s_rows.get(lo_i - 2) : 0.0
+                    float up_sum = u1 >= 0 ? u1 + u2 : -1.0
+                    float dn_sum = d1 >= 0 ? d1 + d2 : -1.0
+                    if up_sum >= dn_sum and u1 >= 0
+                        hi_i += 1
+                        va_v += u1
+                        if va_v < target and hi_i + 1 < rows and u2 > 0
+                            hi_i += 1
+                            va_v += u2
+                    else if d1 >= 0
+                        lo_i -= 1
+                        va_v += d1
+                        if va_v < target and lo_i - 1 >= 0 and d2 > 0
+                            lo_i -= 1
+                            va_v += d2
+                    else
+                        break
+                vp_vah := vp_lo + (hi_i + 1) * step
+                vp_val := vp_lo + lo_i * step
+            else
+                vp_vah := vp_hi
+                vp_val := vp_lo
+        else if not na(vp_lo)
+            vp_poc := vp_lo
+            vp_vah := vp_lo
+            vp_val := vp_lo
+    [vp_poc, vp_vah, vp_val, vp_lo, vp_hi, b_rows, s_rows]
+
+f_htf_ob_step(int sw_l, float disp_m, float fvg_m, bool sm_atr, string crit_m, string zone_m, int max_lb, float min_rv) =>
+    float h_a14  = nz(ta.atr(14)[1], syminfo.mintick * 10)
+    float h_a50  = nz(ta.atr(50)[1], h_a14)
+    float h_atr  = sm_atr ? math.max(h_a14, h_a50 * 0.8) : h_a14
+    float h_vsma = nz(ta.sma(volume, 20)[1], 0.0)
+    float ph1    = ta.pivothigh(high, sw_l, sw_l)[1]
+    float pl1    = ta.pivotlow(low, sw_l, sw_l)[1]
+
+    var float last_h   = na
+    var float prev_h   = na
+    var int   h_brk_bi = -1
+    var float last_l   = na
+    var float prev_l   = na
+    var int   l_brk_bi = -1
+
+    if not na(ph1)
+        prev_h   := last_h
+        last_h   := ph1
+        h_brk_bi := -1
+    if not na(pl1)
+        prev_l   := last_l
+        last_l   := pl1
+        l_brk_bi := -1
+
+    if not na(last_h) and h_brk_bi == -1 and bar_index >= 2 and close[1] > last_h
+        h_brk_bi := bar_index
+    if not na(last_l) and l_brk_bi == -1 and bar_index >= 2 and close[1] < last_l
+        l_brk_bi := bar_index
+
+    int   b_t     = na
+    int   b_t_end = na
+    float b_top   = na
+    float b_bot   = na
+    bool  b_swp   = false
+    float b_rv    = na
+
+    int   s_t     = na
+    int   s_t_end = na
+    float s_top   = na
+    float s_bot   = na
+    bool  s_swp   = false
+    float s_rv    = na
+
+    if bar_index >= max_lb + 4
+        float body2 = math.abs(close[2] - open[2])
+        bool b_fvg  = low[1] > high[3] and (low[1] - high[3]) >= h_atr * fvg_m
+        bool b_disp = close[2] > open[2] and body2 >= h_atr * disp_m
+        bool b_bos  = not na(last_h) and (close[1] > last_h or close[2] > last_h) and (h_brk_bi == -1 or h_brk_bi >= bar_index - 1)
+        bool bull_ok = crit_m == "Strict ICT (Disp + FVG + BOS)" ? (b_disp and b_fvg and b_bos) : crit_m == "Displacement + FVG Saja" ? (b_disp and b_fvg) : (b_disp and b_bos)
+        if bull_ok
+            int ks = -1
+            for k = 3 to max_lb + 1
+                if close[k] < open[k]
+                    ks := k
+                    break
+            if ks != -1
+                int ke = ks
+                if zone_m == "Consecutive Series (ICT)"
+                    for j = 1 to 3
+                        if bar_index >= ks + j and close[ks + j] < open[ks + j]
+                            ke := ks + j
+                        else
+                            break
+                float z_top = zone_m == "Body Only (Open-Close)" ? math.max(open[ks], close[ks]) : high[ks]
+                float z_bot = zone_m == "Body Only (Open-Close)" ? math.min(open[ks], close[ks]) : low[ks]
+                if zone_m == "Consecutive Series (ICT)"
+                    for m = ks to ke
+                        z_top := math.max(z_top, high[m])
+                        z_bot := math.min(z_bot, low[m])
+                float rv = h_vsma > 0 ? nz(volume[ks], 0.0) / h_vsma : 1.0
+                if z_top > z_bot and (min_rv <= 0 or rv >= min_rv)
+                    bool swp = false
+                    int m_lo = math.max(2, ks - 1)
+                    for m = m_lo to ke
+                        if (not na(last_l) and low[m] < last_l and (close[m] > last_l or close[1] > last_l)) or (not na(prev_l) and low[m] < prev_l and (close[m] > prev_l or close[1] > prev_l))
+                            swp := true
+                    b_t     := time[ke]
+                    b_t_end := time[ks]
+                    b_top   := z_top
+                    b_bot   := z_bot
+                    b_swp   := swp
+                    b_rv    := rv
+
+        bool s_fvg  = high[1] < low[3] and (low[3] - high[1]) >= h_atr * fvg_m
+        bool s_disp = close[2] < open[2] and body2 >= h_atr * disp_m
+        bool s_bos  = not na(last_l) and (close[1] < last_l or close[2] < last_l) and (l_brk_bi == -1 or l_brk_bi >= bar_index - 1)
+        bool bear_ok = crit_m == "Strict ICT (Disp + FVG + BOS)" ? (s_disp and s_fvg and s_bos) : crit_m == "Displacement + FVG Saja" ? (s_disp and s_fvg) : (s_disp and s_bos)
+        if bear_ok
+            int ks = -1
+            for k = 3 to max_lb + 1
+                if close[k] > open[k]
+                    ks := k
+                    break
+            if ks != -1
+                int ke = ks
+                if zone_m == "Consecutive Series (ICT)"
+                    for j = 1 to 3
+                        if bar_index >= ks + j and close[ks + j] > open[ks + j]
+                            ke := ks + j
+                        else
+                            break
+                float z_top = zone_m == "Body Only (Open-Close)" ? math.max(open[ks], close[ks]) : high[ks]
+                float z_bot = zone_m == "Body Only (Open-Close)" ? math.min(open[ks], close[ks]) : low[ks]
+                if zone_m == "Consecutive Series (ICT)"
+                    for m = ks to ke
+                        z_top := math.max(z_top, high[m])
+                        z_bot := math.min(z_bot, low[m])
+                float rv = h_vsma > 0 ? nz(volume[ks], 0.0) / h_vsma : 1.0
+                if z_top > z_bot and (min_rv <= 0 or rv >= min_rv)
+                    bool swp = false
+                    int m_lo = math.max(2, ks - 1)
+                    for m = m_lo to ke
+                        if (not na(last_h) and high[m] > last_h and (close[m] < last_h or close[1] < last_h)) or (not na(prev_h) and high[m] > prev_h and (close[m] < prev_h or close[1] < prev_h))
+                            swp := true
+                    s_t     := time[ke]
+                    s_t_end := time[ks]
+                    s_top   := z_top
+                    s_bot   := z_bot
+                    s_swp   := swp
+                    s_rv    := rv
+
+    float htf_c1 = bar_index >= 1 ? close[1] : na
+    [b_t, b_t_end, b_top, b_bot, b_swp, b_rv, s_t, s_t_end, s_top, s_bot, s_swp, s_rv, htf_c1]
+
+// ============================================================================
+// 4. HTF SECURITY CALLS (ISOLATED BY CHART TF)
+// ============================================================================
+use_htf_m15 = htf_ob_mode == "Auto (1 Tier HTF — Bersih)" ? (cur_tf_sec < 300) : (htf_ob_mode == "Custom (Pilih M15 / H1 / H4)" and en_htf_m15 and cur_tf_sec < 900)
+use_htf_h1  = htf_ob_mode == "Auto (1 Tier HTF — Bersih)" ? (cur_tf_sec >= 300 and cur_tf_sec < 3600) : (htf_ob_mode == "Custom (Pilih M15 / H1 / H4)" and en_htf_h1 and cur_tf_sec < 3600)
+use_htf_h4  = htf_ob_mode == "Auto (1 Tier HTF — Bersih)" ? (cur_tf_sec >= 3600 and cur_tf_sec < 14400) : (htf_ob_mode == "Custom (Pilih M15 / H1 / H4)" and en_htf_h4 and cur_tf_sec < 14400)
+
+int   m15_bt     = na
+int   m15_bt_end = na
+float m15_btop   = na
+float m15_bbot   = na
+bool  m15_bswp   = false
+float m15_brv    = na
+int   m15_st     = na
+int   m15_st_end = na
+float m15_stop   = na
+float m15_sbot   = na
+bool  m15_sswp   = false
+float m15_srv    = na
+float m15_c1     = na
+if use_htf_m15
+    [r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13] = request.security(syminfo.tickerid, "15", f_htf_ob_step(ob_sw_len, disp_atr_mult, min_fvg_atr, use_smooth_atr, ob_criteria, ob_zone_mode, max_ob_lookback, min_ob_rvol), lookahead=barmerge.lookahead_on)
+    m15_bt := r1, m15_bt_end := r2, m15_btop := r3, m15_bbot := r4, m15_bswp := r5, m15_brv := r6, m15_st := r7, m15_st_end := r8, m15_stop := r9, m15_sbot := r10, m15_sswp := r11, m15_srv := r12, m15_c1 := r13
+
+int   h1_bt     = na
+int   h1_bt_end = na
+float h1_btop   = na
+float h1_bbot   = na
+bool  h1_bswp   = false
+float h1_brv    = na
+int   h1_st     = na
+int   h1_st_end = na
+float h1_stop   = na
+float h1_sbot   = na
+bool  h1_sswp   = false
+float h1_srv    = na
+float h1_c1     = na
+if use_htf_h1
+    [r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13] = request.security(syminfo.tickerid, "60", f_htf_ob_step(ob_sw_len, disp_atr_mult, min_fvg_atr, use_smooth_atr, ob_criteria, ob_zone_mode, max_ob_lookback, min_ob_rvol), lookahead=barmerge.lookahead_on)
+    h1_bt := r1, h1_bt_end := r2, h1_btop := r3, h1_bbot := r4, h1_bswp := r5, h1_brv := r6, h1_st := r7, h1_st_end := r8, h1_stop := r9, h1_sbot := r10, h1_sswp := r11, h1_srv := r12, h1_c1 := r13
+
+int   h4_bt     = na
+int   h4_bt_end = na
+float h4_btop   = na
+float h4_bbot   = na
+bool  h4_bswp   = false
+float h4_brv    = na
+int   h4_st     = na
+int   h4_st_end = na
+float h4_stop   = na
+float h4_sbot   = na
+bool  h4_sswp   = false
+float h4_srv    = na
+float h4_c1     = na
+if use_htf_h4
+    [r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13] = request.security(syminfo.tickerid, "240", f_htf_ob_step(ob_sw_len, disp_atr_mult, min_fvg_atr, use_smooth_atr, ob_criteria, ob_zone_mode, max_ob_lookback, min_ob_rvol), lookahead=barmerge.lookahead_on)
+    h4_bt := r1, h4_bt_end := r2, h4_btop := r3, h4_bbot := r4, h4_bswp := r5, h4_brv := r6, h4_st := r7, h4_st_end := r8, h4_stop := r9, h4_sbot := r10, h4_sswp := r11, h4_srv := r12, h4_c1 := r13
+
+// ============================================================================
+// 5. STATE PERSISTEN & HELPER MUTASI OB / VP
+// ============================================================================
+var array<BarSnap>  bar_snaps  = array.new<BarSnap>()
+var array<ObZone>   ob_zones   = array.new<ObZone>()
+var array<NakedPoc> naked_pocs = array.new<NakedPoc>()
+
+var array<int>   hist_t  = array.new<int>()
+var array<int>   hist_bi = array.new<int>()
+var array<float> hist_o  = array.new<float>()
+var array<float> hist_h  = array.new<float>()
+var array<float> hist_l  = array.new<float>()
+var array<float> hist_c  = array.new<float>()
+var array<float> hist_v  = array.new<float>()
+
+var array<int>   vp_bi = array.new<int>()
+var array<float> vp_o  = array.new<float>()
+var array<float> vp_h  = array.new<float>()
+var array<float> vp_l  = array.new<float>()
+var array<float> vp_c  = array.new<float>()
+var array<float> vp_v  = array.new<float>()
+
+var float last_sw_h    = na
+var float prev_sw_h    = na
+var int   sw_h_brk_bar = -1
+var float last_sw_l    = na
+var float prev_sw_l    = na
+var int   sw_l_brk_bar = -1
+
+var int next_ob_id      = 1
+var int last_m15_bt     = -1
+var int last_m15_st     = -1
+var int last_h1_bt      = -1
+var int last_h1_st      = -1
+var int last_h4_bt      = -1
+var int last_h4_st      = -1
+var int ltf_bars_ok     = 0
+var int ltf_bars_tot    = 0
+var int prev_ny_day     = -1
+var int prev_ny_dow     = -1
+var int active_sess     = 0
+var int prev_cur_sess   = 0
+var int cur_vp_start_bi = bar_index
+
+var array<box>   mvp_bxs  = array.new<box>()
+var array<line>  mvp_lns  = array.new<line>()
+var array<label> mvp_lbs  = array.new<label>()
+
+f_ob_exists_or_overlap(int tf_s, bool is_b, int t_s, float z_top, float z_bot) =>
+    bool dup = false
+    int n = ob_zones.size()
+    if n > 0
+        for i = 0 to n - 1
+            ObZone oz = ob_zones.get(i)
+            if oz.tf_sec == tf_s and oz.is_bull == is_b and oz.state != 3
+                if oz.t_start == t_s
+                    dup := true
+                    break
+                if oz.state == 0
+                    float ov = math.min(z_top, oz.top) - math.max(z_bot, oz.bot)
+                    float min_h = math.max(math.min(z_top - z_bot, oz.top - oz.bot), syminfo.mintick)
+                    if ov > 0 and (ov / min_h) > 0.60
+                        dup := true
+                        break
+    dup
+
+f_push_ob_zone(ObZone ob) =>
+    int cap = 45
+    if ob_zones.size() >= cap
+        int ev_idx = -1
+        for i = 0 to ob_zones.size() - 1
+            ObZone oz = ob_zones.get(i)
+            if oz.state == 1 or oz.state == 3 or oz.state == 4
+                ev_idx := i
+                break
+        if ev_idx == -1
+            ev_idx := 0
+        ObZone old = ob_zones.remove(ev_idx)
+        f_del_ob_vis(old)
+    ob_zones.push(ob)
+    true
+
+f_make_ob(int ob_id, string tf_t, int tf_s, bool is_b, float z_top, float z_bot, int t_s, int s_bar, bool swp, float rv) =>
+    array<float> bb = array.new<float>(ob_vp_bins, 0.0)
+    array<float> sb = array.new<float>(ob_vp_bins, 0.0)
+    array<box>   vb = array.new<box>()
+    float mt_v = (z_top + z_bot) * 0.5
+    ObZone.new(ob_id, tf_t, tf_s, is_b, z_top, z_bot, mt_v, t_s, s_bar, bar_index, bar_index, 0, swp, rv, false, 0, false, false, mt_v, 0.0, 0.0, bb, sb, na, na, na, na, vb)
+
+f_push_naked_poc(float p_val, int s_bar) =>
+    if not na(p_val) and max_naked_ppoc > 0
+        naked_pocs.push(NakedPoc.new(p_val, s_bar, false))
+        while naked_pocs.size() > max_naked_ppoc * 3
+            int ev_i = -1
+            for i = 0 to naked_pocs.size() - 1
+                NakedPoc np_chk = naked_pocs.get(i)
+                if np_chk.mitigated
+                    ev_i := i
+                    break
+            naked_pocs.remove(ev_i != -1 ? ev_i : 0)
+    true
+
+// ============================================================================
+// 6. PROSES PER-BAR TERKONFIRMASI (DETEKSI OB, BACKFILL VP, MITIGASI, BREAKER)
+// ============================================================================
+if b_ok and in_calc_win
+    if need_ltf_vp
+        ltf_bars_tot += 1
+        if has_ltf_bar
+            ltf_bars_ok += 1
+
+    array<float> c_lo = has_ltf_bar ? ltf_o.copy() : array.new<float>()
+    array<float> c_lh = has_ltf_bar ? ltf_h.copy() : array.new<float>()
+    array<float> c_ll = has_ltf_bar ? ltf_l.copy() : array.new<float>()
+    array<float> c_lc = has_ltf_bar ? ltf_c.copy() : array.new<float>()
+    array<float> c_lv = has_ltf_bar ? ltf_v.copy() : array.new<float>()
+    bar_snaps.push(BarSnap.new(time, open, high, low, close, nz(volume, 0.0), c_lo, c_lh, c_ll, c_lc, c_lv))
+    if bar_snaps.size() > 80
+        bar_snaps.shift()
+
+    hist_t.push(time)
+    hist_bi.push(bar_index)
+    hist_o.push(open)
+    hist_h.push(high)
+    hist_l.push(low)
+    hist_c.push(close)
+    hist_v.push(nz(volume, 0.0))
+    if hist_t.size() > 1000
+        hist_t.shift()
+        hist_bi.shift()
+        hist_o.shift()
+        hist_h.shift()
+        hist_l.shift()
+        hist_c.shift()
+        hist_v.shift()
+
+    // Swing pivots untuk BOS & Sweep check
+    if not na(sw_ph)
+        prev_sw_h    := last_sw_h
+        last_sw_h    := sw_ph
+        sw_h_brk_bar := -1
+    if not na(sw_pl)
+        prev_sw_l    := last_sw_l
+        last_sw_l    := sw_pl
+        sw_l_brk_bar := -1
+
+    if not na(last_sw_h) and sw_h_brk_bar == -1 and close > last_sw_h
+        sw_h_brk_bar := bar_index
+    if not na(last_sw_l) and sw_l_brk_bar == -1 and close < last_sw_l
+        sw_l_brk_bar := bar_index
+
+    // A. Chart-TF OB Detection
+    if en_chart_ob and bar_index >= max_ob_lookback + 3
+        float body1 = math.abs(close[1] - open[1])
+        bool c_b_fvg  = low > high[2] and (low - high[2]) >= atr_eff * min_fvg_atr
+        bool c_b_disp = close[1] > open[1] and body1 >= atr_eff * disp_atr_mult
+        bool c_b_bos  = not na(last_sw_h) and (close[1] > last_sw_h or close > last_sw_h) and (sw_h_brk_bar == -1 or sw_h_brk_bar >= bar_index - 1)
+        bool c_bull_ok = ob_criteria == "Strict ICT (Disp + FVG + BOS)" ? (c_b_disp and c_b_fvg and c_b_bos) : ob_criteria == "Displacement + FVG Saja" ? (c_b_disp and c_b_fvg) : (c_b_disp and c_b_bos)
+        if c_bull_ok
+            int ks = -1
+            for k = 2 to max_ob_lookback
+                if close[k] < open[k]
+                    ks := k
+                    break
+            if ks != -1
+                int ke = ks
+                if ob_zone_mode == "Consecutive Series (ICT)"
+                    for j = 1 to 3
+                        if bar_index >= ks + j and close[ks + j] < open[ks + j]
+                            ke := ks + j
+                        else
+                            break
+                float z_top = ob_zone_mode == "Body Only (Open-Close)" ? math.max(open[ks], close[ks]) : high[ks]
+                float z_bot = ob_zone_mode == "Body Only (Open-Close)" ? math.min(open[ks], close[ks]) : low[ks]
+                if ob_zone_mode == "Consecutive Series (ICT)"
+                    for m = ks to ke
+                        z_top := math.max(z_top, high[m])
+                        z_bot := math.min(z_bot, low[m])
+                float rv = vol_sma20 > 0 ? nz(volume[ks], 0.0) / vol_sma20 : 1.0
+                if z_top > z_bot and (min_ob_rvol <= 0 or rv >= min_ob_rvol) and not f_ob_exists_or_overlap(cur_tf_sec, true, time[ke], z_top, z_bot)
+                    bool swp = false
+                    int m_lo = math.max(1, ks - 1)
+                    for m = m_lo to ke
+                        if (not na(last_sw_l) and low[m] < last_sw_l and (close[m] > last_sw_l or close[1] > last_sw_l or close > last_sw_l)) or (not na(prev_sw_l) and low[m] < prev_sw_l and (close[m] > prev_sw_l or close[1] > prev_sw_l or close > prev_sw_l))
+                            swp := true
+                    ObZone ob = f_make_ob(next_ob_id, cur_ob_lbl, cur_tf_sec, true, z_top, z_bot, time[ke], bar_index - ke, swp, rv)
+                    next_ob_id += 1
+                    int snap_n = bar_snaps.size()
+                    for m = ks to ke
+                        int si = snap_n - 1 - m
+                        if si >= 0 and si < snap_n
+                            BarSnap sn = bar_snaps.get(si)
+                            if sn.t == time[m]
+                                f_bin_bar_into_ob(ob, true, sn.o, sn.h, sn.l, sn.c, sn.v, sn.lo, sn.lh, sn.ll, sn.lc, sn.lv)
+                            else
+                                f_bin_bar_into_ob(ob, true, open[m], high[m], low[m], close[m], nz(volume[m], 0.0), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>())
+                        else
+                            f_bin_bar_into_ob(ob, true, open[m], high[m], low[m], close[m], nz(volume[m], 0.0), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>())
+                    f_push_ob_zone(ob)
+
+        bool c_s_fvg  = high < low[2] and (low[2] - high) >= atr_eff * min_fvg_atr
+        bool c_s_disp = close[1] < open[1] and body1 >= atr_eff * disp_atr_mult
+        bool c_s_bos  = not na(last_sw_l) and (close[1] < last_sw_l or close < last_sw_l) and (sw_l_brk_bar == -1 or sw_l_brk_bar >= bar_index - 1)
+        bool c_bear_ok = ob_criteria == "Strict ICT (Disp + FVG + BOS)" ? (c_s_disp and c_s_fvg and c_s_bos) : ob_criteria == "Displacement + FVG Saja" ? (c_s_disp and c_s_fvg) : (c_s_disp and c_s_bos)
+        if c_bear_ok
+            int ks = -1
+            for k = 2 to max_ob_lookback
+                if close[k] > open[k]
+                    ks := k
+                    break
+            if ks != -1
+                int ke = ks
+                if ob_zone_mode == "Consecutive Series (ICT)"
+                    for j = 1 to 3
+                        if bar_index >= ks + j and close[ks + j] > open[ks + j]
+                            ke := ks + j
+                        else
+                            break
+                float z_top = ob_zone_mode == "Body Only (Open-Close)" ? math.max(open[ks], close[ks]) : high[ks]
+                float z_bot = ob_zone_mode == "Body Only (Open-Close)" ? math.min(open[ks], close[ks]) : low[ks]
+                if ob_zone_mode == "Consecutive Series (ICT)"
+                    for m = ks to ke
+                        z_top := math.max(z_top, high[m])
+                        z_bot := math.min(z_bot, low[m])
+                float rv = vol_sma20 > 0 ? nz(volume[ks], 0.0) / vol_sma20 : 1.0
+                if z_top > z_bot and (min_ob_rvol <= 0 or rv >= min_ob_rvol) and not f_ob_exists_or_overlap(cur_tf_sec, false, time[ke], z_top, z_bot)
+                    bool swp = false
+                    int m_lo = math.max(1, ks - 1)
+                    for m = m_lo to ke
+                        if (not na(last_sw_h) and high[m] > last_sw_h and (close[m] < last_sw_h or close[1] < last_sw_h or close < last_sw_h)) or (not na(prev_sw_h) and high[m] > prev_sw_h and (close[m] < prev_sw_h or close[1] < prev_sw_h or close < prev_sw_h))
+                            swp := true
+                    ObZone ob = f_make_ob(next_ob_id, cur_ob_lbl, cur_tf_sec, false, z_top, z_bot, time[ke], bar_index - ke, swp, rv)
+                    next_ob_id += 1
+                    int snap_n = bar_snaps.size()
+                    for m = ks to ke
+                        int si = snap_n - 1 - m
+                        if si >= 0 and si < snap_n
+                            BarSnap sn = bar_snaps.get(si)
+                            if sn.t == time[m]
+                                f_bin_bar_into_ob(ob, true, sn.o, sn.h, sn.l, sn.c, sn.v, sn.lo, sn.lh, sn.ll, sn.lc, sn.lv)
+                            else
+                                f_bin_bar_into_ob(ob, true, open[m], high[m], low[m], close[m], nz(volume[m], 0.0), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>())
+                        else
+                            f_bin_bar_into_ob(ob, true, open[m], high[m], low[m], close[m], nz(volume[m], 0.0), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>())
+                    f_push_ob_zone(ob)
+
+    // B. HTF OB Spawning (M15, H1, H4) & Origin Backfill
+    for ti = 0 to 2
+        bool use_t    = ti == 0 ? use_htf_m15 : ti == 1 ? use_htf_h1 : use_htf_h4
+        int  h_sec    = ti == 0 ? 900 : ti == 1 ? 3600 : 14400
+        string h_lbl  = ti == 0 ? "M15" : ti == 1 ? "H1" : "H4"
+        if use_t
+            int   bt_val     = ti == 0 ? m15_bt : ti == 1 ? h1_bt : h4_bt
+            int   bt_end_val = ti == 0 ? m15_bt_end : ti == 1 ? h1_bt_end : h4_bt_end
+            float btop_val   = ti == 0 ? m15_btop : ti == 1 ? h1_btop : h4_btop
+            float bbot_val   = ti == 0 ? m15_bbot : ti == 1 ? h1_bbot : h4_bbot
+            bool  bswp_val   = ti == 0 ? m15_bswp : ti == 1 ? h1_bswp : h4_bswp
+            float brv_val    = ti == 0 ? m15_brv : ti == 1 ? h1_brv : h4_brv
+            int   last_bt    = ti == 0 ? last_m15_bt : ti == 1 ? last_h1_bt : last_h4_bt
+            if not na(bt_val) and bt_val != last_bt and bt_val >= first_bar_t and not na(btop_val) and not na(bbot_val) and btop_val > bbot_val
+                if ti == 0
+                    last_m15_bt := bt_val
+                else if ti == 1
+                    last_h1_bt := bt_val
+                else
+                    last_h4_bt := bt_val
+                if not f_ob_exists_or_overlap(h_sec, true, bt_val, btop_val, bbot_val)
+                    int t_end_orig = nz(bt_end_val, bt_val) + h_sec * 1000
+                    int est_bi     = math.max(0, bar_index - int(math.round((time - bt_val) / bar_ms)))
+                    ObZone hob = f_make_ob(next_ob_id, h_lbl, h_sec, true, btop_val, bbot_val, bt_val, est_bi, bswp_val, nz(brv_val, 1.0))
+                    next_ob_id += 1
+                    int first_bi = -1
+                    int hn = hist_t.size()
+                    if hn > 0
+                        for hi = 0 to hn - 1
+                            int ht = hist_t.get(hi)
+                            if ht >= bt_val and ht < t_end_orig
+                                if first_bi == -1
+                                    first_bi := hist_bi.get(hi)
+                                bool used_snap = false
+                                if bar_snaps.size() > 0
+                                    for si = bar_snaps.size() - 1 to 0
+                                        BarSnap bsn = bar_snaps.get(si)
+                                        if bsn.t == ht
+                                            f_bin_bar_into_ob(hob, true, bsn.o, bsn.h, bsn.l, bsn.c, bsn.v, bsn.lo, bsn.lh, bsn.ll, bsn.lc, bsn.lv)
+                                            used_snap := true
+                                            break
+                                if not used_snap
+                                    f_bin_bar_into_ob(hob, true, hist_o.get(hi), hist_h.get(hi), hist_l.get(hi), hist_c.get(hi), hist_v.get(hi), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>())
+                    if first_bi != -1
+                        hob.start_bar := first_bi
+                    f_push_ob_zone(hob)
+
+            int   st_val     = ti == 0 ? m15_st : ti == 1 ? h1_st : h4_st
+            int   st_end_val = ti == 0 ? m15_st_end : ti == 1 ? h1_st_end : h4_st_end
+            float stop_val   = ti == 0 ? m15_stop : ti == 1 ? h1_stop : h4_stop
+            float sbot_val   = ti == 0 ? m15_sbot : ti == 1 ? h1_sbot : h4_sbot
+            bool  sswp_val   = ti == 0 ? m15_sswp : ti == 1 ? h1_sswp : h4_sswp
+            float srv_val    = ti == 0 ? m15_srv : ti == 1 ? h1_srv : h4_srv
+            int   last_st    = ti == 0 ? last_m15_st : ti == 1 ? last_h1_st : last_h4_st
+            if not na(st_val) and st_val != last_st and st_val >= first_bar_t and not na(stop_val) and not na(sbot_val) and stop_val > sbot_val
+                if ti == 0
+                    last_m15_st := st_val
+                else if ti == 1
+                    last_h1_st := st_val
+                else
+                    last_h4_st := st_val
+                if not f_ob_exists_or_overlap(h_sec, false, st_val, stop_val, sbot_val)
+                    int t_end_orig = nz(st_end_val, st_val) + h_sec * 1000
+                    int est_bi     = math.max(0, bar_index - int(math.round((time - st_val) / bar_ms)))
+                    ObZone hob = f_make_ob(next_ob_id, h_lbl, h_sec, false, stop_val, sbot_val, st_val, est_bi, sswp_val, nz(srv_val, 1.0))
+                    next_ob_id += 1
+                    int first_bi = -1
+                    int hn = hist_t.size()
+                    if hn > 0
+                        for hi = 0 to hn - 1
+                            int ht = hist_t.get(hi)
+                            if ht >= st_val and ht < t_end_orig
+                                if first_bi == -1
+                                    first_bi := hist_bi.get(hi)
+                                bool used_snap = false
+                                if bar_snaps.size() > 0
+                                    for si = bar_snaps.size() - 1 to 0
+                                        BarSnap bsn = bar_snaps.get(si)
+                                        if bsn.t == ht
+                                            f_bin_bar_into_ob(hob, true, bsn.o, bsn.h, bsn.l, bsn.c, bsn.v, bsn.lo, bsn.lh, bsn.ll, bsn.lc, bsn.lv)
+                                            used_snap := true
+                                            break
+                                if not used_snap
+                                    f_bin_bar_into_ob(hob, true, hist_o.get(hi), hist_h.get(hi), hist_l.get(hi), hist_c.get(hi), hist_v.get(hi), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>())
+                    if first_bi != -1
+                        hob.start_bar := first_bi
+                    f_push_ob_zone(hob)
+
+    // C. Update Retest Volume, Mitigasi & Breaker Block Lifecycle
+    int oz_n = ob_zones.size()
+    if oz_n > 0
+        for idx = oz_n - 1 to 0
+            ObZone ob = ob_zones.get(idx)
+            bool is_htf = ob.tf_sec > cur_tf_sec
+            bool htf_bar_new = ob.tf_sec == 900 ? is_new_m15 : ob.tf_sec == 3600 ? is_new_h1 : ob.tf_sec == 14400 ? is_new_h4 : true
+            float htf_c = ob.tf_sec == 900 ? m15_c1 : ob.tf_sec == 3600 ? h1_c1 : ob.tf_sec == 14400 ? h4_c1 : close
+
+            if bar_index > ob.confirm_bar and (ob.state == 0 or ob.state == 2)
+                if ob_vp_mode == "Origin + Retest OB" and high >= ob.bot and low <= ob.top
+                    if has_ltf_bar
+                        f_bin_bar_into_ob(ob, false, open, high, low, close, nz(volume, 0.0), ltf_o, ltf_h, ltf_l, ltf_c, ltf_v)
+                    else
+                        f_bin_bar_into_ob(ob, false, open, high, low, close, nz(volume, 0.0), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>())
+
+                if high >= ob.bot and low <= ob.top
+                    ob.touched := true
+
+                if ob.state == 0
+                    bool close_brk = false
+                    if not is_htf
+                        close_brk := ob.is_bull ? close < ob.bot : close > ob.top
+                    else if htf_bar_new and not na(htf_c)
+                        close_brk := ob.is_bull ? htf_c < ob.bot : htf_c > ob.top
+
+                    if close_brk
+                        ob.state   := 2
+                        ob.bb_bars := 0
+                        ob.end_bar := bar_index
+                    else
+                        bool mit_hit = switch ob_mit_mode
+                            "50% Mean Threshold (MT)" => ob.is_bull ? low <= ob.mt : high >= ob.mt
+                            "Wick Touch (Tepi OB)"     => ob.is_bull ? low <= ob.top : high >= ob.bot
+                            "Close di Dalam OB"        => (not is_htf or (htf_bar_new and not na(htf_c))) and (ob.is_bull ? (htf_c <= ob.top and htf_c >= ob.bot) : (htf_c >= ob.bot and htf_c <= ob.top))
+                            => false
+                        if mit_hit
+                            ob.state   := 1
+                            ob.end_bar := bar_index
+                else if ob.state == 2
+                    if not is_htf or htf_bar_new
+                        ob.bb_bars += 1
+                    bool bb_bull = not ob.is_bull
+                    bool bb_fail = false
+                    if not is_htf
+                        bb_fail := bb_bull ? close < ob.bot : close > ob.top
+                    else if htf_bar_new and not na(htf_c)
+                        bb_fail := bb_bull ? htf_c < ob.bot : htf_c > ob.top
+
+                    if bb_fail
+                        if ob.bb_bars <= bb_fast_fail_bars
+                            ObZone dead_bb = ob_zones.remove(idx)
+                            f_del_ob_vis(dead_bb)
+                        else
+                            ob.state   := 3
+                            ob.end_bar := bar_index
+                    else if ob.bb_bars >= 1
+                        bool bb_mit = switch ob_mit_mode
+                            "50% Mean Threshold (MT)" => bb_bull ? low <= ob.mt : high >= ob.mt
+                            "Wick Touch (Tepi OB)"     => bb_bull ? low <= ob.top : high >= ob.bot
+                            "Close di Dalam OB"        => (not is_htf or (htf_bar_new and not na(htf_c))) and (bb_bull ? (htf_c <= ob.top and htf_c >= ob.bot) : (htf_c >= ob.bot and htf_c <= ob.top))
+                            => false
+                        if bb_mit
+                            ob.state   := 4
+                            ob.end_bar := bar_index
+            else if ob.state == 1
+                int late_lim = is_htf ? math.min(200, int(math.ceil(6.0 * ob.tf_sec / cur_tf_sec))) : 24
+                if (bar_index - ob.confirm_bar) <= late_lim
+                    bool late_brk = false
+                    if not is_htf
+                        late_brk := ob.is_bull ? close < ob.bot : close > ob.top
+                    else if htf_bar_new and not na(htf_c)
+                        late_brk := ob.is_bull ? htf_c < ob.bot : htf_c > ob.top
+                    if late_brk
+                        ob.state   := 2
+                        ob.bb_bars := 0
+                        ob.end_bar := bar_index
+
+    // D. Macro VP Akumulasi, Rollover & Naked pPOC Mitigasi
+    if naked_pocs.size() > 0
+        for ni = naked_pocs.size() - 1 to 0
+            NakedPoc np = naked_pocs.get(ni)
+            if not np.mitigated and low <= np.price and high >= np.price
+                np.mitigated := true
+
+    bool do_reset = false
+    if vp_scope == "Daily (00:00 NY)"
+        do_reset := prev_ny_day != -1 and ny_day_key != prev_ny_day and prev_ny_dow != dayofweek.sunday
+    else if vp_scope == "Weekly"
+        do_reset := is_new_week
+    else if vp_scope == "Session Aktif (Asia / LDN / NY)"
+        do_reset := cur_sess_id != 0 and active_sess != 0 and (cur_sess_id != active_sess or prev_cur_sess == 0)
+
+    if do_reset and vp_v.size() > 0
+        [prev_poc, _vah, _val, _lo, _hi, _br, _sr] = f_calc_vp(vp_o, vp_h, vp_l, vp_c, vp_v, vp_rows, vp_va_pct)
+        f_push_naked_poc(prev_poc, cur_vp_start_bi)
+        vp_bi.clear()
+        vp_o.clear()
+        vp_h.clear()
+        vp_l.clear()
+        vp_c.clear()
+        vp_v.clear()
+        cur_vp_start_bi := bar_index
+
+    if prev_ny_day == -1 or ny_day_key != prev_ny_day
+        prev_ny_day := ny_day_key
+    prev_ny_dow := ny_dow
+    if cur_sess_id != 0
+        active_sess := cur_sess_id
+    prev_cur_sess := cur_sess_id
+
+    bool push_vp_bar = vp_scope != "Session Aktif (Asia / LDN / NY)" or cur_sess_id != 0
+    if push_vp_bar
+        if vp_v.size() == 0
+            cur_vp_start_bi := bar_index
+        vp_bi.push(bar_index)
+        vp_o.push(open)
+        vp_h.push(high)
+        vp_l.push(low)
+        vp_c.push(close)
+        vp_v.push(nz(volume, 0.0))
+        int max_vp_cap = vp_scope == "Rolling N Bar" ? vp_lookback : 1500
+        while vp_v.size() > max_vp_cap
+            vp_bi.shift()
+            vp_o.shift()
+            vp_h.shift()
+            vp_l.shift()
+            vp_c.shift()
+            vp_v.shift()
+
+// ============================================================================
+// 7. RENDERING LAST BAR (MACRO VP + OB/BB + OB-VP + PANEL KONTEKS 2x7)
+// ============================================================================
+tbl_pos = switch tbl_pos_in
+    "Top Left"     => position.top_left
+    "Bottom Right" => position.bottom_right
+    "Top Right"    => position.top_right
+    => position.bottom_left
+
+var table ob_vp_tbl = table.new(tbl_pos, 2, 7, bgcolor=col_bg, border_color=col_brd, border_width=1, frame_color=col_brd, frame_width=1)
+
+f_ptc(int c, int r, string txt, color tc, string al, color bg = na) =>
+    table.cell(ob_vp_tbl, c, r, txt, text_color=tc, bgcolor=bg, text_size=font_sz, text_halign=al)
+
+f_prow(int r, string k, string v, color vc) =>
+    f_ptc(0, r, k, color.silver, text.align_left, col_bg)
+    f_ptc(1, r, v, vc, text.align_right, col_bg)
+
+f_clear_macro_vp() =>
+    while mvp_bxs.size() > 0
+        box.delete(mvp_bxs.pop())
+    while mvp_lns.size() > 0
+        line.delete(mvp_lns.pop())
+    while mvp_lbs.size() > 0
+        label.delete(mvp_lbs.pop())
+    true
+
+if barstate.islast or barstate.islastconfirmedhistory
+    int min_bi = math.max(0, bar_index - 9500)
+
+    // 1. Macro Volume Profile
+    [vp_poc, vp_vah, vp_val, vp_lo, vp_hi, vp_br, vp_sr] = f_calc_vp(vp_o, vp_h, vp_l, vp_c, vp_v, vp_rows, vp_va_pct)
+    f_clear_macro_vp()
+
+    if show_macro_vp and not na(vp_poc) and not na(vp_lo) and not na(vp_hi) and vp_hi > vp_lo
+        float max_row_v = 0.0
+        for r = 0 to vp_rows - 1
+            float tv = vp_br.get(r) + vp_sr.get(r)
+            if tv > max_row_v
+                max_row_v := tv
+
+        int eff_vp_off = math.max(vp_offset_bars, vp_width_bars + 4)
+        int x_right    = bar_index + eff_vp_off
+        float step     = (vp_hi - vp_lo) / vp_rows
+        if max_row_v > 0
+            for r = 0 to vp_rows - 1
+                float bv = vp_br.get(r)
+                float sv = vp_sr.get(r)
+                float tv = bv + sv
+                if tv > 0
+                    float y_bot = vp_lo + r * step
+                    float y_top = r == vp_rows - 1 ? vp_hi : vp_lo + (r + 1) * step
+                    int tot_w_bars = math.max(1, int(math.round((tv / max_row_v) * vp_width_bars)))
+                    int b_w_bars = int(math.round(tot_w_bars * (bv / tv)))
+                    int s_w_bars = tot_w_bars - b_w_bars
+                    int x_left = x_right - tot_w_bars
+                    int x_mid  = x_left + b_w_bars
+                    bool in_va = y_top >= vp_val and y_bot <= vp_vah
+                    int tr_b = in_va ? 35 : 65
+                    int tr_s = in_va ? 35 : 65
+                    if b_w_bars > 0
+                        mvp_bxs.push(box.new(x_left, y_top, x_mid, y_bot, xloc=xloc.bar_index, bgcolor=f_cn(col_vp_buy, tr_b), border_color=f_cn(col_vp_buy, 85), border_width=1))
+                    if s_w_bars > 0
+                        mvp_bxs.push(box.new(x_mid, y_top, x_right, y_bot, xloc=xloc.bar_index, bgcolor=f_cn(col_vp_sell, tr_s), border_color=f_cn(col_vp_sell, 85), border_width=1))
+
+        int vp_bi0 = vp_bi.size() > 0 ? vp_bi.get(0) : cur_vp_start_bi
+        if show_vp_va_lines
+            int x1_va = math.max(vp_bi0, min_bi)
+            int x2_va = x_right + 2
+            mvp_lns.push(line.new(x1_va, vp_poc, x2_va, vp_poc, xloc=xloc.bar_index, color=col_poc, width=2, style=line.style_solid))
+            mvp_lbs.push(label.new(x2_va, vp_poc, "POC " + f_px(vp_poc), xloc=xloc.bar_index, style=label.style_label_left, color=f_cn(color.black, 100), textcolor=col_poc, size=font_sz))
+            mvp_lns.push(line.new(x1_va, vp_vah, x2_va, vp_vah, xloc=xloc.bar_index, color=col_va, width=1, style=line.style_dashed))
+            mvp_lbs.push(label.new(x2_va, vp_vah, "VAH " + f_px(vp_vah), xloc=xloc.bar_index, style=label.style_label_left, color=f_cn(color.black, 100), textcolor=col_va, size=font_sz))
+            mvp_lns.push(line.new(x1_va, vp_val, x2_va, vp_val, xloc=xloc.bar_index, color=col_va, width=1, style=line.style_dashed))
+            mvp_lbs.push(label.new(x2_va, vp_val, "VAL " + f_px(vp_val), xloc=xloc.bar_index, style=label.style_label_left, color=f_cn(color.black, 100), textcolor=col_va, size=font_sz))
+
+        if show_vp_ppoc and max_naked_ppoc > 0 and naked_pocs.size() > 0
+            int pp_shown = 0
+            for ni = naked_pocs.size() - 1 to 0
+                if pp_shown >= max_naked_ppoc
+                    break
+                NakedPoc np = naked_pocs.get(ni)
+                if not np.mitigated
+                    int x1_p = math.max(np.start_bar, min_bi)
+                    int x2_p = bar_index + 12
+                    mvp_lns.push(line.new(x1_p, np.price, x2_p, np.price, xloc=xloc.bar_index, color=col_ppoc, width=1, style=line.style_dotted))
+                    mvp_lbs.push(label.new(x2_p, np.price, "pPOC " + f_px(np.price), xloc=xloc.bar_index, style=label.style_label_left, color=f_cn(color.black, 100), textcolor=col_ppoc, size=font_sz))
+                    pp_shown += 1
+
+        if show_vp_lvn and max_row_v > 0 and vp_rows >= 6
+            int lvn_cnt = 0
+            int x1_lvn = math.max(vp_bi0, min_bi)
+            int x2_lvn = math.max(x_right - vp_width_bars, bar_index + 6)
+            for r = 1 to vp_rows - 2
+                if lvn_cnt >= 4
+                    break
+                float rv_c = vp_br.get(r) + vp_sr.get(r)
+                float rv_p = vp_br.get(r - 1) + vp_sr.get(r - 1)
+                float rv_n = vp_br.get(r + 1) + vp_sr.get(r + 1)
+                if rv_c > 0 and rv_c < rv_p and rv_c < rv_n and rv_c < max_row_v * 0.35
+                    float lvn_y = vp_lo + (r + 0.5) * step
+                    mvp_lns.push(line.new(x1_lvn, lvn_y, x2_lvn, lvn_y, xloc=xloc.bar_index, color=col_lvn, width=1, style=line.style_dotted))
+                    mvp_lbs.push(label.new(x2_lvn, lvn_y, "LVN", xloc=xloc.bar_index, style=label.style_label_left, color=f_cn(color.black, 100), textcolor=col_lvn, size=font_sz))
+                    lvn_cnt += 1
+
+    // 2. OB & BB Selection + Rendering
+    int oz_n = ob_zones.size()
+    array<bool> show_mask = array.new<bool>(oz_n, false)
+    bool allow_bull_dir = ob_dir_filter != "Bearish (-OB / -BB) Saja"
+    bool allow_bear_dir = ob_dir_filter != "Bullish (+OB / +BB) Saja"
+
+    if oz_n > 0 and (show_ob or show_bb)
+        if ob_view_mode == "Aktif Terdekat Saja (Bersih)"
+            for cat = 0 to 3
+                bool want_bb   = cat >= 2
+                bool want_bull = (cat == 0 or cat == 2)
+                int  lim       = want_bb ? max_bb_side : max_ob_side
+                bool cat_ok    = (want_bb ? show_bb : show_ob) and (want_bull ? allow_bull_dir : allow_bear_dir) and lim > 0
+                if cat_ok
+                    for pick = 0 to lim - 1
+                        int   best_i = -1
+                        float best_d = 1e18
+                        for i = 0 to oz_n - 1
+                            if not show_mask.get(i)
+                                ObZone oz = ob_zones.get(i)
+                                bool oz_bb = oz.state == 2
+                                bool oz_act = oz.state == 0 or oz.state == 2
+                                bool oz_eb = oz_bb ? not oz.is_bull : oz.is_bull
+                                if oz_act and oz_bb == want_bb and oz_eb == want_bull
+                                    float d = math.abs(close - oz.mt)
+                                    if d < best_d
+                                        best_d := d
+                                        best_i := i
+                        if best_i != -1
+                            show_mask.set(best_i, true)
+        else
+            int tot_sel = 0
+            for i = oz_n - 1 to 0
+                if tot_sel >= 32
+                    break
+                ObZone oz = ob_zones.get(i)
+                bool is_bb_type = oz.state >= 2
+                bool oz_eb = is_bb_type ? not oz.is_bull : oz.is_bull
+                bool dir_ok = oz_eb ? allow_bull_dir : allow_bear_dir
+                bool type_ok = is_bb_type ? (show_bb and (oz.state == 2 or (ob_view_mode == "Riwayat (Termasuk Mitigasi)" and oz.state == 4))) : (show_ob and (oz.state == 0 or (ob_view_mode == "Riwayat (Termasuk Mitigasi)" and oz.state == 1)))
+                bool win_ok = oz.state == 0 or oz.state == 2 or (last_bar_index - oz.end_bar) <= min_annot_bars
+                if dir_ok and type_ok and win_ok
+                    show_mask.set(i, true)
+                    tot_sel += 1
+
+    int vp_render_cnt = 0
+    int act_bull_ob = 0
+    int act_bear_ob = 0
+    int act_bb_cnt  = 0
+    int near_b_idx  = -1
+    float near_b_d  = 1e18
+    int near_s_idx  = -1
+    float near_s_d  = 1e18
+
+    if oz_n > 0
+        for i = oz_n - 1 to 0
+            ObZone ob = ob_zones.get(i)
+            bool is_bb = ob.state >= 2
+            bool eff_b = is_bb ? not ob.is_bull : ob.is_bull
+            if ob.state == 0
+                if eff_b
+                    act_bull_ob += 1
+                    float d = math.abs(close - ob.mt)
+                    if d < near_b_d
+                        near_b_d := d
+                        near_b_idx := i
+                else
+                    act_bear_ob += 1
+                    float d = math.abs(close - ob.mt)
+                    if d < near_s_d
+                        near_s_d := d
+                        near_s_idx := i
+            else if ob.state == 2
+                act_bb_cnt += 1
+
+            if not show_mask.get(i)
+                f_del_ob_vis(ob)
+            else
+                bool is_act = ob.state == 0 or ob.state == 2
+                color base_c = is_bb ? (eff_b ? col_bb_b : col_bb_s) : (eff_b ? col_ob_b : col_ob_s)
+                if not is_act
+                    base_c := col_neut
+
+                int x1 = math.max(ob.start_bar, min_bi)
+                int x2 = is_act ? (bar_index + 10) : math.max(ob.end_bar, x1 + 1)
+                int bg_tr = is_act ? 86 : 93
+                int br_tr = is_act ? 25 : 65
+                string b_sty = is_bb ? line.style_dashed : line.style_solid
+
+                if na(ob.bx)
+                    ob.bx := box.new(x1, ob.top, x2, ob.bot, xloc=xloc.bar_index, bgcolor=f_cn(base_c, bg_tr), border_color=f_cn(base_c, br_tr), border_width=1, border_style=b_sty)
+                else
+                    box.set_lefttop(ob.bx, x1, ob.top)
+                    box.set_rightbottom(ob.bx, x2, ob.bot)
+                    box.set_bgcolor(ob.bx, f_cn(base_c, bg_tr))
+                    box.set_border_color(ob.bx, f_cn(base_c, br_tr))
+                    box.set_border_style(ob.bx, b_sty)
+
+                if show_ob_mt
+                    if na(ob.ln_mt)
+                        ob.ln_mt := line.new(x1, ob.mt, x2, ob.mt, xloc=xloc.bar_index, color=f_cn(base_c, 30), width=1, style=line.style_dotted)
+                    else
+                        line.set_xy1(ob.ln_mt, x1, ob.mt)
+                        line.set_xy2(ob.ln_mt, x2, ob.mt)
+                        line.set_color(ob.ln_mt, f_cn(base_c, 30))
+                else if not na(ob.ln_mt)
+                    line.delete(ob.ln_mt)
+                    ob.ln_mt := na
+
+                float tot_v = ob.buy_vol + ob.sell_vol
+                bool draw_vp_here = show_ob_vp and tot_v > 0 and vp_render_cnt < 24 and (is_act or ob_view_mode == "Riwayat (Termasuk Mitigasi)")
+                if draw_vp_here and show_ob_poc
+                    if na(ob.ln_poc)
+                        ob.ln_poc := line.new(x1, ob.poc, x2, ob.poc, xloc=xloc.bar_index, color=col_poc, width=1, style=line.style_solid)
+                    else
+                        line.set_xy1(ob.ln_poc, x1, ob.poc)
+                        line.set_xy2(ob.ln_poc, x2, ob.poc)
+                else if not na(ob.ln_poc)
+                    line.delete(ob.ln_poc)
+                    ob.ln_poc := na
+
+                f_del_ob_vp_only(ob)
+                if draw_vp_here
+                    vp_render_cnt += 1
+                    int nb = ob.b_bins.size()
+                    float max_bv = 0.0
+                    for bi = 0 to nb - 1
+                        float bv_tot = ob.b_bins.get(bi) + ob.s_bins.get(bi)
+                        if bv_tot > max_bv
+                            max_bv := bv_tot
+                    if max_bv > 0
+                        int box_span  = math.max(x2 - x1, 2)
+                        int max_vp_w  = math.max(int(math.round(box_span * (ob_vp_width_pct / 100.0))), 2)
+                        float step_p  = (ob.top - ob.bot) / nb
+                        for bi = 0 to nb - 1
+                            float b_v = ob.b_bins.get(bi)
+                            float s_v = ob.s_bins.get(bi)
+                            float t_v = b_v + s_v
+                            if t_v > 0
+                                int w_bars = math.max(1, int(math.round((t_v / max_bv) * max_vp_w)))
+                                float y_b = ob.bot + bi * step_p
+                                float y_t = bi == nb - 1 ? ob.top : ob.bot + (bi + 1) * step_p
+                                color bin_c = b_v >= s_v ? col_vp_buy : col_vp_sell
+                                ob.vp_bxs.push(box.new(x1, y_t, x1 + w_bars, y_b, xloc=xloc.bar_index, bgcolor=f_cn(bin_c, 42), border_color=f_cn(bin_c, 78), border_width=1))
+
+                // Confluence tags
+                string conf_s = ""
+                float tol_c = atr_eff * 0.20
+                if not na(vp_poc) and vp_poc >= ob.bot - tol_c and vp_poc <= ob.top + tol_c
+                    conf_s += " [≈POC]"
+                if show_vp_ppoc and naked_pocs.size() > 0
+                    for ni = 0 to naked_pocs.size() - 1
+                        NakedPoc np = naked_pocs.get(ni)
+                        if not np.mitigated and np.price >= ob.bot - tol_c and np.price <= ob.top + tol_c
+                            conf_s += " [≈pPOC]"
+                            break
+                if eff_b and not na(vp_val) and vp_val >= ob.bot - tol_c and vp_val <= ob.top + tol_c
+                    conf_s += " [VAL✓]"
+                if not eff_b and not na(vp_vah) and vp_vah >= ob.bot - tol_c and vp_vah <= ob.top + tol_c
+                    conf_s += " [VAH✓]"
+                if tot_v > 0 and (ob.top - ob.bot) > 0 and math.abs(ob.poc - ob.mt) <= (ob.top - ob.bot) * 0.15
+                    conf_s += " [MT≈POC]"
+
+                string pfx = (is_bb ? (eff_b ? "+BB" : "-BB") : (eff_b ? "+OB" : "-OB"))
+                string swp_s = (show_ob_swp_badge and ob.has_sweep) ? " ★" : ""
+                float b_pct = tot_v > 0 ? (ob.buy_vol / tot_v) * 100.0 : 50.0
+                float s_pct = 100.0 - b_pct
+                string dom_s = b_pct >= 50.0 ? str.tostring(math.round(b_pct), "0") + "%B" : str.tostring(math.round(s_pct), "0") + "%S"
+                string delta_txt = (show_ob_delta_txt and tot_v > 0) ? (" • " + dom_s) : ""
+                string lbl_txt = compact_lbl ? (pfx + " " + ob.tf_tag + (show_ob_swp_badge and ob.has_sweep ? "★" : "")) : (pfx + " [" + ob.tf_tag + "]" + swp_s + conf_s + delta_txt)
+                string st_txt = ob.state == 0 ? (ob.touched ? "Tested" : "Untouched") : ob.state == 1 ? "Mitigated" : ob.state == 2 ? "Active Breaker" : ob.state == 4 ? "Mitigated Breaker" : "Failed Breaker"
+                float net_d = ob.buy_vol - ob.sell_vol
+                string d_sgn = net_d >= 0 ? "+" : "-"
+                string vp_src_txt = ob.orig_ltf ? "LTF " + ltf_vp_tf + "m" : ob.ret_ltf ? "Est + LTF Retest" : "Chart Est"
+                string tt_txt = "#" + str.tostring(ob.id) + " " + pfx + " [" + ob.tf_tag + "] (" + st_txt + ")" + (ob.has_sweep ? " ★ Sweep" : "") + (conf_s != "" ? "\nConfluence:" + conf_s : "") + "\nTop: " + f_px(ob.top) + "\n50% MT: " + f_px(ob.mt) + "\nOB-POC: " + f_px(ob.poc) + "\nBot: " + f_px(ob.bot) + "\nBuy Vol: " + f_vol_s(ob.buy_vol) + " (" + str.tostring(math.round(b_pct), "0") + "%)" + "\nSell Vol: " + f_vol_s(ob.sell_vol) + " (" + str.tostring(math.round(s_pct), "0") + "%)" + "\nDelta: " + d_sgn + f_vol_s(math.abs(net_d)) + " | rVol: " + str.tostring(ob.rvol, "0.0") + "x" + "\nVP Src: " + vp_src_txt
+
+                float lb_y = (ob.top + ob.bot) * 0.5
+                if na(ob.lb)
+                    ob.lb := label.new(x2, lb_y, lbl_txt, xloc=xloc.bar_index, style=label.style_label_left, color=f_cn(color.black, 100), textcolor=base_c, size=font_sz, tooltip=tt_txt)
+                else
+                    label.set_xy(ob.lb, x2, lb_y)
+                    label.set_text(ob.lb, lbl_txt)
+                    label.set_textcolor(ob.lb, base_c)
+                    label.set_tooltip(ob.lb, tt_txt)
+
+    // 3. Context Panel (2x7 Ghost-Free)
+    table.clear(ob_vp_tbl, 0, 0, 1, 6)
+    table.set_frame_width(ob_vp_tbl, show_panel ? 1 : 0)
+    table.set_border_width(ob_vp_tbl, show_panel ? 1 : 0)
+    table.set_bgcolor(ob_vp_tbl, show_panel ? col_bg : color.new(color.black, 100))
+
+    if show_panel
+        bool any_vis = show_ob or show_bb or show_macro_vp
+        string hdr_st = any_vis ? "LIVE" : "HIDDEN"
+        color hdr_c   = any_vis ? col_ob_b : col_neut
+        f_ptc(0, 0, "OB + VP MAP v1.0 [" + cur_tf_lbl + "]", color.silver, text.align_left, col_hdr)
+        f_ptc(1, 0, hdr_st, hdr_c, text.align_center, f_cn(hdr_c, 82))
+
+        string b_near_s = "None"
+        color  b_near_c = col_neut
+        if near_b_idx != -1
+            ObZone nb = ob_zones.get(near_b_idx)
+            b_near_s := f_px(nb.mt) + " (POC " + f_px(nb.poc) + ") [" + nb.tf_tag + "]" + (nb.has_sweep ? "★" : "")
+            b_near_c := col_ob_b
+
+        string s_near_s = "None"
+        color  s_near_c = col_neut
+        if near_s_idx != -1
+            ObZone ns = ob_zones.get(near_s_idx)
+            s_near_s := f_px(ns.mt) + " (POC " + f_px(ns.poc) + ") [" + ns.tf_tag + "]" + (ns.has_sweep ? "★" : "")
+            s_near_c := col_ob_s
+
+        string cnt_s = "+OB: " + str.tostring(act_bull_ob) + " | -OB: " + str.tostring(act_bear_ob) + " | BB: " + str.tostring(act_bb_cnt)
+        color  cnt_c = (act_bull_ob + act_bear_ob + act_bb_cnt) > 0 ? color.silver : col_neut
+
+        string sess_nm  = active_sess == 1 ? "Asia" : active_sess == 2 ? "LDN" : active_sess == 3 ? "NY" : active_sess == 4 ? "NY PM" : "Sess"
+        string scope_sh = vp_scope == "Daily (00:00 NY)" ? "Daily" : vp_scope == "Session Aktif (Asia / LDN / NY)" ? (cur_sess_id == 0 and active_sess != 0 ? sess_nm + " (Off)" : sess_nm) : vp_scope == "Rolling N Bar" ? "Roll" : "Wk"
+        string vp_pos_s = na(vp_vah) or na(vp_val) ? "—" : close > vp_vah ? "ABOVE VAH (" + scope_sh + ")" : close < vp_val ? "BELOW VAL (" + scope_sh + ")" : "IN VALUE AREA (" + scope_sh + ")"
+        color  vp_pos_c = na(vp_vah) ? col_neut : close > vp_vah ? col_ob_s : close < vp_val ? col_ob_b : col_va
+
+        string poc_s = na(vp_poc) ? "—" : "POC " + f_px(vp_poc)
+        string ppoc_list = ""
+        if naked_pocs.size() > 0
+            for ni = naked_pocs.size() - 1 to 0
+                NakedPoc np = naked_pocs.get(ni)
+                if not np.mitigated
+                    ppoc_list += (ppoc_list != "" ? ", " : "") + f_px(np.price)
+        string poc_tt = "VAH: " + f_px(vp_vah) + "\nPOC: " + f_px(vp_poc) + "\nVAL: " + f_px(vp_val) + (ppoc_list != "" ? "\nNaked pPOC: " + ppoc_list : "\nNaked pPOC: None")
+
+        float ltf_pct = ltf_bars_tot > 0 ? (float(ltf_bars_ok) / float(ltf_bars_tot)) * 100.0 : 0.0
+        string htf_act_s = (use_htf_m15 ? "M15 " : "") + (use_htf_h1 ? "H1 " : "") + (use_htf_h4 ? "H4" : "")
+        string htf_tag = htf_act_s == "" ? "Chart Only" : str.trim(htf_act_s)
+        string feed_s = (need_ltf_vp and ltf_bars_ok > 0 ? "LTF " + ltf_vp_tf + "m (" + str.tostring(ltf_pct, "0") + "%)" : "Chart Est") + " | " + htf_tag
+        color  feed_c = need_ltf_vp and ltf_pct >= 80.0 ? col_ob_b : need_ltf_vp and ltf_bars_ok > 0 ? col_poc : col_neut
+
+        f_prow(1, "Nearest +OB",    b_near_s, b_near_c)
+        f_prow(2, "Nearest -OB",    s_near_s, s_near_c)
+        f_prow(3, "Active OB / BB", cnt_s,    cnt_c)
+        f_prow(4, "VP Position",    vp_pos_s, vp_pos_c)
+        f_prow(5, "POC / VA",       poc_s,    col_poc)
+        table.cell_set_tooltip(ob_vp_tbl, 1, 5, poc_tt)
+        f_prow(6, "Vol Feed",       feed_s,   feed_c)

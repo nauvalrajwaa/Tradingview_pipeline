@@ -11,6 +11,7 @@ Skrip siap copy-paste untuk chart **XAUUSD (`FX:XAUUSD`)**, dibangun otomatis da
   - `indicators/02_trigger_mtf_xauusd_v11.pine` — `XAU.M11` (Trigger MTF v1.1 + Setup `#ID`, Smart TF Visibility, & GAP H1/H4 Permanen + 50% CE)
 - `maps/` (**Pure ICT Chart Map / Annotator — Tanpa Sinyal BUY/SELL & Tanpa Order Plan ENTRY/SL/TP**)
   - `maps/01_ict_map_mtf_xauusd_v10.pine` — `XAU.Map10` (ICT Map Annotator MTF v1.0: Filter Arah HTF, M15>M5>M3 Sweeps/tCISD/iFVG/MSS, GAP H1/H4 Permanen + 50% CE, GxT SMT 4H/1H/90m/15m, Session ERL, & QBox)
+  - `maps/02_ob_vp_map_xauusd_v10.pine` — `XAU.OBVP` (ICT Order Block & Volume Profile Map v1.0: Strict ICT OB/Breaker + OB-Internal Volume Profile & OB-POC + Macro/Session VP VAH/POC/VAL/pPOC)
 - `strategies/` (**Khusus Backtest & Ekspor `.xlsx` Strategy Tester**)
   - `strategies/01_backtest_single_xauusd.pine` — `XAU.BT` (Backtest Single-TF v3.3 + Kotak Quarter Horizontal + Buffer Entry tCISD/iFVG `10` pips)
   - `strategies/02_backtest_mtf_xauusd.pine` — `XAU.MTF` (Backtest MTF v1.1 `M15>M5>M3` + LTF Sweep Fallback + Kotak Quarter Horizontal + Buffer Entry tCISD/iFVG `10` pips)

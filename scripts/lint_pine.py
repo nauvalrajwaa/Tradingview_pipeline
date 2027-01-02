@@ -21,6 +21,7 @@ ALLOWED_TA_FUNCS: frozenset[str] = frozenset(
         "f_htf_irl_fvg",
         "f_htf_irl_step",
         "f_htf_irl_of_step",
+        "f_htf_ob_step",
         "f_htf_bias_and_irl",
         "f_htf_bias_irl_gap",
         "f_daily_bundle",
@@ -73,6 +74,15 @@ MAP_EXCLUDED_EXEC_KEYS: tuple[str, ...] = (
     "conf_ent_buf_val",
 )
 MAP_FORBIDDEN_TOKENS: tuple[str, ...] = ("ActivePlan", "TradeProposal", "TradeVis", "◄ ENTRY")
+OB_VP_MAP_PRESET_KEYS: tuple[str, ...] = (
+    "use_smooth_atr",
+    "disp_atr_mult",
+    "min_fvg_atr",
+    "sess_asia",
+    "sess_ldn",
+    "sess_ny",
+    "sess_nypm",
+)
 
 DEPRECATED_V5_RE = re.compile(r"(?<![.\w])(study|security|iff|tostring)\s*\(")
 INVALID_BUILTIN_RE = re.compile(r"(?<![.\w])(dayofyear)\s*\(")
@@ -949,10 +959,28 @@ def lint_pine_file(path: Path) -> list[LintIssue]:
         "mtf_trigger.pine",
         "mtf_trigger_v11.pine",
         "ict_map_mtf_v10.pine",
+        "ob_vp_map_v10.pine",
     ) or path.parent.name in ("indicators", "maps")
-    is_map_only = path.name == "ict_map_mtf_v10.pine" or path.parent.name == "maps"
-    if is_ind_only:
+    is_map_only = path.name in ("ict_map_mtf_v10.pine", "ob_vp_map_v10.pine") or path.parent.name == "maps"
+    is_qt_pane_ind = (
+        path.name
+        in (
+            "trigger_position.pine",
+            "trigger_position_v66.pine",
+            "mtf_trigger.pine",
+            "mtf_trigger_v11.pine",
+            "ict_map_mtf_v10.pine",
+        )
+        or path.parent.name == "indicators"
+        or path.name.startswith("01_ict_map_mtf_")
+    )
+    is_overlay_map = path.name == "ob_vp_map_v10.pine" or path.name.startswith("02_ob_vp_map_")
+    if is_qt_pane_ind:
         issues.extend(check_indicator_overlay_discipline(lines, path))
+    elif is_overlay_map:
+        decl, _ = extract_inputs_and_indicator(path)
+        if "overlay=true" not in (decl or ""):
+            issues.append(LintIssue(path, 1, "OB + VP Pure Map script MUST declare overlay=true"))
     for line_no, raw_line in enumerate(lines, start=1):
         code_no_str = strip_comments_and_strings(raw_line, preserve_strings=False)
         if is_ind_only and re.search(r"\bstrategy\.", code_no_str):
@@ -1077,6 +1105,7 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
     mtf_trigger_path = pair_dir / "indicators" / f"02_trigger_mtf_{pair}.pine"
     mtf_trigger_v11_path = pair_dir / "indicators" / f"02_trigger_mtf_{pair}_v11.pine"
     ict_map_v10_path = pair_dir / "maps" / f"01_ict_map_mtf_{pair}_v10.pine"
+    ob_vp_map_v10_path = pair_dir / "maps" / f"02_ob_vp_map_{pair}_v10.pine"
 
     if pair == "nasdaq":
         for pine_path in sorted(pair_dir.rglob("*.pine")):
@@ -1121,6 +1150,7 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
     expected_mtf_trig_st = {"xauusd": "XAU.MTF.I", "nasdaq": "NQ.MTF.I"}
     expected_mtf_trig_v11_st = {"xauusd": "XAU.M11", "nasdaq": "NQ.M11"}
     expected_ict_map_v10_st = {"xauusd": "XAU.Map10", "nasdaq": "NQ.Map10"}
+    expected_ob_vp_map_v10_st = {"xauusd": "XAU.OBVP", "nasdaq": "NQ.OBVP"}
     expected_bt_shorttitles = {"xauusd": "XAU.BT", "nasdaq": "NQ.BT"}
     expected_mtf_shorttitles = {"xauusd": "XAU.MTF", "nasdaq": "NQ.MTF"}
 
@@ -1263,6 +1293,40 @@ def lint_pair_consistency(repo_root: Path, pair_dir: Path) -> list[LintIssue]:
                                 f"{compass_inputs[key]!r} vs {bt_inputs[key]!r}",
                             )
                         )
+
+    if not ob_vp_map_v10_path.is_file():
+        issues.append(LintIssue(ob_vp_map_v10_path, None, "Missing generated pair bundle"))
+    elif isinstance(preset.get("trigger"), dict):
+        ob_decl, ob_inputs = extract_inputs_and_indicator(ob_vp_map_v10_path)
+        if "overlay=true" not in (ob_decl or ""):
+            issues.append(LintIssue(ob_vp_map_v10_path, None, "Expected overlay=true in declaration"))
+        exp_ob_st = expected_ob_vp_map_v10_st.get(pair)
+        if exp_ob_st is not None:
+            ob_st_m = SHORTTITLE_RE.search(ob_decl or "")
+            if ob_st_m is None or ob_st_m.group(1) != exp_ob_st:
+                issues.append(
+                    LintIssue(ob_vp_map_v10_path, None, f"Expected shorttitle {exp_ob_st!r} in declaration")
+                )
+        for key in OB_VP_MAP_PRESET_KEYS:
+            expected_val = preset["trigger"].get(key)
+            if expected_val is None:
+                continue
+            if key not in ob_inputs:
+                issues.append(
+                    LintIssue(
+                        ob_vp_map_v10_path,
+                        None,
+                        f"Missing input '{key}' required by preset.yaml trigger section",
+                    )
+                )
+            elif not values_equal(ob_inputs[key], expected_val):
+                issues.append(
+                    LintIssue(
+                        ob_vp_map_v10_path,
+                        None,
+                        f"Input '{key}'={ob_inputs[key]!r} mismatches expected ({expected_val!r})",
+                    )
+                )
 
     if not compass_v4_path.is_file():
         issues.append(LintIssue(compass_v4_path, None, "Missing generated pair bundle"))
