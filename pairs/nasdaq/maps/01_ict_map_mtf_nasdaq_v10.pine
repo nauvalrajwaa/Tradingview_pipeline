@@ -7,7 +7,126 @@ indicator("[NQ] ICT Map Annotator v1.0: MTF + H1/H4 CE + SMT + QBox", shorttitle
 // ============================================================================
 // 1. INPUT PENGATURAN (PURE ICT MAP ANNOTATOR — ZERO ENTRY / SL / TP DICTATION)
 // ============================================================================
-grp_sess = "0. Kill Zones & Session ERL"
+grp_sh_ltf = "0A. Show / Hide — Struktur LTF & Likuiditas"
+show_mss_lbl      = input.bool(true,  "Tampilkan MSS (Garis & Label M15 / M5 / M3)", group=grp_sh_ltf)
+show_tcisd_lbl    = input.bool(true,  "Tampilkan tCISD (Garis & Label)", group=grp_sh_ltf)
+show_ifvg_ltf_lbl = input.bool(true,  "Tampilkan iFVG LTF (Garis & Label M15 / M5 / M3)", group=grp_sh_ltf)
+show_swp_lbl      = input.bool(true,  "Tampilkan Sweep / Turtle Soup (TS / Swp+Disp)", group=grp_sh_ltf)
+show_irl_tap_lbl  = input.bool(true,  "Tampilkan IRL Tap (Sentuhan Zona GAP HTF)", group=grp_sh_ltf)
+show_int_liq      = input.bool(true,  "Tampilkan Internal Liquidity (Int BSL / Int SSL)", group=grp_sh_ltf)
+show_erl_sw       = input.bool(true,  "Tampilkan Major Swing ERL (ERL Sw H / L)", group=grp_sh_ltf)
+
+grp_sh_htf = "0B. Show / Hide — HTF GAP, CRT, EQH/EQL & SMT"
+show_all_gap      = input.bool(true,  "Tampilkan GAP HTF (Master — H1 / H4 / Daily / M15)", group=grp_sh_htf)
+show_htf_ce       = input.bool(true,  "Tampilkan Garis 50% CE pada GAP H1 / H4", group=grp_sh_htf)
+show_crt_all      = input.bool(true,  "Tampilkan CRT H1 / H4 (Master — CRH / CRL / Midline / Badge)", group=grp_sh_htf)
+show_htf_eq       = input.bool(true,  "Tampilkan Garis EQH / EQL (4H & 1H)", group=grp_sh_htf)
+show_dr_eq_ln     = input.bool(false, "Tampilkan Garis 50% EQ Dealing Range (4H & 1H)", group=grp_sh_htf)
+show_smt_ln       = input.bool(true,  "Tampilkan Garis SMT (4H / 1H / 90m / 15m)", group=grp_sh_htf)
+show_smt_lbl      = input.bool(true,  "Tampilkan Label Teks pada Garis SMT", group=grp_sh_htf)
+
+grp_sh_etc = "0C. Show / Hide — Quarter (SSMT), Sesi & Panel"
+show_qt_pane      = input.bool(true,  "Tampilkan Kotak Quarter Bawah (Master — QT Ribbon)", group=grp_sh_etc)
+show_q_hl         = input.bool(true,  "Tampilkan Garis Horizontal PQ H / PQ L (SSMT)", group=grp_sh_etc)
+show_panel        = input.bool(true,  "Tampilkan Panel Konteks ICT MAP (Kanan Bawah)", group=grp_sh_etc)
+show_kz_bg        = input.bool(false, "Tampilkan Shading Background Kill Zone & Macros (Off agar tidak dobel Compass)", group=grp_sh_etc)
+show_sess_erl     = input.bool(false, "Tampilkan Garis Session ERL PDH/L, PWH/L, Asia/LDN/NY (Off agar tidak dobel Compass)", group=grp_sh_etc)
+show_open_0930    = input.bool(false, "Tampilkan Garis 09:30 NY Open (Off agar tidak dobel Compass)", group=grp_sh_etc)
+show_nwog_ndog    = input.bool(false, "Tampilkan Garis NWOG & NDOG (Off agar tidak dobel Compass)", group=grp_sh_etc)
+
+grp_rule = "1. Filter Arah Anotasi & HTF Bias Alignment"
+dir_mode          = input.string("Auto (Ikuti HTF Bias)", "Filter Arah Anotasi", options=["Auto (Ikuti HTF Bias)", "Both (Semua Arah)", "Manual: BUY Only", "Manual: SELL Only"], group=grp_rule)
+bias_align_mode   = input.string("4H + 1H Aligned", "Mode Alignment Bias HTF", options=["1H Only", "4H Only", "4H + 1H Aligned", "D + 4H Aligned", "D + 4H + 1H Aligned", "Custom TF"], group=grp_rule)
+htf_bias_tf       = input.timeframe("60", "Timeframe Custom Bias (Mode Custom TF)", group=grp_rule)
+
+grp_bias_of = "2. HTF Orderflow Bias v2 (H4 & H1)"
+htf_bias_mode     = input.string("Orderflow (C2 + EQH/L + FVG Lock)", "Mode Deteksi Bias HTF", options=["Orderflow (C2 + EQH/L + FVG Lock)", "Strict C2 Closure", "Legacy v3 (Candle Only)"], group=grp_bias_of)
+eq_pv_len         = input.int(1,     "Panjang Pivot Swing HTF (EQH / EQL)", minval=1, maxval=5, group=grp_bias_of)
+eq_tol_atr        = input.float(0.25,"Toleransi EQH / EQL (x ATR HTF)", minval=0.05, maxval=0.80, step=0.05, group=grp_bias_of)
+fvg_lock_max_bars = input.int(20,    "Maks Usia FVG Lock HTF (Bar, 0=Semua)", minval=0, maxval=100, step=5, group=grp_bias_of)
+dr_len            = input.int(24,    "Panjang Dealing Range HTF (Bar, Prem/Disc)", minval=10, maxval=60, step=2, group=grp_bias_of)
+
+grp_irl = "3. Pengaturan Detail HTF GAP (FVG / iFVG), CRT & IRL Tap"
+htf_gap_view_mode   = input.string("Aktif Terdekat Saja (Bersih)", "Mode Tampilan GAP H1/H4", options=["Aktif Terdekat Saja (Bersih)", "Semua Aktif (Tanpa Riwayat)", "Permanen / Semua Riwayat (Mode Lama)"], group=grp_irl)
+htf_gap_type_mode   = input.string("FVG + iFVG (Rapi)", "Jenis GAP H1/H4 yang Ditampilkan", options=["FVG + iFVG (Rapi)", "FVG Saja (Tanpa iFVG)", "iFVG Saja", "Hanya Searah Bias 4H+1H"], group=grp_irl)
+htf_gap_max_side    = input.int(2,     "Maks FVG Aktif Terdekat per Arah (Mode Bersih)", minval=1, maxval=6, group=grp_irl)
+htf_gap_min_atr     = input.float(0.20,"Min Lebar GAP H1/H4 (x ATR HTF, 0=Semua)", minval=0.0, maxval=1.0, step=0.05, group=grp_irl)
+irl_tf_in           = input.string("H1", "Timeframe HTF IRL (M15 / H1 / 4H / D)", options=["M15", "H1", "4H", "Daily"], group=grp_irl)
+show_h1_fvg         = input.bool(true, "Detail GAP: Aktifkan GAP (FVG) H1", group=grp_irl)
+show_h4_fvg         = input.bool(true, "Detail GAP: Aktifkan GAP (FVG) H4", group=grp_irl)
+show_htf_irl        = input.bool(true, "Detail GAP: Aktifkan Zona HTF IRL (Daily / M15)", group=grp_irl)
+show_htf_ifvg       = input.bool(true, "Detail GAP: Aktifkan Zona HTF iFVG (Inversi IRL)", group=grp_irl)
+ifvg_fail_mode      = input.string("Hapus Jika Gagal Cepat", "Aksi saat iFVG Di-Inverse Balik", options=["Hapus Jika Gagal Cepat", "Tandai Gagal (x iFVG)", "Hapus Otomatis (Selalu)"], group=grp_irl)
+ifvg_fast_fail_bars = input.int(4,     "Batas Candle Gagal Cepat iFVG (Bar TF Asalnya)", minval=1, maxval=12, group=grp_irl)
+ce_ln_w             = input.int(1,     "Tebal Garis 50% CE (Tipis)", minval=1, maxval=2, group=grp_irl)
+max_htf_fvg_vis     = input.int(55,    "Maks GAP (FVG) H1/H4 di Memori (Ring-Buffer)", minval=10, maxval=65, step=5, group=grp_irl)
+enable_irl_tap      = input.bool(true, "Aktifkan Deteksi IRL Tap + Displace -> MSS", group=grp_irl)
+ext_irl             = input.int(16,    "Jarak Label HTF IRL ke Kanan (Bar)", minval=2, maxval=40, group=grp_irl)
+show_crt_h1         = input.bool(true, "Detail CRT: Aktifkan CRT H1 (CRH / CRL)", group=grp_irl)
+show_crt_h4         = input.bool(true, "Detail CRT: Aktifkan CRT H4 (CRH / CRL)", group=grp_irl)
+show_crt_mid        = input.bool(true, "Detail CRT: Garis Tipis 50% Midline CRT", group=grp_irl)
+
+grp_liq = "4. Pengaturan Detail Likuiditas, Turtle Soup & Anti-Run"
+sw_len           = input.int(3,    "Panjang Pivot Internal Liquidity (Bar)", minval=2, maxval=20, group=grp_liq)
+max_int_liq      = input.int(4,    "Jumlah Garis Internal Liquidity Aktif per Sisi", minval=1, maxval=4, group=grp_liq)
+counter_swp_mode = input.string("ERL / Sesi Saja", "Anotasi Sweep Lawan Bias HTF (Visual Saja)", options=["ERL / Sesi Saja", "Semua (ERL + Internal)", "Off (Bias Saja)"], group=grp_liq)
+req_disp_on_ts   = input.bool(false, "Turtle Soup Wajib Langsung Displace", group=grp_liq)
+max_reclaim_bars = input.int(3,    "Maks Bar Reclaim + Displace (Filter Anti-Run)", minval=1, maxval=8, group=grp_liq)
+use_smooth_atr   = input.bool(true, "Smooth ATR Anti-09:30 NY (max(ATR14, 0.8*ATR50))", group=grp_liq)
+disp_atr_mult    = input.float(0.7, "Kekuatan Body Displacement (x ATR)", minval=0.2, maxval=2.5, step=0.05, group=grp_liq)
+run_atr_max      = input.float(1.35,  "Batas Close Tembus Dianggap RUN (x ATR)", minval=0.3, maxval=4.0, step=0.1, group=grp_liq)
+
+grp_core = "5. Pengaturan Detail MSS (LTF), tCISD & iFVG"
+mss_left     = input.int(3,    "Pivot MSS Kiri (Bar)", minval=1, maxval=15, group=grp_core)
+mss_right    = input.int(2,    "Pivot MSS Kanan (Bar)", minval=1, maxval=10, group=grp_core)
+max_wait_mss = input.int(18,   "Maks Bar Menunggu MSS Setelah Sweep / IRL Tap", minval=3, maxval=60, group=grp_core)
+req_mss_disp = input.bool(false, "Wajib Displacement/FVG saat Break MSS", group=grp_core)
+fvg_lookback = input.int(12,   "Maks Usia FVG LTF untuk iFVG (Bar)", minval=3, maxval=40, group=grp_core)
+min_fvg_atr  = input.float(0.15, "Ukuran Min FVG Valid (x ATR)", minval=0.0, maxval=1.0, step=0.05, group=grp_core)
+
+grp_mtf = "6. Multi-TF Alignment (MSS M15>M5>M3 + Sweep Fallback)"
+en_mss_m15        = input.bool(true,  "Aktifkan MSS Timeframe M15 (Prioritas 1)", group=grp_mtf)
+en_mss_m5         = input.bool(true,  "Aktifkan MSS Timeframe M5 (Prioritas 2)", group=grp_mtf)
+en_mss_m3         = input.bool(true,  "Aktifkan MSS Timeframe M3 (Prioritas 3, Chart <= M3)", group=grp_mtf)
+en_swp_m5         = input.bool(true,  "Izinkan Fallback Sweep/TS dari M5 (untuk MSS M15)", group=grp_mtf)
+en_swp_m3         = input.bool(false, "Izinkan Sweep/TS dari M3 untuk Memicu MSS", group=grp_mtf)
+en_swp_m1         = input.bool(true,  "Izinkan Fallback Sweep/TS dari M1 (untuk MSS M15/M5/M3)", group=grp_mtf)
+ltf_min_sync_warn = input.float(80.0, "Ambang Peringatan Sync LTF 1m (%)", minval=10.0, maxval=100.0, step=5.0, group=grp_mtf)
+sub_tf_vis_mode   = input.string("Auto (Sembunyikan M1 di >= M5)", "Tampilan Anotasi Sub-TF (MTF)", options=["Auto (Sembunyikan M1 di >= M5)", "Tampilkan Semua (Termasuk M1)", "Sembunyikan M1 & M3 di >= M15"], group=grp_mtf)
+
+grp_smt = "7. Pengaturan Detail SMT (Jarak Min Candle, Replay & Siklus)"
+smt_mode          = input.string("Triad (GxT: 3 Aset)", "Mode Mesin SMT", options=["Triad (GxT: 3 Aset)", "Pair (2 Aset)", "Off"], group=grp_smt)
+smt_min_bars      = input.int(3,     "Jarak Min Antar Titik SMT (Candle, Anti 1-2 Bar; 0=Off)", minval=0, maxval=30, group=grp_smt)
+smt_dir_mode      = input.string("Ikuti HTF Bias", "Filter Arah Anotasi SMT (Terpisah)", options=["Ikuti HTF Bias", "Dua Arah (Semua)", "Ikuti Filter Arah Utama", "Manual: BUY Only", "Manual: SELL Only"], group=grp_smt)
+hide_counter_smt  = input.bool(true, "Sembunyikan SMT Berlawanan Arah (Mode Ikuti Filter Utama)", group=grp_smt)
+sym_comp1         = input.symbol("OANDA:SPX500USD", "Aset Pembanding 1 (Comp1)", group=grp_smt)
+inv_comp1         = input.bool(false, "Balik Korelasi Comp1 (Invert)", group=grp_smt)
+sym_comp2         = input.symbol("OANDA:US30USD", "Aset Pembanding 2 (Comp2 - Triad)", group=grp_smt)
+inv_comp2         = input.bool(false,  "Balik Korelasi Comp2 (Invert, mis. DXY)", group=grp_smt)
+smt_feed_tf       = input.string("Chart TF (Default)", "Timeframe Feed Data SMT (Solusi 10K Replay)", options=["Chart TF (Default)", "15m (~5.5 Bln)", "30m (~10.5 Bln)", "60m (~21 Bln, 1H/4H)"], group=grp_smt)
+use_body_smt      = input.bool(false, "Hidden SMT (Gunakan Body Candle)", group=grp_smt)
+smt_prox_pct      = input.float(20.0, "Ambang Close Proximity (% Range Siklus Lalu)", minval=1.0, maxval=50.0, step=1.0, group=grp_smt)
+strict_close_prox = input.bool(true,  "Strict Close Proximity (Tunggu SS / SMT Break / Manip)", group=grp_smt)
+en_smt_break      = input.bool(true,  "Aktifkan SMT Break Reversal (Triad 2-vs-1)", group=grp_smt)
+en_strength_sw    = input.bool(true,  "Aktifkan Strength Switch (SS PSP 2-Bar)", group=grp_smt)
+smt_window        = input.int(12,     "Jendela Confluence SMT (Bar)", minval=3, maxval=50, group=grp_smt)
+max_smt_vis       = input.int(40,     "Maks Garis SMT di Chart", minval=0, maxval=50, group=grp_smt)
+rm_inval_smt      = input.bool(false, "Hapus Garis SMT jika Invalid Total", group=grp_smt)
+en_smt_4h         = input.bool(true,  "Aktifkan SMT 4H", group=grp_smt)
+en_smt_1h         = input.bool(true,  "Aktifkan SMT 1H", group=grp_smt)
+en_smt_90m        = input.bool(true,  "Aktifkan SMT Session (90m)", group=grp_smt)
+en_smt_15m        = input.bool(true,  "Aktifkan SMT M15 (15m)", group=grp_smt)
+
+grp_qbox = "8. Pengaturan Detail Kotak Quarter Horizontal (SSMT)"
+show_qt_daily  = input.bool(true,  "Detail Quarter: Daily Cycle (6H: Q1 Asia..Q4 PM)", group=grp_qbox)
+show_qt_90m    = input.bool(true,  "Detail Quarter: 90-Min Cycle (Q1-Q4 per Sesi)", group=grp_qbox)
+show_qt_micro  = input.bool(true,  "Detail Quarter: Micro Cycle (22.5m, TF <= M15)", group=grp_qbox)
+show_qt_weekly = input.bool(false, "Detail Quarter: Weekly Cycle (Sen=Q1..Kam=Q4)", group=grp_qbox)
+show_qt_lbl    = input.bool(true,  "Detail Quarter: Label Q1-Q4 di Kotak Quarter", group=grp_qbox)
+show_qt_amdx   = input.bool(true,  "Detail Quarter: Label AMDX / XAMD (Q4 -> Q1)", group=grp_qbox)
+q_hl_cycle     = input.string("90m", "Siklus Garis PQ H / PQ L (Chart Utama)", options=["90m", "Daily (6H)", "1H", "4H", "15m"], group=grp_qbox)
+
+grp_sess = "9. Pengaturan Jam Kill Zones & Session ERL (Waktu NY)"
 en_asia_kz       = input.bool(false,  "Aktifkan Asia Kill Zone", group=grp_sess)
 sess_asia        = input.session("2000-0000", "Jam Asia KZ (NY)", group=grp_sess)
 en_ldn_kz        = input.bool(true,  "Aktifkan London Kill Zone", group=grp_sess)
@@ -22,81 +141,31 @@ en_sb            = input.bool(true,  "Aktifkan Silver Bullet (03-04, 10-11, 14-1
 sb_scope         = input.string("Ikuti KZ Aktif", "Cakupan Silver Bullet", options=["Ikuti KZ Aktif", "Semua 3 SB (03, 10, 14 NY)"], group=grp_sess)
 en_macros        = input.bool(true, "Aktifkan ICT Macros (09:50, 10:50, 13:50, 15:15 NY)", group=grp_sess)
 use_prev_rth_erl = input.bool(true, "Lacak Prev RTH H/L (09:30-16:00 NY) sebagai ERL", group=grp_sess)
-show_kz_bg       = input.bool(false, "Tampilkan Shading Background Kill Zone & Macros (Off agar tidak dobel Compass)", group=grp_sess)
-show_sess_erl    = input.bool(false, "Tampilkan Garis Session ERL PDH/L, PWH/L, Asia/LDN/NY (Off agar tidak dobel Compass)", group=grp_sess)
-show_open_0930   = input.bool(false, "Tampilkan Garis 09:30 NY Open (Off agar tidak dobel Compass)", group=grp_sess)
-show_nwog_ndog   = input.bool(false, "Tampilkan Garis NWOG & NDOG (Off agar tidak dobel Compass)", group=grp_sess)
 
-grp_rule = "1. Filter Arah Anotasi & HTF Bias Alignment"
-dir_mode         = input.string("Auto (Ikuti HTF Bias)", "Filter Arah Anotasi", options=["Auto (Ikuti HTF Bias)", "Both (Semua Arah)", "Manual: BUY Only", "Manual: SELL Only"], group=grp_rule)
-bias_align_mode  = input.string("4H + 1H Aligned", "Mode Alignment Bias HTF", options=["1H Only", "4H Only", "4H + 1H Aligned", "D + 4H Aligned", "D + 4H + 1H Aligned", "Custom TF"], group=grp_rule)
-htf_bias_tf      = input.timeframe("60", "Timeframe Custom Bias (Mode Custom TF)", group=grp_rule)
-hide_counter_smt = input.bool(true, "Sembunyikan Garis SMT Berlawanan Arah", group=grp_rule)
+grp_ontrack = "10. Anotasi On-Track, Batas Bar & Tampilan Panel"
+max_bars_hist         = input.int(1500, "Batas Riwayat Kalkulasi (Bar, 0 = Semua)", minval=0, maxval=10000, group=grp_ontrack)
+min_annot_bars        = input.int(500,  "Minimal Bar ke Belakang (Anotasi On-Track)", minval=50, maxval=3000, step=50, group=grp_ontrack)
+max_ontrack_vis       = input.int(180,  "Maks Garis/Label Struktur On-Track (Ring-Buffer)", minval=40, maxval=200, step=20, group=grp_ontrack)
+max_sub_vis           = input.int(80,   "Maks Anotasi Sub-TF Mikro (Buffer Terpisah)", minval=20, maxval=80, step=10, group=grp_ontrack)
+sync_vis_to_annot_win = input.bool(true, "Ikutkan SMT ke Batas Bar Anotasi", group=grp_ontrack)
+annot_only_kz         = input.bool(false,"Anotasi Struktur LTF Hanya di Kill Zone (Kecuali SMT)", group=grp_ontrack)
+tbl_pos_in            = input.string("Bottom Right", "Posisi Panel", options=["Bottom Right", "Bottom Left", "Top Right", "Top Left"], group=grp_ontrack)
+font_sz               = input.int(9,    "Ukuran Font", minval=7, maxval=14, group=grp_ontrack)
+core_ln_w             = input.int(2,    "Tebal Garis Struktur Utama (MSS / tCISD / iFVG / ERL / PQ)", minval=1, maxval=4, group=grp_ontrack)
+compact_lbl           = input.bool(false,"Mode Label Ringkas (Detail Penuh di Tooltip)", group=grp_ontrack)
 
-grp_irl = "2. HTF IRL (GAP / FVG H1 & H4 Permanen) & IRL Tap"
-irl_tf_in       = input.string("H1", "Timeframe HTF IRL (M15 / H1 / 4H / D)", options=["M15", "H1", "4H", "Daily"], group=grp_irl)
-show_htf_irl    = input.bool(true, "Tampilkan Zona HTF IRL (Daily / M15)", group=grp_irl)
-show_htf_ifvg   = input.bool(true, "Tampilkan Zona HTF iFVG (Inversi IRL)", group=grp_irl)
-show_h1_fvg     = input.bool(true, "Tampilkan GAP (FVG) H1 Permanen", group=grp_irl)
-show_h4_fvg     = input.bool(true, "Tampilkan GAP (FVG) H4 Permanen", group=grp_irl)
-show_htf_ce     = input.bool(true, "Garis Tipis 50% CE pada GAP H1/H4", group=grp_irl)
-ce_ln_w         = input.int(1,     "Tebal Garis 50% CE (Tipis)", minval=1, maxval=2, group=grp_irl)
-max_htf_fvg_vis = input.int(55,    "Maks GAP (FVG) H1/H4 Permanen (Ring-Buffer)", minval=10, maxval=65, step=5, group=grp_irl)
-enable_irl_tap  = input.bool(true, "Aktifkan Anotasi IRL Tap + Displace -> MSS", group=grp_irl)
-ext_irl         = input.int(16,    "Jarak Label HTF IRL ke Kanan (Bar)", minval=2, maxval=40, group=grp_irl)
+grp_alert = "11. Notifikasi Struktur & Telegram Webhook"
+en_tg_alert      = input.bool(true,  "Aktifkan Alert Struktur (Telegram / Webhook)", group=grp_alert)
+alert_fmt        = input.string("Telegram Direct JSON", "Format Pesan Alert", options=["Telegram Direct JSON", "Teks Rapi (App / Relay)", "Webhook JSON (Bot / WA)"], group=grp_alert)
+tg_chat_id       = input.string("",    "Telegram Chat ID (Direct Webhook)", group=grp_alert)
+al_mss_m5_m15    = input.bool(true,  "Alert MSS (M5 & M15)", group=grp_alert)
+al_tcisd_m5_m15  = input.bool(true,  "Alert tCISD (M5 & M15)", group=grp_alert)
+al_smt_manip_ss  = input.bool(true,  "Alert SMT MANIP & SS ✓ (15m / 90m / 1H / 4H)", group=grp_alert)
+al_ifvg_htf_gap  = input.bool(true,  "Alert iFVG (M5 / M15) Setelah Masuk GAP H1 / H4", group=grp_alert)
+alert_only_kz    = input.bool(false, "Filter Alert: Hanya di Dalam Kill Zone", group=grp_alert)
+alert_follow_dir = input.bool(false, "Filter Alert: Ikuti Filter Arah / Bias HTF", group=grp_alert)
 
-grp_liq = "3. Likuiditas, Turtle Soup & Anti-Run"
-sw_len           = input.int(3,    "Panjang Pivot Internal Liquidity (Bar)", minval=2, maxval=20, group=grp_liq)
-max_int_liq      = input.int(4,    "Jumlah Garis Internal Liquidity Aktif per Sisi", minval=1, maxval=4, group=grp_liq)
-show_int_liq     = input.bool(true, "Tandai Garis Internal Liquidity (Int SSL / Int BSL)", group=grp_liq)
-show_erl_sw      = input.bool(true, "Tandai Garis Major Swing ERL (ERL Sw H / L)", group=grp_liq)
-show_swp_lbl     = input.bool(true, "Tandai Garis & Label Sweep Valid / IRL Tap", group=grp_liq)
-counter_swp_mode = input.string("ERL / Sesi Saja", "Anotasi Sweep Lawan Bias HTF (Visual Saja)", options=["ERL / Sesi Saja", "Semua (ERL + Internal)", "Off (Bias Saja)"], group=grp_liq)
-req_disp_on_ts   = input.bool(false, "Turtle Soup Wajib Langsung Displace", group=grp_liq)
-max_reclaim_bars = input.int(3,    "Maks Bar Reclaim + Displace (Filter Anti-Run)", minval=1, maxval=8, group=grp_liq)
-use_smooth_atr   = input.bool(true, "Smooth ATR Anti-09:30 NY (max(ATR14, 0.8*ATR50))", group=grp_liq)
-disp_atr_mult    = input.float(0.7, "Kekuatan Body Displacement (x ATR)", minval=0.2, maxval=2.5, step=0.05, group=grp_liq)
-run_atr_max      = input.float(1.35,  "Batas Close Tembus Dianggap RUN (x ATR)", minval=0.3, maxval=4.0, step=0.1, group=grp_liq)
-
-grp_core = "4. MSS (LTF), tCISD & iFVG"
-mss_left      = input.int(3,    "Pivot MSS Kiri (Bar)", minval=1, maxval=15, group=grp_core)
-mss_right     = input.int(2,    "Pivot MSS Kanan (Bar)", minval=1, maxval=10, group=grp_core)
-max_wait_mss  = input.int(18,   "Maks Bar Menunggu MSS Setelah Sweep / IRL Tap", minval=3, maxval=60, group=grp_core)
-req_mss_disp  = input.bool(false, "Wajib Displacement/FVG saat Break MSS", group=grp_core)
-fvg_lookback  = input.int(12,   "Maks Usia FVG LTF untuk iFVG (Bar)", minval=3, maxval=40, group=grp_core)
-min_fvg_atr   = input.float(0.15, "Ukuran Min FVG Valid (x ATR)", minval=0.0, maxval=1.0, step=0.05, group=grp_core)
-show_conf_lbl = input.bool(true, "Tampilkan Garis & Label tCISD / iFVG di Chart", group=grp_core)
-show_mss_lbl  = input.bool(true, "Tampilkan Garis & Label MSS di Chart", group=grp_core)
-
-grp_smt = "5. GxT Triad SMT (SSMT + SMT Break + Strength Switch)"
-smt_mode          = input.string("Triad (GxT: 3 Aset)", "Mode Mesin SMT", options=["Triad (GxT: 3 Aset)", "Pair (2 Aset)", "Off"], group=grp_smt)
-sym_comp1         = input.symbol("OANDA:SPX500USD", "Aset Pembanding 1 (Comp1)", group=grp_smt)
-inv_comp1         = input.bool(false, "Balik Korelasi Comp1 (Invert)", group=grp_smt)
-sym_comp2         = input.symbol("OANDA:US30USD", "Aset Pembanding 2 (Comp2 - Triad)", group=grp_smt)
-inv_comp2         = input.bool(false,  "Balik Korelasi Comp2 (Invert, mis. DXY)", group=grp_smt)
-use_body_smt      = input.bool(false, "Hidden SMT (Gunakan Body Candle)", group=grp_smt)
-smt_prox_pct      = input.float(20.0, "Ambang Close Proximity (% Range Siklus Lalu)", minval=1.0, maxval=50.0, step=1.0, group=grp_smt)
-strict_close_prox = input.bool(true,  "Strict Close Proximity (Tunggu SS / SMT Break / Manip)", group=grp_smt)
-en_smt_break      = input.bool(true,  "Aktifkan SMT Break Reversal (Triad 2-vs-1)", group=grp_smt)
-en_strength_sw    = input.bool(true,  "Aktifkan Strength Switch (SS PSP 2-Bar)", group=grp_smt)
-smt_window        = input.int(12,     "Jendela Confluence SMT (Bar)", minval=3, maxval=50, group=grp_smt)
-show_smt_ln       = input.bool(true,  "Tampilkan Garis SMT di Chart (Ring-Buffer)", group=grp_smt)
-max_smt_vis       = input.int(40,     "Maks Garis SMT di Chart", minval=0, maxval=50, group=grp_smt)
-rm_inval_smt      = input.bool(false, "Hapus Garis SMT jika Invalid Total", group=grp_smt)
-en_smt_4h         = input.bool(true,  "Aktifkan SMT 4H", group=grp_smt)
-en_smt_1h         = input.bool(true,  "Aktifkan SMT 1H", group=grp_smt)
-en_smt_90m        = input.bool(true,  "Aktifkan SMT Session (90m)", group=grp_smt)
-en_smt_15m        = input.bool(true,  "Aktifkan SMT M15 (15m)", group=grp_smt)
-
-grp_vis = "6. Tampilan Visual & Panel Konteks Map"
-max_bars_hist = input.int(1500, "Batas Riwayat Kalkulasi (Bar, 0 = Semua)", minval=0, maxval=10000, group=grp_vis)
-show_panel    = input.bool(true, "Tampilkan Panel Konteks Map MTF", group=grp_vis)
-tbl_pos_in    = input.string("Bottom Right", "Posisi Panel", options=["Bottom Right", "Bottom Left", "Top Right", "Top Left"], group=grp_vis)
-font_sz       = input.int(9, "Ukuran Font", minval=7, maxval=14, group=grp_vis)
-core_ln_w     = input.int(2, "Tebal Garis Struktur Utama (MSS / tCISD / iFVG / ERL / PQ)", minval=1, maxval=4, group=grp_vis)
-compact_lbl   = input.bool(false, "Mode Label Ringkas (Detail Penuh di Tooltip)", group=grp_vis)
-
-grp_col = "Warna Anotasi & Visual"
+grp_col = "12. Warna Anotasi & Visual"
 col_ts     = input.color(#ab47bc, "Turtle Soup (TS)", group=grp_col)
 col_trig   = input.color(#e65100, "Sweep + Displace / Int Liq", group=grp_col)
 col_entry  = input.color(#00838f, "IRL Tap / Open Anchor", group=grp_col)
@@ -121,68 +190,6 @@ col_q4     = input.color(#c62828, "Quarter Q4 (Continuation / X)", group=grp_col
 col_bg     = input.color(color.new(#131722, 12), "Panel: Background", group=grp_col)
 col_hdr    = input.color(color.new(#1e222d, 5),  "Panel: Header", group=grp_col)
 col_brd    = input.color(color.new(#363a45, 30), "Panel: Border", group=grp_col)
-
-grp_replay = "7. SMT Replay Feed (Essential 10K)"
-smt_feed_tf = input.string("Chart TF (Default)", "Timeframe Feed Data SMT (Solusi 10K Replay)", options=["Chart TF (Default)", "15m (~5.5 Bln)", "30m (~10.5 Bln)", "60m (~21 Bln, 1H/4H)"], group=grp_replay)
-
-grp_mtf = "8. Multi-TF Alignment (MSS M15>M5>M3 + LTF Sweep Fallback)"
-en_mss_m15        = input.bool(true,  "Aktifkan MSS Timeframe M15 (Prioritas 1)", group=grp_mtf)
-en_mss_m5         = input.bool(true,  "Aktifkan MSS Timeframe M5 (Prioritas 2)", group=grp_mtf)
-en_mss_m3         = input.bool(true,  "Aktifkan MSS Timeframe M3 (Prioritas 3, Chart <= M3)", group=grp_mtf)
-en_swp_m5         = input.bool(true,  "Izinkan Fallback Sweep/TS dari M5 (untuk MSS M15)", group=grp_mtf)
-en_swp_m3         = input.bool(false, "Izinkan Sweep/TS dari M3 untuk Memicu MSS", group=grp_mtf)
-en_swp_m1         = input.bool(true,  "Izinkan Fallback Sweep/TS dari M1 (untuk MSS M15/M5/M3)", group=grp_mtf)
-ltf_min_sync_warn = input.float(80.0, "Ambang Peringatan Sync LTF 1m (%)", minval=10.0, maxval=100.0, step=5.0, group=grp_mtf)
-sub_tf_vis_mode   = input.string("Auto (Sembunyikan M1 di >= M5)", "Tampilan Anotasi Sub-TF (MTF)", options=["Auto (Sembunyikan M1 di >= M5)", "Tampilkan Semua (Termasuk M1)", "Sembunyikan M1 & M3 di >= M15"], group=grp_mtf)
-
-grp_qbox = "9. Kotak Quarter Horizontal (Verifikasi SSMT)"
-show_qt_daily  = input.bool(true,  "Tampilkan Daily Cycle (6H: Q1 Asia / Q2 LDN / Q3 NY / Q4 PM)", group=grp_qbox)
-show_qt_90m    = input.bool(true,  "Tampilkan 90-Min Cycle (Q1-Q4 per Sesi — SSMT)", group=grp_qbox)
-show_qt_micro  = input.bool(true,  "Tampilkan Micro Cycle (22.5m: Q1/1..Q4/4, TF <= M15)", group=grp_qbox)
-show_qt_weekly = input.bool(false, "Tampilkan Weekly Cycle (Sen=Q1..Kam=Q4)", group=grp_qbox)
-show_qt_lbl    = input.bool(true,  "Tampilkan Label Q1-Q4 di Kotak Quarter", group=grp_qbox)
-show_q_hl      = input.bool(true,  "Garis Horizontal PQ H / PQ L di Chart Utama (SSMT)", group=grp_qbox)
-q_hl_cycle     = input.string("90m", "Siklus Garis PQ H / PQ L (Chart Utama)", options=["90m", "Daily (6H)", "1H", "4H", "15m"], group=grp_qbox)
-
-grp_ontrack = "10. Anotasi On-Track & Anti-Hapus"
-min_annot_bars        = input.int(500, "Minimal Bar ke Belakang (Anotasi On-Track)", minval=50, maxval=3000, step=50, group=grp_ontrack)
-max_ontrack_vis       = input.int(180, "Maks Garis/Label Struktur On-Track (Ring-Buffer)", minval=40, maxval=200, step=20, group=grp_ontrack)
-max_sub_vis           = input.int(80,  "Maks Anotasi Sub-TF Mikro (Buffer Terpisah)", minval=20, maxval=80, step=10, group=grp_ontrack)
-sync_vis_to_annot_win = input.bool(true, "Ikutkan SMT ke Batas Bar Anotasi", group=grp_ontrack)
-ifvg_fail_mode        = input.string("Hapus Jika Gagal Cepat", "Aksi saat iFVG Di-Inverse Balik", options=["Hapus Jika Gagal Cepat", "Tandai Gagal (x iFVG)", "Hapus Otomatis (Selalu)"], group=grp_irl)
-ifvg_fast_fail_bars   = input.int(4, "Batas Candle Gagal Cepat iFVG (Bar TF Asalnya)", minval=1, maxval=12, group=grp_irl)
-show_crt_h1           = input.bool(true, "Tampilkan CRT H1 (CRH / CRL + Tanda)", group=grp_irl)
-show_crt_h4           = input.bool(true, "Tampilkan CRT H4 (CRH / CRL + Tanda)", group=grp_irl)
-show_crt_mid          = input.bool(true, "Garis Tipis 50% Midline pada CRT H1/H4", group=grp_irl)
-show_qt_amdx          = input.bool(true, "Tampilkan Label AMDX / XAMD di Kotak Quarter (Q4 -> Q1)", group=grp_qbox)
-
-grp_alert = "10. Notifikasi Struktur & Telegram Webhook"
-en_tg_alert      = input.bool(true,  "Aktifkan Alert Struktur (Telegram / Webhook)", group=grp_alert)
-alert_fmt        = input.string("Telegram Direct JSON", "Format Pesan Alert", options=["Telegram Direct JSON", "Teks Rapi (App / Relay)", "Webhook JSON (Bot / WA)"], group=grp_alert)
-tg_chat_id       = input.string("",    "Telegram Chat ID (Direct Webhook)", group=grp_alert)
-al_mss_m5_m15    = input.bool(true,  "Alert MSS (M5 & M15)", group=grp_alert)
-al_tcisd_m5_m15  = input.bool(true,  "Alert tCISD (M5 & M15)", group=grp_alert)
-al_smt_manip_ss  = input.bool(true,  "Alert SMT MANIP & SS ✓ (15m / 90m / 1H / 4H)", group=grp_alert)
-al_ifvg_htf_gap  = input.bool(true,  "Alert iFVG (M5 / M15) Setelah Masuk GAP H1 / H4", group=grp_alert)
-alert_only_kz    = input.bool(false, "Filter Alert: Hanya di Dalam Kill Zone", group=grp_alert)
-alert_follow_dir = input.bool(false, "Filter Alert: Ikuti Filter Arah / Bias HTF", group=grp_alert)
-smt_dir_mode     = input.string("Ikuti HTF Bias", "Filter Arah Anotasi SMT (Terpisah)", options=["Ikuti HTF Bias", "Dua Arah (Semua)", "Ikuti Filter Arah Utama", "Manual: BUY Only", "Manual: SELL Only"], group=grp_smt)
-show_smt_lbl     = input.bool(true, "Tampilkan Label Teks pada Garis SMT", group=grp_smt)
-annot_only_kz    = input.bool(false, "Anotasi Struktur LTF Hanya di Kill Zone (Kecuali SMT)", group=grp_ontrack)
-
-grp_bias_of = "11. HTF Orderflow Bias v2 (H4 & H1)"
-htf_bias_mode     = input.string("Orderflow (C2 + EQH/L + FVG Lock)", "Mode Deteksi Bias HTF", options=["Orderflow (C2 + EQH/L + FVG Lock)", "Strict C2 Closure", "Legacy v3 (Candle Only)"], group=grp_bias_of)
-eq_pv_len         = input.int(1,     "Panjang Pivot Swing HTF (EQH / EQL)", minval=1, maxval=5, group=grp_bias_of)
-eq_tol_atr        = input.float(0.25,"Toleransi EQH / EQL (x ATR HTF)", minval=0.05, maxval=0.80, step=0.05, group=grp_bias_of)
-fvg_lock_max_bars = input.int(20,    "Maks Usia FVG Lock HTF (Bar, 0=Semua)", minval=0, maxval=100, step=5, group=grp_bias_of)
-dr_len            = input.int(24,    "Panjang Dealing Range HTF (Bar, Prem/Disc)", minval=10, maxval=60, step=2, group=grp_bias_of)
-show_htf_eq       = input.bool(true, "Tampilkan Garis EQH / EQL 4H & 1H (Aktif & Tersapu)", group=grp_bias_of)
-show_dr_eq_ln     = input.bool(false,"Tampilkan Garis 50% EQ Dealing Range 4H / 1H", group=grp_bias_of)
-htf_gap_view_mode = input.string("Aktif Terdekat Saja (Bersih)", "Mode Tampilan GAP H1/H4", options=["Aktif Terdekat Saja (Bersih)", "Semua Aktif (Tanpa Riwayat)", "Permanen / Semua Riwayat (Mode Lama)"], group=grp_irl)
-htf_gap_type_mode = input.string("FVG + iFVG (Rapi)", "Jenis GAP H1/H4 yang Ditampilkan", options=["FVG + iFVG (Rapi)", "FVG Saja (Tanpa iFVG)", "iFVG Saja", "Hanya Searah Bias 4H+1H"], group=grp_irl)
-htf_gap_max_side  = input.int(2,     "Maks FVG Aktif Terdekat per Arah (Mode Bersih)", minval=1, maxval=6, group=grp_irl)
-htf_gap_min_atr   = input.float(0.20,"Min Lebar GAP H1/H4 (x ATR HTF, 0=Semua)", minval=0.0, maxval=1.0, step=0.05, group=grp_irl)
-show_all_gap      = input.bool(true, "Tampilkan GAP HTF di Chart (Show / Hide)", group=grp_irl)
 
 // ============================================================================
 // 2. KONSTANTA, UTILITAS & WINDOW GATING (UNCONDITIONAL SERIES)
@@ -940,16 +947,20 @@ type TriadCycle
     int     cyc_start_t = na
     float   pq_h0 = na
     int     pq_h0_t = na
+    int     pq_h0_b = na
     float   pq_l0 = na
     int     pq_l0_t = na
+    int     pq_l0_b = na
     float   pq_h1 = na
     float   pq_l1 = na
     float   pq_h2 = na
     float   pq_l2 = na
     float   cq_h0 = na
     int     cq_h0_t = na
+    int     cq_h0_b = na
     float   cq_l0 = na
     int     cq_l0_t = na
+    int     cq_l0_b = na
     float   cq_h1 = na
     float   cq_l1 = na
     float   cq_h2 = na
@@ -984,18 +995,18 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
 
         if na(this.cq_h0) or is_new
             if is_new and not na(this.cq_h0)
-                this.pq_h0 := this.cq_h0, this.pq_h0_t := this.cq_h0_t, this.pq_l0 := this.cq_l0, this.pq_l0_t := this.cq_l0_t
+                this.pq_h0 := this.cq_h0, this.pq_h0_t := this.cq_h0_t, this.pq_h0_b := this.cq_h0_b, this.pq_l0 := this.cq_l0, this.pq_l0_t := this.cq_l0_t, this.pq_l0_b := this.cq_l0_b
                 this.pq_h1 := this.cq_h1, this.pq_l1 := this.cq_l1, this.pq_h2 := this.cq_h2, this.pq_l2 := this.cq_l2
             this.cyc_start_t := time
-            this.cq_h0 := h0, this.cq_h0_t := time, this.cq_l0 := l0, this.cq_l0_t := time
+            this.cq_h0 := h0, this.cq_h0_t := time, this.cq_h0_b := bar_index, this.cq_l0 := l0, this.cq_l0_t := time, this.cq_l0_b := bar_index
             this.cq_h1 := s1_ok ? h1 : na, this.cq_l1 := s1_ok ? l1 : na
             this.cq_h2 := is_triad and s2_ok ? h2 : na, this.cq_l2 := is_triad and s2_ok ? l2 : na
             this.bear.reset_cyc(false, true), this.bull.reset_cyc(false, true)
         else
             if h0 > this.cq_h0
-                this.cq_h0 := h0, this.cq_h0_t := time
+                this.cq_h0 := h0, this.cq_h0_t := time, this.cq_h0_b := bar_index
             if l0 < this.cq_l0
-                this.cq_l0 := l0, this.cq_l0_t := time
+                this.cq_l0 := l0, this.cq_l0_t := time, this.cq_l0_b := bar_index
             if s1_ok
                 this.cq_h1 := na(this.cq_h1) ? h1 : math.max(this.cq_h1, h1)
                 this.cq_l1 := na(this.cq_l1) ? l1 : math.min(this.cq_l1, l1)
@@ -1025,8 +1036,10 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                 sgn = is_bull ? -1.0 : 1.0
                 cq0 = is_bull ? this.cq_l0   : this.cq_h0
                 cq0_t = is_bull ? this.cq_l0_t : this.cq_h0_t
+                cq0_b = is_bull ? this.cq_l0_b : this.cq_h0_b
                 pq0 = is_bull ? this.pq_l0   : this.pq_h0
                 pq0_t = is_bull ? this.pq_l0_t : this.pq_h0_t
+                pq0_b = is_bull ? this.pq_l0_b : this.pq_h0_b
                 cq1 = is_bull ? this.cq_l1   : this.cq_h1
                 pq1 = is_bull ? this.pq_l1   : this.pq_h1
                 cq2 = is_bull ? this.cq_l2   : this.cq_h2
@@ -1036,10 +1049,11 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                 sw1 = ranges_ok and (is_bull ? cq1 < pq1 : cq1 > pq1)
                 sw2 = ranges_ok and is_triad and (is_bull ? cq2 < pq2 : cq2 > pq2)
                 n_sw = (sw0 ? 1 : 0) + (sw1 ? 1 : 0) + (sw2 ? 1 : 0)
+                smt_sep_ok = smt_min_bars <= 0 or na(pq0_b) or na(cq0_b) or (cq0_b - pq0_b) >= smt_min_bars
 
                 do_inval = ranges_ok and n_sw == max_sw
                 cand_st = ""
-                if not do_inval and ranges_ok and n_sw >= 1 and not sd.invalid
+                if not do_inval and ranges_ok and n_sw >= 1 and not sd.invalid and smt_sep_ok
                     d0 = sgn * (cq0 - pq0) / r0
                     d1 = sgn * (cq1 - pq1) / r1
                     d2 = is_triad ? sgn * (cq2 - pq2) / r2 : -1e9
@@ -1100,7 +1114,7 @@ method update_triad(TriadCycle this, bool enabled, int cycle_sec, bool is_new, s
                             line.set_style(sd.ln, ln_dt), line.set_color(sd.ln, f_cn(s_col, 65))
                             if not na(sd.lb)
                                 label.set_textcolor(sd.lb, f_cn(s_col, 65)), label.set_text(sd.lb, "x SMT " + tag)
-                else if ranges_ok and n_sw >= 1 and not sd.invalid
+                else if ranges_ok and n_sw >= 1 and not sd.invalid and smt_sep_ok
                     prev_st = sd.status
                     prev_conf = sd.confirmed
                     if cand_st == "SS ✓" or cand_st == "SMT BRK"
@@ -1951,7 +1965,7 @@ f_process_pending_map(TfEngine eng, PendingSetup pend, MapState s, bool is_bull,
 
             if not pend.cisd_hit and not na(pend.cisd_open) and eng.idx > pend.cisd_idx and (is_bull ? bc > pend.cisd_open : bc < pend.cisd_open)
                 pend.cisd_hit := true, pend.cisd_hit_t := bt_open
-                if allow_draw and annot_kz_ok and not pend.cisd_drawn and show_conf_lbl and in_annot_win and not na(pend.cisd_t)
+                if allow_draw and annot_kz_ok and not pend.cisd_drawn and show_tcisd_lbl and in_annot_win and not na(pend.cisd_t)
                     pend.cisd_drawn := true
                     x1_c = math.max(pend.cisd_t, first_bar_t)
                     f_push_ontrack(f_ln(x1_c, pend.cisd_open, math.max(bt_open, x1_c), col_tcisd, ln_da, core_ln_w), f_clb(x1_c, pend.cisd_open, "CISD " + eng.tf_lbl, "tCISD (" + eng.tf_lbl + ")", ls_r, col_tcisd))
@@ -1960,7 +1974,7 @@ f_process_pending_map(TfEngine eng, PendingSetup pend, MapState s, bool is_bull,
                     f_push_al(al_evs, al_kz_ok and (not alert_follow_dir or allow_draw), "tCISD " + eng.tf_lbl + " " + (is_bull ? "BULL ▲" : "BEAR ▼") + " @ " + f_px(pend.cisd_open) + " (Close " + f_px(bc) + ")")
             if not pend.ifvg_hit and not na(pend.ifvg_lvl) and eng.idx > pend.ifvg_idx and (is_bull ? bc > pend.ifvg_lvl : bc < pend.ifvg_lvl)
                 pend.ifvg_hit := true, pend.ifvg_hit_t := bt_open
-                if allow_draw and annot_kz_ok and not pend.ifvg_drawn and show_conf_lbl and in_annot_win and not na(pend.ifvg_t)
+                if allow_draw and annot_kz_ok and not pend.ifvg_drawn and show_ifvg_ltf_lbl and in_annot_win and not na(pend.ifvg_t)
                     pend.ifvg_drawn := true
                     [i_bt, i_bc] = f_ifvg_bias_info(is_bull)
                     x1_i = math.max(pend.ifvg_t, first_bar_t)
@@ -2375,8 +2389,8 @@ if in_warm_win
         qn = qi == 0 ? w_q : qi == 1 ? d_q : qi == 2 ? q90_num : sub_q
         qk = qi == 0 ? ny_cal_k : qi == 1 ? td_key * 10 + d_q - 1 : qi == 2 ? td_key * 100 + q90_idx : td_key * 1000 + q90_idx * 10 + sub_q
         qt = qi == 0 ? (w_q > 0 ? "Q" + str.tostring(w_q) : ny_dow == 6 ? "Fri" : "Other") : qi == 1 ? (d_q == 1 ? "Q1 18-00" : d_q == 2 ? "Q2 00-06" : d_q == 3 ? "Q3 06-12" : "Q4 12-18") : qi == 2 ? "Q" + str.tostring(q90_num) : "Q" + str.tostring(sub_q) + "/" + str.tostring(q90_num)
-        f_qt_row_step(qr, qi == 0 ? en_w : qi == 1 ? en_d : qi == 2 ? en_9 : en_m, in_annot_win, qk, qn, qi < 3, qt, f_qt_color(qn), qi == 0 ? r_w : qi == 1 ? r_d : qi == 2 ? r_9 : r_m, qi == 0 ? 12 : qi == 1 ? 20 : qi == 2 ? 48 : 80)
-    if in_calc_win and cur_tf_sec <= q_hl_sec and b_ok and show_q_hl
+        f_qt_row_step(qr, qi == 0 ? en_w : qi == 1 ? en_d : qi == 2 ? en_9 : en_m, show_qt_pane and in_annot_win, qk, qn, qi < 3, qt, f_qt_color(qn), qi == 0 ? r_w : qi == 1 ? r_d : qi == 2 ? r_9 : r_m, qi == 0 ? 12 : qi == 1 ? 20 : qi == 2 ? 48 : 80)
+    if in_calc_win and cur_tf_sec <= q_hl_sec and b_ok
         f_qt_hl_step(qhl, td_key, td_min)
 
     s_asia_in = f_in_sess_fast(ny_min_day, sess_0.get(0), sess_1.get(0))
@@ -2488,7 +2502,7 @@ if in_warm_win
         for ci = 0 to 1
             is_h4c = ci == 1
             CrtState cst    = is_h4c ? crt_h4 : crt_h1
-            f_update_crt(cst, is_h4c ? show_crt_h4 : show_crt_h1, is_h4c ? h4_cdir : h1_cdir, is_h4c ? h4_crh : h1_crh, is_h4c ? h4_crl : h1_crl, is_h4c ? h4_ct2 : h1_ct2, is_h4c ? h4_ct1 : h1_ct1, is_h4c ? h4_cext : h1_cext, is_h4c ? h4_c1 : h1_c1)
+            f_update_crt(cst, show_crt_all and (is_h4c ? show_crt_h4 : show_crt_h1), is_h4c ? h4_cdir : h1_cdir, is_h4c ? h4_crh : h1_crh, is_h4c ? h4_crl : h1_crl, is_h4c ? h4_ct2 : h1_ct2, is_h4c ? h4_ct1 : h1_ct1, is_h4c ? h4_cext : h1_cext, is_h4c ? h4_c1 : h1_c1)
 
     if b_ok
         hit_pwl = not pwl_sw and not na(w_pl_sec) and low < w_pl_sec
@@ -2497,8 +2511,8 @@ if in_warm_win
         hit_pdh = not pdh_sw and not na(act_pdh) and high > act_pdh
         hit_mjl = not maj_l_s and not na(maj_l) and low < maj_l
         hit_mjh = not maj_h_s and not na(maj_h) and high > maj_h
-        hit_pql = show_q_hl and cur_tf_sec <= q_hl_sec and not qhl.pq_l_sw and not na(qhl.pq_l) and low < qhl.pq_l
-        hit_pqh = show_q_hl and cur_tf_sec <= q_hl_sec and not qhl.pq_h_sw and not na(qhl.pq_h) and high > qhl.pq_h
+        hit_pql = cur_tf_sec <= q_hl_sec and not qhl.pq_l_sw and not na(qhl.pq_l) and low < qhl.pq_l
+        hit_pqh = cur_tf_sec <= q_hl_sec and not qhl.pq_h_sw and not na(qhl.pq_h) and high > qhl.pq_h
 
         pwl_sw := pwl_sw or hit_pwl, pwh_sw := pwh_sw or hit_pwh, pdl_sw := pdl_sw or hit_pdl, pdh_sw := pdh_sw or hit_pdh
         maj_l_s := maj_l_s or hit_mjl, maj_h_s := maj_h_s or hit_mjh
@@ -2610,7 +2624,7 @@ if in_warm_win
                             if run_v
                                 CandidateState cand_v = vi == 2 ? c_irl : c_erl
                                 SweepEvent     ev_v   = vi == 2 ? e_irl : e_erl
-                                ot_ok = in_annot_win and show_swp_lbl and annot_kz_ok and (vi == 2 ? allow_d : (allow_d or track_cb_erl))
+                                ot_ok = in_annot_win and (vi == 2 ? show_irl_tap_lbl : show_swp_lbl) and annot_kz_ok and (vi == 2 ? allow_d : (allow_d or track_cb_erl))
                                 f_validate_cand_uni(cand_v, ev_v, ms, is_b, high, low, close, bar_index, time, chart_tc, disp_c, fvg_now, atr_eff, cur_tf_sec, tf_lbl, ot_ok, allow_d, allow_sig_eff, ltf_ifvg_tr)
 
                 if need_ltf and not has_ltf
@@ -2724,7 +2738,7 @@ if barstate.islast or barstate.islastconfirmedhistory
     f_render_htf_gaps(htf_gaps, min_v_gap)
     for ci = 0 to 1
         CrtState cst = ci == 1 ? crt_h4 : crt_h1
-        f_render_crt(cst, ci == 1 ? show_crt_h4 : show_crt_h1)
+        f_render_crt(cst, show_crt_all and (ci == 1 ? show_crt_h4 : show_crt_h1))
 
     while live_liq_lns.size() > 0
         line.delete(live_liq_lns.pop())
