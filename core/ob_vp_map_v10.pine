@@ -1,5 +1,5 @@
 //@version=6
-indicator("ICT Order Block & Volume Profile Map v1.0", shorttitle="ICT.OBVP", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=500, calc_bars_count=0) // @preset:indicator_decl
+indicator("ICT Order Block & Volume Profile Map v1.0", shorttitle="ICT.OBVP", overlay=true, max_lines_count=500, max_labels_count=500, max_boxes_count=500, max_bars_back=5000, calc_bars_count=0) // @preset:indicator_decl
 
 // ============================================================================
 // 1. INPUT PENGATURAN (PURE ICT ORDER BLOCK & VOLUME PROFILE MAP — ZERO ENTRY/SL/TP)
@@ -1021,7 +1021,7 @@ f_clear_macro_vp() =>
     true
 
 if barstate.islast or barstate.islastconfirmedhistory
-    int min_bi = math.max(0, bar_index - 9500)
+    int min_bi = math.max(0, bar_index - 4500)
 
     // 1. Macro Volume Profile
     [vp_poc, vp_vah, vp_val, vp_lo, vp_hi, vp_br, vp_sr] = f_calc_vp(vp_o, vp_h, vp_l, vp_c, vp_v, vp_rows, vp_va_pct)

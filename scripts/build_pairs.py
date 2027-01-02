@@ -222,7 +222,8 @@ def build_ob_vp_map_preset(preset: dict[str, Any], pair: str) -> dict[str, Any]:
         full_title = f"[{tag}] ICT OB & Volume Profile Map v1.0"
     ob_preset["indicator_decl"] = (
         f'indicator("{full_title}", shorttitle="{short_title}", overlay=true, '
-        "max_lines_count=500, max_labels_count=500, max_boxes_count=500, calc_bars_count=0)"
+        "max_lines_count=500, max_labels_count=500, max_boxes_count=500, "
+        "max_bars_back=5000, calc_bars_count=0)"
     )
     return ob_preset
 
